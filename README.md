@@ -10,6 +10,8 @@
 <p>
   <a href="https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0."><b>Server Releases</b></a>
   &nbsp;·&nbsp;
+  <a href="https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=launcher"><b>Launcher Releases</b></a>
+  &nbsp;·&nbsp;
   <a href="docs/v0.6/README.md">Documentation</a>
   &nbsp;·&nbsp;
   <a href="docs/plugin-api.md">Plugin API</a>
