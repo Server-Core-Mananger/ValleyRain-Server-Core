@@ -58,4 +58,6 @@
 
 项目基于 [Apache License 2.0](LICENSE) 开源。
 
-本项目基于 [Lixeer/ValleyServer](https://github.com/Lixeer/ValleyServer) 修改，遵循 [Apache License 2.0](LICENSE) 开源；原始代码版权归 Lixeer 及贡献者所有。
+本项目基于 [Lixeer/ValleyServer](https://github.com/Lixeer/ValleyServer) 修改，遵循 [Apache License 2.0](LICENSE) 开源；原始代码版权归 Lixeer 及贡献者所有，修改说明见 [NOTICE](NOTICE)。
+
+`src/ValleyRain/deps/` 下的 `Stardew Valley.dll` 等游戏程序集与第三方二进制版权归各自所有者所有，不属于 Apache-2.0 授权范围，仅用于构建与运行本项目；请自行确保拥有合法的游戏副本。

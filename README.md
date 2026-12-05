@@ -58,4 +58,6 @@ Thanks to [Stardew Valley](https://www.stardewvalley.net) for creating such a wo
 
 This project is open source under the [Apache License 2.0](LICENSE).
 
-ValleyRain is based on [Lixeer/ValleyServer](https://github.com/Lixeer/ValleyServer) and is distributed under the [Apache License 2.0](LICENSE). The original code remains copyright Lixeer and its contributors.
+ValleyRain is based on [Lixeer/ValleyServer](https://github.com/Lixeer/ValleyServer) and is distributed under the [Apache License 2.0](LICENSE). The original code remains copyright Lixeer and its contributors; see [NOTICE](NOTICE) for the list of changes.
+
+The Stardew Valley game assemblies and third-party binaries under `src/ValleyRain/deps/` remain the property of their respective owners and are not covered by the Apache License 2.0. They are included only to build and run this project; make sure you hold a valid game license where required.

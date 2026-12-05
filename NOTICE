@@ -1,0 +1,15 @@
+ValleyRain
+Copyright 2026 ValleyRain contributors
+
+This product is based on ValleyServer (https://github.com/Lixeer/ValleyServer),
+Copyright Lixeer and the ValleyServer contributors, and is distributed under
+the Apache License, Version 2.0 (see LICENSE).
+
+Modifications from the original work include rebranding to ValleyRain, a new
+versioning scheme, removal of the 2.x MOD/Docker line, removal of upstream
+artwork, and changes to how game content assets are obtained.
+
+Third-party files under src/ValleyRain/deps/ are not covered by the Apache
+License, Version 2.0. Stardew Valley game assemblies and related libraries
+remain the property of their respective owners and are included only to build
+and run this server; ensure you hold a valid game license where required.
