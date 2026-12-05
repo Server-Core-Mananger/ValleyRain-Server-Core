@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '指定 Release Tag（如 v3.1.0，留空则自动读取最新 Release）'
+        description: '指定 Release Tag（如 v0.6.14，留空则自动读取最新 Release）'
         required: false
         type: string
         default: ''
