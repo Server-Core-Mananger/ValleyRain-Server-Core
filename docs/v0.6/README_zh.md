@@ -43,6 +43,9 @@
 
 ## 构建
 
+> [!NOTE]
+> 普通用户不需要下载 `Content.zip`：请直接到 [服务端发行版](https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0.) 下载最新压缩包，发布包已内置 `Content`。`Content.zip` 仅面向需要从源码构建的开发者。
+
 需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。本仓库不附带游戏资源，请从 `content-*` 标签的 Release 下载与游戏版本匹配的 `Content.zip`（当前为 `1.6.15`）：
 
 ```sh

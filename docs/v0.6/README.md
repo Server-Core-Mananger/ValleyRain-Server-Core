@@ -43,6 +43,9 @@ Dashboard keys:
 
 ## Building from Source
 
+> [!NOTE]
+> Regular users do not need `Content.zip`: download the latest package from [server releases](https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0.) instead — release packages already bundle `Content`. `Content.zip` is only for developers building from source.
+
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). This repository does not ship game assets; download the `Content.zip` matching your game version from a `content-*` release (currently `1.6.15`):
 
 ```sh
