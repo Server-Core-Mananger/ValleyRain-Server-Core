@@ -79,7 +79,15 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      # 4. 发布 Windows x64 独立版本
+      # 4. 下载资源包（content-* Release）并解压到项目的 Content 目录
+      - name: Download and Extract Game Content
+        run: |
+          mkdir -p src/ValleyRain/Content
+          curl -L -o content.zip https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/content-G1.6.15/Content.zip
+          unzip -q content.zip -d src/ValleyRain/Content
+          rm content.zip
+
+      # 5. 发布 Windows x64 独立版本
       - name: Publish Windows x64
         run: |
           dotnet publish src/ValleyRain/ValleyRain.csproj \
@@ -88,7 +96,7 @@ jobs:
             --self-contained true \
             -o publish/win-x64
 
-      # 5. 发布 Linux x64 独立版本
+      # 6. 发布 Linux x64 独立版本
       - name: Publish Linux x64
         run: |
           dotnet publish src/ValleyRain/ValleyRain.csproj \
@@ -97,7 +105,7 @@ jobs:
             --self-contained true \
             -o publish/linux-x64
 
-      # 6. 打包 ZIP（可执行文件位于压缩包根目录）
+      # 7. 打包 ZIP（可执行文件和 Content 同级处于压缩包根目录）
       - name: Package Artifacts into ZIP
         run: |
           cd publish/win-x64
@@ -108,7 +116,7 @@ jobs:
           zip -r ../../ValleyRain-linux-x64.zip .
           cd ../../
 
-      # 7. 生成双语 Release 说明模板
+      # 8. 生成双语 Release 说明模板
       - name: Generate Release Body Template
         run: |
           cat << 'EOF' > release_body.md
@@ -129,7 +137,7 @@ jobs:
           ### 🐛 Bug Fixes
           EOF
 
-      # 8. 创建 Release 并上传 ZIP 附件
+      # 9. 创建 Release 并上传 ZIP 附件
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:

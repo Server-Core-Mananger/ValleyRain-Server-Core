@@ -43,13 +43,16 @@ Dashboard keys:
 
 ## Building from Source
 
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). This repository does not ship game assets; use the `Content` folder from your own legally licensed Stardew Valley installation:
+Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). This repository does not ship game assets; download the `Content.zip` matching your game version from a `content-*` release (currently `1.6.15`):
 
-- the server auto-detects common install locations and Steam libraries on startup;
-- or set `VALLEY_CONTENT_PATH` to the `Content` folder in your game directory;
-- or copy `Content` next to the server executable.
+```sh
+mkdir -p src/ValleyRain/Content
+curl -L -o content.zip https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/content-G1.6.15/Content.zip
+unzip -q content.zip -d src/ValleyRain/Content
+rm content.zip
+```
 
-Server releases use `v*` tags.
+Server releases use `v*` tags; asset packages use `content-*` tags. Mark asset releases as pre-releases so they never appear as Latest or in the server release navigation.
 
 Publish a self-contained build (bundles the .NET runtime so the target machine needs no separate installation):
 
@@ -86,7 +89,7 @@ Source code lives in [`src/ValleyRain`](../../src/ValleyRain) alongside the head
 | `MockLidgrenMessageUtils.cs` | Network message construction helpers |
 | `../ValleyClient/` | Real-protocol-stack multi-process headless automated client and 9-stage regression test suite |
 | `deps/` | Core game assemblies and native compression libraries (`Stardew Valley.dll`, `MonoGame.Framework.dll`, `Lidgren.Network.dll`, `xTile.dll`, `liblwjgl_lz4`, etc.) |
-| `Content/` | Game data assets, **not tracked in git**; point to your local game install or set via environment variable |
+| `Content/` | Game data assets, **not tracked in git**; download from a `content-*` release or set via environment variable |
 
 ## Configuration
 
@@ -125,7 +128,7 @@ Not yet complete: full gameplay simulation (farming, seasonal progression, NPCs,
 
 ## Known Limitations
 
-- Still requires the `Content` assets from your own game installation.
+- Still requires `Content` assets (obtained from a `content-*` release).
 - Lacks full gameplay logic, so many in-game mechanics are not yet functional.
 - Relies heavily on reflection and mocking to bypass constructors and graphics checks, meaning **game updates can easily break compatibility**.
 - Contains hardcoded fallback paths in code (e.g., `D:\app\steam\...` in `Program.cs`); override them on other machines via `VALLEY_CONTENT_PATH` / `VALLEY_GAME_PATH`.
@@ -136,10 +139,10 @@ Not yet complete: full gameplay simulation (farming, seasonal progression, NPCs,
 0.6.x currently mocks only the minimal game state required to run the server; full gameplay logic is not implemented yet. See "Current Progress" above for what works today.
 
 **Why does 0.6.x still need `Content` assets?**
-This repository does not ship the game's textures or data assets; at runtime point the server at the `Content` folder of your own game installation (or set `VALLEY_CONTENT_PATH`).
+This repository does not ship the game's textures or data assets; download the `Content.zip` matching your game version from a `content-*` release.
 
 **Do I need a Steam account or an owned copy of the game?**
-Building does not require a Steam account or the Steam client. Running does require the `Content` assets from a legally owned Stardew Valley installation; the server itself ships no game files.
+Building does not require a Steam account or the Steam client. Release packages already bundle `Content` and run as-is; source builds fetch the assets from a `content-*` release as described above.
 
 **How heavy is the server resource usage?**
 Even with all map coordinate states loaded, memory stays under 1 GB; in testing it runs smoothly on a 1-core N150 with 500 MB of RAM.

@@ -43,13 +43,16 @@
 
 ## 构建
 
-需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。本仓库不附带游戏资源，请使用你自己合法拥有的《星露谷物语》安装目录：
+需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)。本仓库不附带游戏资源，请从 `content-*` 标签的 Release 下载与游戏版本匹配的 `Content.zip`（当前为 `1.6.15`）：
 
-- 启动时自动探测常见安装位置与 Steam 库；
-- 或设置环境变量 `VALLEY_CONTENT_PATH` 指向游戏目录下的 `Content`；
-- 或把 `Content` 复制到服务端可执行文件同级目录。
+```sh
+mkdir -p src/ValleyRain/Content
+curl -L -o content.zip https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/content-G1.6.15/Content.zip
+unzip -q content.zip -d src/ValleyRain/Content
+rm content.zip
+```
 
-服务端发行版统一使用 `v*` 标签。
+服务端发行版统一使用 `v*` 标签，资源包使用 `content-*` 标签；发布资源包时建议标记为预发布，避免出现在 Latest 与服务端发行版导航中。
 
 发布独立运行版本（自带 .NET 运行时，目标机器无需安装）：
 
@@ -86,7 +89,7 @@ dotnet publish src/ValleyRain/ValleyRain.csproj -c Release -r linux-x64 --self-c
 | `MockLidgrenMessageUtils.cs` | 网络消息构造辅助 |
 | `../ValleyClient/` | 真实协议栈多进程无头自动化客户端与 9 阶段回归验收套件 |
 | `deps/` | 游戏核心程序集与原生压缩依赖（`Stardew Valley.dll`、`MonoGame.Framework.dll`、`Lidgren.Network.dll`、`xTile.dll`、`liblwjgl_lz4` 等） |
-| `Content/` | 游戏数据资源，**不在版本库中**，需指向本机游戏安装目录或通过环境变量指定 |
+| `Content/` | 游戏数据资源，**不在版本库中**，从 `content-*` Release 下载或通过环境变量指定 |
 
 ## 配置项
 
@@ -125,7 +128,7 @@ dotnet run --project src/ValleyClient/ValleyClient.csproj -- test
 
 ## 已知限制
 
-- 仍依赖本机游戏安装目录中的 `Content` 资源。
+- 仍依赖 `Content` 资源（从 `content-*` 标签的 Release 获取）。
 - 缺少完整的游戏逻辑支撑，很多玩法相关的行为尚不成立。
 - 大量依赖反射与 mock 绕过构造函数与图形上下文检查，**游戏版本升级后极易失效**。
 - 代码中保留了硬编码的兜底路径（例如 `Program.cs` 中的 `D:\app\steam\...`），在其他机器上请用 `VALLEY_CONTENT_PATH` / `VALLEY_GAME_PATH` 覆盖。
@@ -149,10 +152,10 @@ netsh advfirewall firewall add rule name="ValleyRain" dir=in action=allow protoc
 0.6.x 目前只 mock 了运行服务器所必需的最小游戏状态，完整的游戏逻辑尚未实现。当前进度见上方「当前进度」。
 
 **0.6.x 为什么还需要 `Content` 资源？**
-本仓库不包含游戏的贴图与数据资源，运行时需要指向你自己游戏安装目录里的 `Content`（或设置 `VALLEY_CONTENT_PATH`）。
+本仓库不包含游戏的贴图与数据资源，需从 `content-*` 标签的 Release 下载对应游戏版本的 `Content.zip`。
 
 **需要 Steam 账号或正版游戏吗？**
-构建不需要 Steam 账号或客户端，但运行需要你本机已安装的正版游戏提供 `Content` 资源；服务端本身不附带任何游戏文件。
+构建不需要 Steam 账号或客户端。发布包已内置 `Content`，直接运行即可；从源码构建时按上方步骤从 `content-*` Release 下载资源。
 
 **服务器资源占用高吗？**
 即使全量加载地图坐标状态也不会超过 1 GB 内存，实测在 1 核 N150 + 500 MB 内存的环境下可以流畅运行。

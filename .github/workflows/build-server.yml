@@ -32,7 +32,15 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      # 3. 发布 Windows x64 独立运行版本（自带 .NET 运行时，生成可执行的 exe 文件）
+      # 3. 下载资源包（content-* Release）并解压到项目的 Content 目录
+      - name: Download and Extract Game Content
+        run: |
+          mkdir -p src/ValleyRain/Content
+          curl -L -o content.zip https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/content-G1.6.15/Content.zip
+          unzip -q content.zip -d src/ValleyRain/Content
+          rm content.zip
+
+      # 4. 发布 Windows x64 独立运行版本（自带 .NET 运行时，生成可执行的 exe 文件）
       - name: Publish Windows x64
         run: |
           dotnet publish src/ValleyRain/ValleyRain.csproj \
@@ -41,7 +49,7 @@ jobs:
             --self-contained true \
             -o publish/win-x64
 
-      # 4. 发布 Linux x64 独立运行版本（自带 .NET 运行时，生成可运行的二进制文件）
+      # 5. 发布 Linux x64 独立运行版本（自带 .NET 运行时，生成可运行的二进制文件）
       - name: Publish Linux x64
         run: |
           dotnet publish src/ValleyRain/ValleyRain.csproj \
@@ -50,7 +58,7 @@ jobs:
             --self-contained true \
             -o publish/linux-x64
 
-      # 5. 打包 ZIP（可执行文件位于压缩包根目录）
+      # 6. 打包 ZIP（可执行文件和 Content 文件夹同级处于压缩包根目录）
       - name: Package Artifacts into ZIP
         run: |
           cd publish/win-x64
@@ -61,14 +69,14 @@ jobs:
           zip -r ../../ValleyRain-linux-x64.zip .
           cd ../../
 
-      # 6. 上传 Windows 构建包到 Artifacts 供下载
+      # 7. 上传 Windows 构建包到 Artifacts 供下载
       - name: Upload Windows Package
         uses: actions/upload-artifact@v4
         with:
           name: ValleyRain-win-x64
           path: ValleyRain-win-x64.zip
 
-      # 7. 上传 Linux 构建包到 Artifacts 供下载
+      # 8. 上传 Linux 构建包到 Artifacts 供下载
       - name: Upload Linux Package
         uses: actions/upload-artifact@v4
         with:

@@ -4,7 +4,7 @@
 
 <p>
   <strong>Move Stardew Valley onto a server</strong> — the farm stays online and joinable anytime, even when the host is away.<br/>
-  <sub>No game files bundled · Runs on your own licensed Content · Free and open source forever · Please support the official game</sub>
+  <sub>No Steam account or client required · Free and open source forever · Please support the official game</sub>
 </p>
 
 <p>
