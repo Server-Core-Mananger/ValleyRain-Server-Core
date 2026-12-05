@@ -4,7 +4,17 @@
 
 <p>
   <strong>Move Stardew Valley onto a server</strong> — the farm stays online and joinable anytime, even when the host is away.<br/>
-  <sub>No Steam account or client required · Free and open source forever · Please support the official game</sub>
+  <sub>No game files bundled · Runs on your own licensed Content · Free and open source forever · Please support the official game</sub>
+</p>
+
+<p>
+  <a href="https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0."><b>Server Releases</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/v0.6/README.md">Documentation</a>
+  &nbsp;·&nbsp;
+  <a href="docs/plugin-api.md">Plugin API</a>
+  &nbsp;·&nbsp;
+  <a href="NOTICE">Legal Notice</a>
 </p>
 
 <p>

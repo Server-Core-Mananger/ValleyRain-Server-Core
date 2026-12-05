@@ -4,7 +4,17 @@
 
 <p>
   <strong>把星露谷搬到服务器上</strong> — 房主下线，农场照常运转，随时连入。<br/>
-  <sub>无需 Steam 账号或客户端 · 永久开源免费 · 喜欢游戏请支持正版</sub>
+  <sub>不附带游戏文件 · 运行时使用自有正版 Content · 永久开源免费 · 喜欢游戏请支持正版</sub>
+</p>
+
+<p>
+  <a href="https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0."><b>服务端发行版</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/v0.6/README_zh.md">使用文档</a>
+  &nbsp;·&nbsp;
+  <a href="docs/plugin-api.md">插件 API</a>
+  &nbsp;·&nbsp;
+  <a href="NOTICE">版权说明</a>
 </p>
 
 <p>

@@ -43,9 +43,14 @@ jobs:
 
           if [ -z "$TARGET_TAG" ]; then
             TARGET_TAG=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
-            if [ -z "$TARGET_TAG" ]; then
-              TARGET_TAG=$(gh release list --limit 1 --json tagName -q '.[0].tagName')
-            fi
+            case "$TARGET_TAG" in
+              v*) ;;
+              *) TARGET_TAG="" ;;
+            esac
+          fi
+
+          if [ -z "$TARGET_TAG" ]; then
+            TARGET_TAG=$(gh release list --limit 50 --json tagName -q '[.[] | select(.tagName | startswith("v"))][0].tagName')
           fi
 
           if [ -z "$TARGET_TAG" ]; then
