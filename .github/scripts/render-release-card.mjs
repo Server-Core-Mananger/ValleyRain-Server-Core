@@ -4,12 +4,11 @@
  *
  * Usage:
  *   node .github/scripts/render-release-card.mjs \
- *     --tag v3.1.0 \
+ *     --tag v0.6.14 \
  *     --date 2026-12-02 \
  *     --body-file release_body.md \
  *     --lang both \
  *     --repo owner/ValleyRain \
- *     --icon icon-round.png \
  *     --out-dir out
  */
 
@@ -26,7 +25,7 @@ function parseArgs(argv) {
     bodyFile: '',
     lang: 'both', // 'zh' | 'en' | 'both'
     repo: '',
-    icon: 'icon-round.png',
+    icon: '',
     outDir: '.',
     htmlOnly: false,
   };

@@ -1,27 +1,16 @@
 <div align="center">
 
-<table>
-  <tr>
-    <td width="132" align="center" valign="middle">
-      <img src="icon-round.png" width="108" alt="ValleyRain" />
-    </td>
-    <td valign="middle">
-      <h1 style="margin: 0 0 6px 0;">ValleyRain</h1>
-      <p style="margin: 0 0 10px 0;">
-        <strong>Move Stardew Valley onto a server</strong> — the farm stays online and joinable anytime, even when the host is away.<br/>
-        <sub>No Steam account or client required · Free and open source forever · Please support the official game</sub>
-      </p>
-      <p style="margin: 0;">
-        <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-6B4423?style=flat-square" alt="License" /></a>
-        <a href="README_zh.md"><img src="https://img.shields.io/badge/Lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-2F363D?style=flat-square" alt="简体中文" /></a>
-      </p>
-    </td>
-  </tr>
-</table>
+<h1>ValleyRain</h1>
 
-<br/>
+<p>
+  <strong>Move Stardew Valley onto a server</strong> — the farm stays online and joinable anytime, even when the host is away.<br/>
+  <sub>No Steam account or client required · Free and open source forever · Please support the official game</sub>
+</p>
 
-<img src="docs/img/cli-preview.svg" width="760" alt="ValleyRain CLI Startup" />
+<p>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-6B4423?style=flat-square" alt="License" /></a>
+  <a href="README_zh.md"><img src="https://img.shields.io/badge/Lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-2F363D?style=flat-square" alt="简体中文" /></a>
+</p>
 
 </div>
 
@@ -34,7 +23,7 @@
 <table>
   <tr>
     <th align="left">
-      3.x · Native Headless Server &nbsp;
+      0.6.x · Native Headless Server &nbsp;
       <img src="https://img.shields.io/badge/Active%20Dev-Experimental-4F7942?style=flat-square" valign="middle" alt="Experimental" />
     </th>
   </tr>
@@ -43,11 +32,11 @@
       <p><b>Run Stardew Valley as a pure console application with no game GUI.</b></p>
       <ul>
         <li><b>Lighter &amp; leaner</b>: strips GUI and rendering for low memory usage, automatically pausing game time when nobody is online</li>
-        <li><b>Easy to start</b>: build or publish following the <a href="docs/v3/README.md">3.x docs</a>, then run it; listens on <code>24642/udp</code> by default</li>
+        <li><b>Easy to start</b>: build or publish following the <a href="docs/v0.6/README.md">0.6.x docs</a>, then run it; listens on <code>24642/udp</code> by default</li>
         <li><b>Best for</b>: trying out lightweight hosting, studying the multiplayer protocol, or contributing to development</li>
       </ul>
       <p>
-        <a href="docs/v3/README.md"><b>3.x Usage &amp; Build Docs →</b></a>
+        <a href="docs/v0.6/README.md"><b>0.6.x Usage &amp; Build Docs →</b></a>
       </p>
     </td>
   </tr>
@@ -69,4 +58,4 @@ Thanks to [Stardew Valley](https://www.stardewvalley.net) for creating such a wo
 
 This project is open source under the [Apache License 2.0](LICENSE).
 
-ValleyRain is an independent fork of ValleyServer. The original code remains copyright Lixeer and its contributors; this repository no longer tracks the upstream repository.
+ValleyRain is based on [Lixeer/ValleyServer](https://github.com/Lixeer/ValleyServer) and is distributed under the [Apache License 2.0](LICENSE). The original code remains copyright Lixeer and its contributors.

@@ -1,11 +1,11 @@
-# 3.x — Decompiled / Mock Protocol Server (Experimental)
+# 0.6.x — Decompiled / Mock Protocol Server (Experimental)
 
 **English** | [简体中文](README_zh.md)
 
-Instead of launching the real game client, 3.x loads decompiled game assemblies directly, uses reflection and mocks to construct a GUI-less native headless server, and implements Stardew Valley's multiplayer messaging layer directly over `Lidgren.Network`.
+Instead of launching the real game client, 0.6.x loads decompiled game assemblies directly, uses reflection and mocks to construct a GUI-less native headless server, and implements Stardew Valley's multiplayer messaging layer directly over `Lidgren.Network`.
 
 > [!WARNING]
-> 3.x is experimental and **not recommended for production use**. It relies on internal game implementation details that can easily break across game updates, and it lacks complete gameplay logic (farming, seasons, NPCs, quests, festivals, etc.).
+> 0.6.x is experimental and **not recommended for production use**. It relies on internal game implementation details that can easily break across game updates, and it lacks complete gameplay logic (farming, seasons, NPCs, quests, festivals, etc.).
 
 ## How It Works
 
@@ -133,14 +133,14 @@ Not yet complete: full gameplay simulation (farming, seasonal progression, NPCs,
 
 ## FAQ
 
-**Why does 3.x lack farming, seasons, NPCs, and festivals?**
-3.x currently mocks only the minimal game state required to run the server; full gameplay logic is not implemented yet. See "Current Progress" above for what works today.
+**Why does 0.6.x lack farming, seasons, NPCs, and festivals?**
+0.6.x currently mocks only the minimal game state required to run the server; full gameplay logic is not implemented yet. See "Current Progress" above for what works today.
 
-**Why does 3.x still need `Content` assets downloaded?**
+**Why does 0.6.x still need `Content` assets downloaded?**
 This repository does not ship the game's textures or data assets, so at runtime (and during build) you must obtain `Content.zip` for the matching game version from [Server-Core-Mananger/ValleyRain-Server-Core](https://github.com/Server-Core-Mananger/ValleyRain-Server-Core).
 
 **Do I need a Steam account or an owned copy of the game?**
-No. Neither building nor running 3.x requires a game account or the Steam client.
+No. Neither building nor running 0.6.x requires a game account or the Steam client.
 
 **How heavy is the server resource usage?**
 Even with all map coordinate states loaded, memory stays under 1 GB; in testing it runs smoothly on a 1-core N150 with 500 MB of RAM.

@@ -93,7 +93,6 @@ jobs:
             --body-file release_body.md \
             --lang "$INPUT_LANG" \
             --repo "$GITHUB_REPOSITORY" \
-            --icon icon-round.png \
             --out-dir release-cards
 
       - name: Upload Card Artifacts
