@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ValleyRain 权限说明：三层命令权限与 ops.json 管理员配置。">
+  <meta name="theme-color" content="#0e1410">
+  <title>权限 · ValleyRain Wiki</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+
+  <header class="site-header">
+    <button class="nav-toggle" id="nav-toggle" aria-label="打开导航" aria-expanded="false">菜单</button>
+    <a class="site-title" href="index.html">ValleyRain Wiki</a>
+    <nav class="top-nav" aria-label="主导航">
+      <span class="version">v3.1.1-valleyrain</span>
+      <a href="commands.html">命令</a>
+      <a class="active" href="permissions.html">权限</a>
+      <button class="theme-toggle" id="theme-toggle" aria-label="切换主题">亮色</button>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-group">
+        <p class="sidebar-title">文档</p>
+        <nav class="sidebar-nav">
+          <a href="index.html">首页</a>
+          <a href="commands.html">命令参考</a>
+          <a class="active" href="permissions.html">权限</a>
+        </nav>
+      </div>
+      <div class="sidebar-group">
+        <p class="sidebar-title">本页</p>
+        <nav class="sidebar-nav">
+          <a href="#tiers">权限层级</a>
+          <a href="#resolution">判定顺序</a>
+          <a href="#commands">各层级命令</a>
+          <a href="#ops">ops.json</a>
+          <a href="#faq">常见问题</a>
+        </nav>
+      </div>
+      <p class="sidebar-note">只给信任的玩家 OP。管理员可以在游戏内执行 stop、ban、money 等命令。</p>
+    </aside>
+
+    <main class="main" id="main">
+      <h1>权限</h1>
+      <p class="lead">
+        命令权限分 Player、Operator、Console 三层。玩家在游戏内能执行什么由 ops.json 决定，
+        本机控制台始终是最高权限。
+      </p>
+
+      <h2 id="tiers">权限层级</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>层级</th><th>适用对象</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Player</code></td>
+              <td>所有已连接玩家</td>
+              <td>查询类命令和个人操作，共 7 条。</td>
+            </tr>
+            <tr>
+              <td><code>Operator</code></td>
+              <td>ops.json 中的玩家</td>
+              <td>管理玩家、世界和服务器设置，共 22 条。</td>
+            </tr>
+            <tr>
+              <td><code>Console</code></td>
+              <td>服务端本机控制台</td>
+              <td>始终以最高权限运行，可执行全部 30 条命令。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <strong>控制台不会被锁死：</strong>即使 ops.json 为空或损坏，仍可在控制台执行
+        <code>op</code>、<code>config</code>、<code>stop</code> 等命令。
+      </div>
+
+      <h2 id="resolution">判定顺序</h2>
+      <ol>
+        <li>玩家在聊天框输入 <code>/命令 参数</code>，或直接输入已注册命令。</li>
+        <li>解析命令名和别名，不区分大小写，并处理全角斜杠和零宽字符。</li>
+        <li>用发送者名字和联机 ID 查询 ops.json，得到 Player 或 Operator。</li>
+        <li>比较调用者层级和命令要求的最低层级，不足时返回权限不足。</li>
+      </ol>
+
+      <h2 id="commands">各层级命令</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>层级</th><th>命令</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Player（7）</td>
+              <td><code>help</code>、<code>list</code>、<code>who</code>、<code>time</code>、<code>motd</code>、<code>version</code>、<code>heal</code></td>
+            </tr>
+            <tr>
+              <td>Operator（22）</td>
+              <td>
+                <code>status</code>、<code>save</code>、<code>saves</code>、<code>backup</code>、
+                <code>world</code>、<code>resync</code>、<code>setdate</code>、<code>settime</code>、
+                <code>sleep</code>、<code>say</code>、<code>kick</code>、<code>ban</code>、
+                <code>unban</code>、<code>banlist</code>、<code>op</code>、<code>deop</code>、
+                <code>ops</code>、<code>give</code>、<code>tp</code>、<code>money</code>、
+                <code>config</code>、<code>stop</code>
+              </td>
+            </tr>
+            <tr>
+              <td>Console（1）</td>
+              <td><code>loglevel</code>（别名 <code>log</code>），仅控制台；其余 29 条控制台同样可执行。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="ops">ops.json</h2>
+      <p class="muted">
+        文件位于服务端可执行文件旁边。支持注释和尾随逗号，运行中修改会自动重新加载。
+        条目可以只写名字，玩家首次进服时自动绑定联机 ID 并写回文件。
+      </p>
+      <pre><code>{
+  "Ops": [
+    {
+      "Name": "Alice",
+      "UniqueMultiplayerID": 123456789
+    },
+    {
+      "Name": "Bob",
+      "UniqueMultiplayerID": 0
+    }
+  ]
+}</code></pre>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>字段</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>Name</code></td>
+              <td>玩家显示名，大小写不敏感，用于预授权和未绑定 ID 时匹配。</td>
+            </tr>
+            <tr>
+              <td><code>UniqueMultiplayerID</code></td>
+              <td>联机唯一 ID。为 <code>0</code> 表示待绑定，玩家进服后自动写入。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <pre><code># 按名字授权，玩家进服后自动绑定 ID
+op Alice
+
+# 查看管理员
+ops
+
+# 按名字或 ID 移除
+deop Alice
+deop 123456789</code></pre>
+
+      <h2 id="faq">常见问题</h2>
+      <dl class="faq">
+        <dt>玩家提示权限不足</dt>
+        <dd>在控制台执行 <code>op 玩家名</code>，再用 <code>ops</code> 确认名字拼写一致。名字不区分大小写。</dd>
+
+        <dt>op 后需要重新进服吗</dt>
+        <dd>不需要。按名字授权的条目立即生效；联机 ID 会在玩家进服时绑定并写回 ops.json。</dd>
+
+        <dt>为什么 /loglevel 用不了</dt>
+        <dd>它是唯一仅限控制台的命令，游戏内不开放。请在服务端窗口直接输入 <code>loglevel debug</code>。</dd>
+      </dl>
+
+      <footer class="footer">
+        <span>ValleyRain v3.1.1-valleyrain</span>
+        <span>7 条玩家命令 · 22 条管理员命令 · 1 条仅控制台命令</span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

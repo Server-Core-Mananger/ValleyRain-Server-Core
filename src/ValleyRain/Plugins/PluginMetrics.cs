@@ -1,0 +1,259 @@
+#pragma warning disable SYSLIB0050
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace ValleyRain
+{
+    /// <summary>
+    /// Cross-plugin service registry. A plugin registers an object under a well-known name;
+    /// other plugins resolve it with <see cref="Get{T}"/>. Unloading a plugin removes every
+    /// service it registered so hot reload never leaves stale instances behind.
+    /// </summary>
+    public interface IPluginServiceRegistry
+    {
+        /// <summary>Registers a service; returns false when the name is already taken.</summary>
+        bool Register(string name, object service);
+
+        object? Get(string name);
+        T? Get<T>(string name) where T : class;
+        bool TryGet<T>(string name, out T? service) where T : class;
+        bool Remove(string name);
+
+        /// <summary>Names of every registered service (sorted).</summary>
+        IReadOnlyList<string> Names { get; }
+    }
+
+    /// <summary>Read-only runtime counters for one plugin.</summary>
+    public interface IPluginMetrics
+    {
+        string PluginName { get; }
+        double LoadMilliseconds { get; }
+        DateTime LoadedAt { get; }
+
+        long EventCount { get; }
+        long EventErrors { get; }
+
+        long CommandCount { get; }
+        long CommandErrors { get; }
+
+        long TaskRuns { get; }
+        long TaskErrors { get; }
+
+        string? LastError { get; }
+        DateTime? LastErrorAt { get; }
+    }
+
+    internal sealed class PluginServices : IPluginServiceRegistry, IDisposable
+    {
+        private sealed class Entry
+        {
+            public string Owner = "";
+            public object Service = null!;
+        }
+
+        private static readonly Dictionary<string, Entry> Shared = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly object Sync = new();
+
+        private readonly string _plugin;
+
+        public PluginServices(string pluginName)
+        {
+            _plugin = pluginName;
+        }
+
+        public bool Register(string name, object service)
+        {
+            if (string.IsNullOrWhiteSpace(name) || service == null)
+                return false;
+
+            lock (Sync)
+            {
+                if (Shared.TryGetValue(name, out Entry? existing))
+                {
+                    if (!string.Equals(existing.Owner, _plugin, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    existing.Service = service;
+                    return true;
+                }
+
+                Shared[name] = new Entry { Owner = _plugin, Service = service };
+                return true;
+            }
+        }
+
+        public object? Get(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return null;
+            lock (Sync)
+                return Shared.TryGetValue(name, out Entry? entry) ? entry.Service : null;
+        }
+
+        public T? Get<T>(string name) where T : class => Get(name) as T;
+
+        public bool TryGet<T>(string name, out T? service) where T : class
+        {
+            service = Get(name) as T;
+            return service != null;
+        }
+
+        public bool Remove(string name)
+        {
+            lock (Sync)
+            {
+                if (!Shared.TryGetValue(name, out Entry? entry))
+                    return false;
+                if (!string.Equals(entry.Owner, _plugin, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                return Shared.Remove(name);
+            }
+        }
+
+        public IReadOnlyList<string> Names
+        {
+            get
+            {
+                lock (Sync)
+                    return Shared.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+        }
+
+        /// <summary>Drops every service owned by this plugin (called on unload).</summary>
+        public void Dispose()
+        {
+            lock (Sync)
+            {
+                foreach (string name in Shared
+                             .Where(pair => string.Equals(pair.Value.Owner, _plugin, StringComparison.OrdinalIgnoreCase))
+                             .Select(pair => pair.Key)
+                             .ToArray())
+                {
+                    Shared.Remove(name);
+                }
+            }
+        }
+    }
+
+    /// <summary>Per-plugin counters feeding <c>plugins stats</c>, <c>plugins info</c> and the TUI.</summary>
+    internal static class PluginMetrics
+    {
+        private sealed class Counters : IPluginMetrics
+        {
+            public string PluginName { get; init; } = "";
+            public double LoadMilliseconds { get; set; }
+            public DateTime LoadedAt { get; set; } = DateTime.Now;
+            public long EventCount { get; set; }
+            public long EventErrors { get; set; }
+            public long CommandCount { get; set; }
+            public long CommandErrors { get; set; }
+            public long TaskRuns { get; set; }
+            public long TaskErrors { get; set; }
+            public string? LastError { get; set; }
+            public DateTime? LastErrorAt { get; set; }
+        }
+
+        private static readonly Dictionary<string, Counters> All = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly object Sync = new();
+
+        public static void Register(string plugin)
+        {
+            lock (Sync)
+                All[plugin] = new Counters { PluginName = plugin };
+        }
+
+        public static void RecordLoad(string plugin, double milliseconds)
+        {
+            lock (Sync)
+                if (All.TryGetValue(plugin, out Counters? counters))
+                    counters.LoadMilliseconds = milliseconds;
+        }
+
+        public static void RecordLoadError(string plugin, double milliseconds, Exception exception)
+        {
+            lock (Sync)
+            {
+                if (!All.TryGetValue(plugin, out Counters? counters))
+                    return;
+                counters.LoadMilliseconds = milliseconds;
+                counters.LastError = exception.Message;
+                counters.LastErrorAt = DateTime.Now;
+            }
+        }
+
+        public static void RecordEvent(string plugin)
+        {
+            lock (Sync)
+                if (All.TryGetValue(plugin, out Counters? counters))
+                    counters.EventCount++;
+        }
+
+        public static void RecordEventError(string plugin, Exception exception) =>
+            RecordError(plugin, exception, counters => counters.EventErrors++);
+
+        public static void RecordCommand(string plugin)
+        {
+            lock (Sync)
+                if (All.TryGetValue(plugin, out Counters? counters))
+                    counters.CommandCount++;
+        }
+
+        public static void RecordCommandError(string plugin, Exception exception) =>
+            RecordError(plugin, exception, counters => counters.CommandErrors++);
+
+        public static void RecordTask(string plugin)
+        {
+            lock (Sync)
+                if (All.TryGetValue(plugin, out Counters? counters))
+                    counters.TaskRuns++;
+        }
+
+        public static void RecordTaskError(string plugin, Exception exception) =>
+            RecordError(plugin, exception, counters => counters.TaskErrors++);
+
+        private static void RecordError(string plugin, Exception exception, Action<Counters> bump)
+        {
+            lock (Sync)
+            {
+                if (!All.TryGetValue(plugin, out Counters? counters))
+                    return;
+                bump(counters);
+                counters.LastError = exception.Message;
+                counters.LastErrorAt = DateTime.Now;
+            }
+        }
+
+        public static void Forget(string plugin)
+        {
+            lock (Sync)
+                All.Remove(plugin);
+        }
+
+        public static IPluginMetrics? Get(string plugin)
+        {
+            lock (Sync)
+                return All.TryGetValue(plugin, out Counters? counters) ? counters : null;
+        }
+
+        public static IPluginMetrics SnapshotOrEmpty(string plugin) =>
+            Get(plugin) ?? new Counters { PluginName = plugin };
+
+        public static IReadOnlyList<IPluginMetrics> AllSnapshots()
+        {
+            lock (Sync)
+                return All.Values.OrderBy(counters => counters.PluginName, StringComparer.OrdinalIgnoreCase).Cast<IPluginMetrics>().ToArray();
+        }
+
+        public static string Describe(IPluginMetrics metrics)
+        {
+            if (metrics.LoadMilliseconds > 0)
+                return $"加载 {metrics.LoadMilliseconds:0}ms · 事件 {metrics.EventCount}（错误 {metrics.EventErrors}）" +
+                       $" · 命令 {metrics.CommandCount}（错误 {metrics.CommandErrors}）" +
+                       $" · 任务 {metrics.TaskRuns}（错误 {metrics.TaskErrors}）";
+            return $"事件 {metrics.EventCount}（错误 {metrics.EventErrors}）" +
+                   $" · 命令 {metrics.CommandCount}（错误 {metrics.CommandErrors}）" +
+                   $" · 任务 {metrics.TaskRuns}（错误 {metrics.TaskErrors}）";
+        }
+    }
+}

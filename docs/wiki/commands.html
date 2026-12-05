@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ValleyRain 命令参考：30 条命令的用法、权限、别名与示例。">
+  <meta name="theme-color" content="#0e1410">
+  <title>命令参考 · ValleyRain Wiki</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+
+  <header class="site-header">
+    <button class="nav-toggle" id="nav-toggle" aria-label="打开导航" aria-expanded="false">菜单</button>
+    <a class="site-title" href="index.html">ValleyRain Wiki</a>
+    <nav class="top-nav" aria-label="主导航">
+      <span class="version">v3.1.1-valleyrain</span>
+      <a class="active" href="commands.html">命令</a>
+      <a href="permissions.html">权限</a>
+      <button class="theme-toggle" id="theme-toggle" aria-label="切换主题">亮色</button>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-group">
+        <p class="sidebar-title">文档</p>
+        <nav class="sidebar-nav">
+          <a href="index.html">首页</a>
+          <a class="active" href="commands.html">命令参考</a>
+          <a href="permissions.html">权限</a>
+        </nav>
+      </div>
+      <div class="sidebar-group">
+        <p class="sidebar-title">分组</p>
+        <nav class="sidebar-nav">
+          <a href="#group-query">查询与信息</a>
+          <a href="#group-world">世界与时间</a>
+          <a href="#group-player">玩家管理</a>
+          <a href="#group-system">系统与配置</a>
+        </nav>
+      </div>
+      <p class="sidebar-note">搜索框支持命令名、别名和说明；按 <code>/</code> 聚焦，<code>Esc</code> 清空。</p>
+    </aside>
+
+    <main class="main" id="main">
+      <h1>命令参考</h1>
+      <p class="lead">
+        共 30 条命令。控制台直接输入，游戏内在聊天框加 <code>/</code>；
+        除 <code>loglevel</code> 仅限控制台外，其余命令两端都可用。
+      </p>
+
+      <div class="note">
+        <strong>说明：</strong>游戏内也接受直接输入 <code>help</code> 等已注册命令。
+        全角斜杠和命令名前后的空格会自动处理。
+      </div>
+
+      <div class="filters">
+        <input class="search-input" id="command-search" type="search" placeholder="搜索命令、别名或说明" autocomplete="off" aria-label="搜索命令">
+        <select class="perm-select" id="perm-filter" aria-label="按权限筛选">
+          <option value="all">全部权限</option>
+          <option value="player">玩家</option>
+          <option value="operator">管理员</option>
+          <option value="console">仅控制台</option>
+        </select>
+        <span class="result-count" id="result-count">30 条</span>
+      </div>
+
+      <section class="command-group" id="group-query">
+        <h2>查询与信息</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>命令</th><th>权限</th><th>说明</th><th>用法与示例</th></tr>
+            </thead>
+            <tbody>
+              <tr data-perm="player" data-search="help ? 帮助 列出可用命令 查看单条命令用法">
+                <td><span class="cmd-name"><code>help</code></span><span class="alias">别名 ?</span></td>
+                <td><span class="perm perm-player">玩家</span></td>
+                <td>列出可用命令，或查看单条命令用法。</td>
+                <td><code>help [command]</code><span class="example">例：<code>/help give</code></span></td>
+              </tr>
+              <tr data-perm="player" data-search="list players online 在线 玩家列表 人数">
+                <td><span class="cmd-name"><code>list</code><span class="tag-new">新增</span></span><span class="alias">别名 players、online</span></td>
+                <td><span class="perm perm-player">玩家</span></td>
+                <td>列出当前在线玩家和人数。</td>
+                <td><code>list</code></td>
+              </tr>
+              <tr data-perm="player" data-search="who 查询 玩家 位置 金钱 延迟 ping">
+                <td><span class="cmd-name"><code>who</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-player">玩家</span></td>
+                <td>查看自己或指定玩家的位置、金钱和延迟。</td>
+                <td><code>who [player]</code><span class="example">例：<code>/who Alice</code></span></td>
+              </tr>
+              <tr data-perm="player" data-search="time date day 时间 日期 季节">
+                <td><span class="cmd-name"><code>time</code><span class="tag-new">新增</span></span><span class="alias">别名 date、day</span></td>
+                <td><span class="perm perm-player">玩家</span></td>
+                <td>显示当前游戏内日期、季节和时间。</td>
+                <td><code>time</code></td>
+              </tr>
+              <tr data-perm="player" data-search="motd 公告 服务器消息">
+                <td><span class="cmd-name"><code>motd</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-player">玩家</span></td>
+                <td>显示服务器公告。</td>
+                <td><code>motd</code></td>
+              </tr>
+              <tr data-perm="player" data-search="version 版本 协议">
+                <td><span class="cmd-name"><code>version</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-player">玩家</span></td>
+                <td>显示服务端版本和协议版本。</td>
+                <td><code>version</code></td>
+              </tr>
+              <tr data-perm="operator" data-search="status 状态 世界 日期 金钱 在线玩家">
+                <td><span class="cmd-name"><code>status</code></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>显示世界名、日期、团队金钱和在线玩家详情。</td>
+                <td><code>status</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="command-group" id="group-world">
+        <h2>世界与时间</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>命令</th><th>权限</th><th>说明</th><th>用法与示例</th></tr>
+            </thead>
+            <tbody>
+              <tr data-perm="operator" data-search="save 保存 世界 存档">
+                <td><span class="cmd-name"><code>save</code></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>立即把当前世界写入磁盘。</td>
+                <td><code>save</code></td>
+              </tr>
+              <tr data-perm="operator" data-search="saves 存档 世界列表 切换 启动世界 删除">
+                <td><span class="cmd-name"><code>saves</code></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>列出存档；可设置下次启动世界，或删除指定存档。</td>
+                <td><code>saves [use &lt;名字&gt; | delete &lt;名字&gt; confirm]</code><span class="example">例：<code>/saves use FarmName</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="backup 备份 zip 打包 世界">
+                <td><span class="cmd-name"><code>backup</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>立即把当前世界打包成 zip 备份。</td>
+                <td><code>backup</code></td>
+              </tr>
+              <tr data-perm="operator" data-search="world 世界 农场 小屋 对象 统计 调试">
+                <td><span class="cmd-name"><code>world</code></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>把农场和小屋的对象统计输出到控制台。</td>
+                <td><code>world</code></td>
+              </tr>
+              <tr data-perm="operator" data-search="resync 同步 地图 alwaysactive">
+                <td><span class="cmd-name"><code>resync</code></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>向所有在线玩家重新同步 AlwaysActive 地图。</td>
+                <td><code>resync</code></td>
+              </tr>
+              <tr data-perm="operator" data-search="setdate 季节 日期 时间 春天 夏天 秋天 冬天">
+                <td><span class="cmd-name"><code>setdate</code></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>修改季节、日期和时间。季节可用 spring、summer、fall、winter。</td>
+                <td><code>setdate &lt;season&gt; &lt;1-28&gt; [600-2500]</code><span class="example">例：<code>/setdate spring 1 600</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="settime 时间 小时 分钟">
+                <td><span class="cmd-name"><code>settime</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>只修改当前时间，不改日期。900 表示 09:00。</td>
+                <td><code>settime &lt;600-2500&gt;</code><span class="example">例：<code>/settime 900</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="sleep 睡觉 过夜 结束今天 第二天">
+                <td><span class="cmd-name"><code>sleep</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>立即结束今天并进入第二天。节日当天不会执行。</td>
+                <td><code>sleep</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="command-group" id="group-player">
+        <h2>玩家管理</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>命令</th><th>权限</th><th>说明</th><th>用法与示例</th></tr>
+            </thead>
+            <tbody>
+              <tr data-perm="operator" data-search="say 广播 公告 服务器消息 全体">
+                <td><span class="cmd-name"><code>say</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>以服务器身份向所有玩家广播消息。</td>
+                <td><code>say &lt;message&gt;</code><span class="example">例：<code>/say 服务器将在 5 分钟后重启</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="kick 踢人 踢出 玩家">
+                <td><span class="cmd-name"><code>kick</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>把指定玩家踢出服务器，玩家可以重新连接。</td>
+                <td><code>kick &lt;player&gt;</code><span class="example">例：<code>/kick Alice</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="ban 封禁 拉黑 ip 踢出">
+                <td><span class="cmd-name"><code>ban</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>封禁玩家 IP 并将其踢出。</td>
+                <td><code>ban &lt;player&gt;</code><span class="example">例：<code>/ban Alice</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="unban 解封 解除封禁 ip 玩家">
+                <td><span class="cmd-name"><code>unban</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>按 IP 或玩家名解除封禁。</td>
+                <td><code>unban &lt;ip|player&gt;</code><span class="example">例：<code>/unban Alice</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="banlist 封禁列表 黑名单 ip">
+                <td><span class="cmd-name"><code>banlist</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>列出已封禁的 IP。</td>
+                <td><code>banlist</code></td>
+              </tr>
+              <tr data-perm="operator" data-search="op 管理员 授权 操作员 ops.json">
+                <td><span class="cmd-name"><code>op</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>给予玩家管理员权限并写入 ops.json。可在玩家进服前按名字预授权。</td>
+                <td><code>op &lt;player&gt;</code><span class="example">控制台：<code>op Alice</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="deop 取消管理员 移除 op id">
+                <td><span class="cmd-name"><code>deop</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>按玩家名或联机 ID 移除管理员权限。</td>
+                <td><code>deop &lt;player|id&gt;</code><span class="example">例：<code>deop Alice</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="ops 管理员列表">
+                <td><span class="cmd-name"><code>ops</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>列出所有管理员及其联机 ID。</td>
+                <td><code>ops</code></td>
+              </tr>
+              <tr data-perm="operator" data-search="give 给物品 道具 item id 数量">
+                <td><span class="cmd-name"><code>give</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>给玩家指定物品。支持原版限定 ID，例如 (O)388 表示木材。</td>
+                <td><code>give &lt;player&gt; &lt;itemId&gt; [count]</code><span class="example">例：<code>/give Alice (O)388 5</code></span></td>
+              </tr>
+              <tr data-perm="player" data-search="heal 回血 治疗 体力 生命 自己 玩家">
+                <td><span class="cmd-name"><code>heal</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-player">玩家</span></td>
+                <td>恢复体力与生命。普通玩家只能治疗自己，管理员可以指定其他玩家。</td>
+                <td><code>heal [player]</code><span class="example">例：<code>/heal</code> 或 <code>/heal Alice</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="tp teleport 传送 坐标 玩家 地砖">
+                <td><span class="cmd-name"><code>tp</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>把玩家传送到指定地砖坐标，或另一名玩家身边。</td>
+                <td><code>tp &lt;player&gt; &lt;x&gt; &lt;y&gt;</code> 或 <code>tp &lt;player&gt; &lt;targetPlayer&gt;</code><span class="example">例：<code>/tp Alice 40 15</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="money 金钱 金币 团队 设置">
+                <td><span class="cmd-name"><code>money</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>查看或设置团队金币。不填数量时只显示当前金额。</td>
+                <td><code>money [amount]</code><span class="example">例：<code>/money 10000</code></span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="command-group" id="group-system">
+        <h2>系统与配置</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>命令</th><th>权限</th><th>说明</th><th>用法与示例</th></tr>
+            </thead>
+            <tbody>
+              <tr data-perm="operator" data-search="config settings 配置 设置 修改 热生效 重启">
+                <td><span class="cmd-name"><code>config</code><span class="tag-new">新增</span></span><span class="alias">别名 settings</span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>查看或修改服务器设置。可热生效的项立即应用，其余项标注需重启。</td>
+                <td><code>config [list | get &lt;键&gt; | set &lt;键&gt; &lt;值&gt;]</code><span class="example">例：<code>/config set Host.AutoSleep players</code></span></td>
+              </tr>
+              <tr data-perm="console" data-search="loglevel log 日志 级别 trace debug info warn error">
+                <td><span class="cmd-name"><code>loglevel</code></span><span class="alias">别名 log</span></td>
+                <td><span class="perm perm-console">仅控制台</span></td>
+                <td>查看或设置日志级别：trace、debug、info、warn、error。</td>
+                <td><code>loglevel [level]</code><span class="example">控制台：<code>loglevel debug</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="stop shutdown quit 关服 停服 关闭 保存">
+                <td><span class="cmd-name"><code>stop</code></span><span class="alias">别名 shutdown、quit</span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>保存世界、断开所有玩家并关闭服务器。</td>
+                <td><code>stop</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="empty-state" id="empty-state">没有匹配的命令。</div>
+
+      <footer class="footer">
+        <span>ValleyRain v3.1.1-valleyrain</span>
+        <span>共 30 条命令</span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

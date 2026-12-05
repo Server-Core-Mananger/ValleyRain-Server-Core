@@ -1,0 +1,34 @@
+{
+  "rules": [
+    {
+      "name": "welcome",
+      "event": "PlayerJoined",
+      "conditions": {
+        "permission": "player"
+      },
+      "actions": [
+        {
+          "type": "message",
+          "text": "欢迎 {player}！今天是 {season} {day} 日，游戏时间 {time}，在线 {online} 人。"
+        },
+        {
+          "type": "log",
+          "text": "{player} 加入了 {farm}"
+        }
+      ]
+    },
+    {
+      "name": "rainy-morning",
+      "event": "DayStarted",
+      "conditions": {
+        "weather": "rain"
+      },
+      "actions": [
+        {
+          "type": "broadcast",
+          "text": "早安！今天是雨天，作物会自动浇水。"
+        }
+      ]
+    }
+  ]
+}

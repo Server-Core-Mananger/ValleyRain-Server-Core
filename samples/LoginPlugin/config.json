@@ -1,0 +1,19 @@
+{
+  // 登录系统开关
+  "Enabled": true,
+
+  // 密码长度限制
+  "MinPasswordLength": 4,
+  "MaxPasswordLength": 64,
+
+  // 未登录允许停留的秒数，0 = 不限制
+  "LoginTimeoutSeconds": 180,
+  "KickOnTimeout": true,
+
+  // 登录成功后是否向全服播报
+  "AnnounceLogin": false,
+
+  // 提示语
+  "RegisterPrompt": "请先注册：/register <密码> <确认密码>",
+  "LoginPrompt": "请先登录：/login <密码>"
+}

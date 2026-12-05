@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>ValleyClient</AssemblyName>
+    <RootNamespace>ValleyClient</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    The headless automation client reuses the server's GUI-less Game1 bootstrap
+    (HeadlessRuntime/GameInternals), content manager and native dependency copies
+    instead of duplicating them. The server declares InternalsVisibleTo("ValleyClient").
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\ValleyRain\ValleyRain.csproj" />
+  </ItemGroup>
+
+  <!-- Compile-time references to the game assemblies (not propagated transitively by ProjectReference). -->
+  <ItemGroup>
+    <Reference Include="Lidgren.Network">
+      <HintPath>..\ValleyRain\deps\Lidgren.Network.dll</HintPath>
+    </Reference>
+    <Reference Include="MonoGame.Framework">
+      <HintPath>..\ValleyRain\deps\MonoGame.Framework.dll</HintPath>
+    </Reference>
+    <Reference Include="xTile">
+      <HintPath>..\ValleyRain\deps\xTile.dll</HintPath>
+    </Reference>
+    <Reference Include="StardewValley.GameData">
+      <HintPath>..\ValleyRain\deps\StardewValley.GameData.dll</HintPath>
+    </Reference>
+    <Reference Include="Stardew Valley">
+      <HintPath>..\ValleyRain\deps\Stardew Valley.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>

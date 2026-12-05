@@ -1,0 +1,22 @@
+{
+  "Name": "BundleSample",
+  "Version": "1.0.0",
+  "Author": "ValleyRain",
+  "Description": "多插件包示例：一个 .vsp 内声明两个插件，共享一个加载上下文，可分别启停。",
+  "MinimumServerVersion": "3.1.1",
+  "Permissions": [ "chat" ],
+  "Plugins": [
+    {
+      "EntryType": "BundleSample.GreeterPlugin",
+      "Name": "BundleGreeter",
+      "Description": "玩家加入时欢迎。",
+      "Permissions": [ "chat" ]
+    },
+    {
+      "EntryType": "BundleSample.ClockPlugin",
+      "Name": "BundleClock",
+      "Description": "定时报时，演示独立数据目录与权限。",
+      "Permissions": [ "chat" ]
+    }
+  ]
+}

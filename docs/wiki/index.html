@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ValleyRain 命令与权限 Wiki：30 条服务端命令、三层权限模型与 ops.json 管理员配置。">
+  <meta name="theme-color" content="#0d1517">
+  <title>ValleyRain Wiki · 命令与权限</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+
+  <header class="site-header">
+    <button class="nav-toggle" id="nav-toggle" aria-label="打开导航" aria-expanded="false">菜单</button>
+    <a class="site-title" href="index.html">ValleyRain Wiki</a>
+    <nav class="top-nav" aria-label="主导航">
+      <span class="version">v3.1.1-valleyrain</span>
+      <a href="commands.html">命令</a>
+      <a href="permissions.html">权限</a>
+      <button class="theme-toggle" id="theme-toggle" aria-label="切换主题">亮色</button>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-group">
+        <p class="sidebar-title">开始</p>
+        <nav class="sidebar-nav">
+          <a class="active" href="index.html">首页</a>
+          <a href="#start">快速上手</a>
+          <a href="#deploy">发布到仓库</a>
+        </nav>
+      </div>
+      <div class="sidebar-group">
+        <p class="sidebar-title">参考</p>
+        <nav class="sidebar-nav">
+          <a href="commands.html">命令参考</a>
+          <a href="permissions.html">权限模型</a>
+        </nav>
+      </div>
+      <p class="sidebar-note">控制台永远拥有最高权限。游戏内命令使用 /命令，管理员由 ops.json 决定。</p>
+    </aside>
+
+    <main class="main welcome" id="main">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">ValleyRain Documentation</p>
+          <h1>命令与权限，一页查清。</h1>
+          <p class="lede">
+            这份 Wiki 覆盖当前版本全部 <strong>30 条服务端命令</strong>、三层命令权限和 <code>ops.json</code>
+            管理员机制。命令同时适用于本机控制台与游戏内聊天。
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="commands.html">浏览命令参考 →</a>
+            <a class="btn" href="permissions.html">查看权限模型</a>
+            <a class="btn" href="#start">3 分钟上手</a>
+          </div>
+        </div>
+        <div class="hero-stats">
+          <div class="hero-stat"><b>30</b><span>服务端命令</span></div>
+          <div class="hero-stat"><b>21</b><span>本次新增命令</span></div>
+          <div class="hero-stat"><b>3</b><span>权限层级</span></div>
+          <div class="hero-stat"><b>1</b><span>仅控制台命令</span></div>
+        </div>
+      </section>
+
+      <h2 id="start">3 分钟上手</h2>
+      <div class="steps-grid">
+        <div class="step">
+          <span class="step-num">STEP 01</span>
+          <p>在控制台输入 <code>op 玩家名</code>，把自己或朋友设为管理员。</p>
+        </div>
+        <div class="step">
+          <span class="step-num">STEP 02</span>
+          <p>进入游戏，在聊天框输入 <code>/help</code> 查看当前可用命令。</p>
+        </div>
+        <div class="step">
+          <span class="step-num">STEP 03</span>
+          <p>用 <code>/list</code>、<code>/who</code>、<code>/time</code> 查看在线玩家和当前时间。</p>
+        </div>
+        <div class="step">
+          <span class="step-num">STEP 04</span>
+          <p>需要改配置时，用控制台 <code>config</code> 或 TUI 的 <code>F3</code>。</p>
+        </div>
+      </div>
+
+      <pre><code># 控制台：添加管理员（支持玩家名，玩家首次进服后自动绑定 ID）
+op Alice
+
+# 游戏内：查看自己可用的命令
+/help
+
+# 游戏内：管理员查看服务器状态
+/status
+
+# 控制台：修改配置并热生效（部分项需重启）
+config set Host.AutoSleep players</code></pre>
+
+      <div class="note">
+        <strong>命令入口是统一的。</strong>控制台输入命令时不带 <code>/</code>；游戏内需要 <code>/</code>。
+        游戏内也兼容直接输入 <code>help</code> 等已注册命令。
+      </div>
+
+      <h2 id="permissions">权限一眼看懂</h2>
+      <div class="tier-list">
+        <div class="tier">
+          <div class="tier-head">
+            <span class="badge badge-player">Player</span>
+            <h3>所有玩家</h3>
+            <p>TIER 0</p>
+          </div>
+          <div class="tier-body">
+            <p>任何已连接的农场主都能执行，例如查看时间、在线列表、帮助和自己回血。</p>
+            <ul>
+              <li><code>help</code>、<code>list</code>、<code>who</code></li>
+              <li><code>time</code>、<code>motd</code>、<code>version</code></li>
+              <li><code>heal</code></li>
+            </ul>
+          </div>
+        </div>
+        <div class="tier">
+          <div class="tier-head">
+            <span class="badge badge-operator">Operator</span>
+            <h3>管理员</h3>
+            <p>TIER 1</p>
+          </div>
+          <div class="tier-body">
+            <p>名字或联机 ID 出现在 <code>ops.json</code> 中的玩家，可执行玩家管理、世界与服务器设置命令。</p>
+            <ul>
+              <li><code>kick</code>、<code>ban</code>、<code>op</code>、<code>give</code></li>
+              <li><code>settime</code>、<code>sleep</code>、<code>backup</code></li>
+              <li><code>config</code>、<code>say</code>、<code>stop</code></li>
+            </ul>
+          </div>
+        </div>
+        <div class="tier">
+          <div class="tier-head">
+            <span class="badge badge-console">Console</span>
+            <h3>本机控制台</h3>
+            <p>TIER 2</p>
+          </div>
+          <div class="tier-body">
+            <p>服务端本机控制台始终以最高权限运行，管理员也无法把自己锁在服务器外。</p>
+            <ul>
+              <li><code>loglevel</code>（仅控制台）</li>
+              <li>全部管理员命令</li>
+              <li>无需 <code>op</code> 即可管理服务器</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="doc-cards">
+        <a class="doc-card" href="commands.html">
+          <span class="doc-index">01</span>
+          <span class="doc-arrow">→</span>
+          <h3>命令参考</h3>
+          <p>按查询、世界、玩家、系统分组，支持搜索与按权限筛选。每条命令都标注权限、作用域、别名和示例。</p>
+        </a>
+        <a class="doc-card" href="permissions.html">
+          <span class="doc-index">02</span>
+          <span class="doc-arrow">→</span>
+          <h3>权限模型</h3>
+          <p>三层命令权限、<code>ops.json</code> 格式与绑定规则，以及控制台和游戏内的权限判定。</p>
+        </a>
+      </div>
+
+      <h2 id="new">本次新增了什么</h2>
+      <div class="new-grid">
+        <div>
+          <h3>查询与反馈</h3>
+          <p><code>list</code>、<code>who</code>、<code>time</code>、<code>motd</code>、<code>version</code>，让玩家自助获取服务器信息。</p>
+        </div>
+        <div>
+          <h3>管理与世界</h3>
+          <p><code>kick</code>、<code>ban</code>、<code>op</code>、<code>give</code>、<code>tp</code>、<code>money</code>、<code>backup</code>、<code>sleep</code>、<code>config</code>。</p>
+        </div>
+      </div>
+
+      <h2 id="deploy">发布到仓库 / GitHub Pages</h2>
+      <p class="muted">本 Wiki 是纯静态站点，无外部依赖。把 <code>docs/wiki/</code> 整个目录提交后，任选一种方式发布：</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>方式</th><th>操作</th><th>访问地址</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>GitHub Pages（推荐）</td>
+              <td>仓库 <code>Settings → Pages</code>，Source 选 <code>Deploy from a branch</code>，分支 <code>main</code>，目录 <code>/docs</code>。</td>
+              <td><code>https://&lt;用户名&gt;.github.io/&lt;仓库&gt;/wiki/</code></td>
+            </tr>
+            <tr>
+              <td>直接浏览</td>
+              <td>提交后在仓库中打开 <code>docs/wiki/index.html</code> 预览。</td>
+              <td>仓库文件页</td>
+            </tr>
+            <tr>
+              <td>本地预览</td>
+              <td>在 <code>docs/wiki</code> 目录运行 <code>python -m http.server 8000</code>。</td>
+              <td><code>http://localhost:8000</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note warn">
+        <strong>路径说明：</strong>站点使用相对路径，放在仓库任意子目录都能直接打开；只有通过 GitHub Pages 访问时，
+        Markdown 链接才会以下载/源码形式呈现。
+      </div>
+
+      <footer class="footer">
+        <span>ValleyRain v3.1.1-valleyrain · 命令与权限 Wiki</span>
+        <span>共 30 条命令</span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

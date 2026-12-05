@@ -1,0 +1,147 @@
+#pragma warning disable SYSLIB0050
+
+using System;
+using System.Threading;
+using ValleyRain.Cli.Tui;
+using Lidgren.Network;
+using StardewValley;
+
+namespace ValleyRain
+{
+    partial class Program
+    {
+        static int Main(string[] args)
+        {
+            // 0. Console capabilities, log level overrides, and the splash screen.
+            Terminal.Initialize(args);
+            Log.ConfigureFromArgs(args);
+            Banner.Print();
+
+            // Background-thread crashes still terminate the process; make sure they are reported in our format.
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                Log.Fatal("Runtime", "Unhandled exception on a background thread; the server is terminating", e.ExceptionObject as Exception);
+
+            try
+            {
+                Run(args);
+                return 0;
+            }
+            catch (StartupException ex)
+            {
+                // Setup problems (missing Content, unwritable directory, ...) are operator-facing;
+                // print the instructions without a stack trace so they do not look like a crash.
+                Terminal.HidePrompt();
+                TuiApp.Stop();
+                Log.Error("Startup", ex.Message);
+                return 1;
+            }
+            catch (Exception ex)
+            {
+                Terminal.HidePrompt();
+                TuiApp.Stop();
+                Log.Fatal("Runtime", "The server stopped because of an unrecoverable error", ex);
+                return 1;
+            }
+        }
+
+        private static void Run(string[] args)
+        {
+            var startupClock = System.Diagnostics.Stopwatch.StartNew();
+
+            // 1. Load layered configuration and select target world folder.
+            ServerConfig config = ConfigLoader.Load(args);
+            SaveSelection.Resolve(config, canPrompt: !Console.IsInputRedirected);
+
+            // 1.2. Take over the screen when running on a real terminal so startup progress,
+            //      player list and logs are visible in one dashboard.
+            TuiApp.TryStart(args, config);
+
+            // 1.5. Discover plugin assemblies (they initialize once the world is ready).
+            PluginHost.LoadAll(config);
+
+            // 2. Initialize headless Stardew Valley runtime, native LZ4, and data catalogs.
+            HeadlessRuntime.Initialize();
+
+            // 3. Construct or load the world and its canonical location roots.
+            WorldManager.InitializeWorld(config.Paths.WorldSave);
+
+            // 4. Start Lidgren UDP transport & attach dedicated IGameServer adapter.
+            ServerConfig.NetworkSection netCfg = config.Network;
+            var peerConfig = new NetPeerConfiguration("StardewValley")
+            {
+                Port = netCfg.Port,
+                ConnectionTimeout = netCfg.ConnectionTimeoutSeconds,
+                PingInterval = netCfg.PingIntervalSeconds,
+                MaximumConnections = netCfg.MaxConnections,
+                MaximumTransmissionUnit = netCfg.MaximumTransmissionUnit
+            };
+            peerConfig.EnableMessageType(NetIncomingMessageType.DiscoveryRequest);
+            peerConfig.EnableMessageType(NetIncomingMessageType.ConnectionApproval);
+
+            var lidgrenServer = new NetServer(peerConfig);
+            try
+            {
+                lidgrenServer.Start();
+            }
+            catch (Exception ex)
+            {
+                // A busy port is the most common startup failure; report it as a setup problem
+                // instead of letting it surface as an unhandled exception with a stack trace.
+                throw new StartupException(
+                    $"无法在 UDP {peerConfig.Port} 端口启动服务端：{ex.Message}\n" +
+                    "常见原因：端口已被另一个服务端实例或其它程序占用。\n" +
+                    "处理：关闭占用该端口的程序，或在 config.json / 启动参数 --port 里换一个端口。\n" +
+                    $"Could not bind UDP port {peerConfig.Port}. Close the process using it or choose another port.");
+            }
+
+            var gameServer = new HeadlessGameServer(lidgrenServer);
+            Game1.server = gameServer;
+            Log.Info("Net", $"Lidgren transport listening on UDP port {peerConfig.Port}.");
+
+            // 5. Register operator commands & shutdown hooks, then enter simulation loop.
+            ActiveServer = gameServer;
+            RegisterBuiltInCommands();
+
+            using CancellationTokenSource shutdown = ShutdownRequest;
+            Console.CancelKeyPress += (_, e) =>
+            {
+                e.Cancel = true;
+                RequestGracefulShutdown("Ctrl+C");
+            };
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => RequestGracefulShutdown("process exit");
+
+            if (TuiApp.IsActive)
+            {
+                Log.Info("Server", $"Ready on UDP {peerConfig.Port} · world {SaveManager.ActiveWorldFolder} · up to {config.World.MaxFarmhands} farmhands");
+            }
+            else
+            {
+                Banner.PrintReady(startupClock.Elapsed, peerConfig.Port, SaveManager.ActiveWorldFolder, config.World.MaxFarmhands);
+            }
+
+            RulesEngine.Initialize();
+            PluginHost.StartAll(peerConfig.Port);
+            if (!TuiApp.IsActive)
+            {
+                ConsoleCommandReader.Start(CommandRegistry.AllNames);
+                if (Terminal.SupportsLivePrompt)
+                    Terminal.WriteLine("提示：按 F6 切换到 TUI 模式（全屏面板）。");
+            }
+
+            SimulationLoop.RunUntilShutdown(gameServer, shutdown.Token);
+            PerformGracefulShutdown(gameServer);
+        }
+    }
+
+    /// <summary>
+    /// A startup precondition failed (missing game Content, unwritable directory, ...).
+    /// The message is written for the operator, so it is reported without a stack trace.
+    /// </summary>
+    internal sealed class StartupException : Exception
+    {
+        public StartupException(string message)
+            : base(message)
+        {
+        }
+    }
+}

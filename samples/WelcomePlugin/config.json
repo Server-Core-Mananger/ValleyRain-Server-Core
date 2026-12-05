@@ -1,0 +1,16 @@
+{
+  // 设为 false 可临时关闭本插件，无需卸载
+  "Enabled": true,
+
+  // 加入时私聊给玩家的欢迎语，支持 {player} {farm} {online} {max}
+  // 注意：如果 config.json 的 Host.WelcomeMessage 也非空，玩家会收到两条欢迎语，建议只用其中一个
+  "WelcomeMessage": "欢迎 {player} 来到 {farm}！当前在线 {online}/{max}",
+
+  // 向全服播报的加入提示；留空则不播报
+  "Announcement": "【提示】{player} 加入了服务器，大家欢迎！",
+  "AnnounceToAll": true,
+
+  // 加入时私聊给玩家的服务器公告；留空则不发送
+  "Motd": "输入 /help 查看服务器命令；输入 /motd 可随时查看公告。",
+  "SendMotd": true
+}
