@@ -4,7 +4,6 @@ obj/
 *.zip
 *.vsp
 dist/
-oneclick-script/content-game/
 src/ValleyRain/saved_farmhands/*.xml
 src/ValleyRain/Content/*
 .artifacts

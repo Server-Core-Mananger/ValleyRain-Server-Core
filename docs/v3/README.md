@@ -5,7 +5,7 @@
 Instead of launching the real game client, 3.x loads decompiled game assemblies directly, uses reflection and mocks to construct a GUI-less native headless server, and implements Stardew Valley's multiplayer messaging layer directly over `Lidgren.Network`.
 
 > [!WARNING]
-> 3.x is experimental and **not recommended for production use**. It relies on internal game implementation details that can easily break across game updates, and it lacks complete gameplay logic (farming, seasons, NPCs, quests, festivals, etc.). See the [Version Guide](../version-guide.md) to compare mainlines.
+> 3.x is experimental and **not recommended for production use**. It relies on internal game implementation details that can easily break across game updates, and it lacks complete gameplay logic (farming, seasons, NPCs, quests, festivals, etc.).
 
 ## How It Works
 
@@ -122,7 +122,7 @@ dotnet run --project src/ValleyClient/ValleyClient.csproj -- test
 
 Features already working include client discovery / connection / handshake, farmhand listing and creation, player introductions (`ServerIntroduction` / `PlayerIntroduction` / `LocationIntroduction`), warping and location-root sync, partial message broadcast forwarding, day/night transitions via `NewDaySync` / `NetReady`, and farmhand save persistence.
 
-Not yet complete: full gameplay simulation (farming, seasonal progression, NPCs, quests, festivals, etc.). Refer to the codebase for the latest status, and feel free to get involved via the QQ group or `issues` — we are also building an `agent` to analyze Stardew Valley's source and document its protocol.
+Not yet complete: full gameplay simulation (farming, seasonal progression, NPCs, quests, festivals, etc.). Refer to the codebase for the latest status, and feel free to get involved via issues or pull requests in this repository.
 
 ## Known Limitations
 
@@ -146,9 +146,8 @@ No. Neither building nor running 3.x requires a game account or the Steam client
 Even with all map coordinate states loaded, memory stays under 1 GB; in testing it runs smoothly on a 1-core N150 with 500 MB of RAM.
 
 **Can it load SMAPI MODs?**
-Architecturally `SMAPI` could serve as an entry point for modifications, but embracing the full SMAPI ecosystem isn't realistic — fortunately many MODs are client-only (`Only Client`). If you need full MOD support, use [2.x](../v2/README.md).
+Architecturally `SMAPI` could serve as an entry point for modifications, but embracing the full SMAPI ecosystem isn't realistic — fortunately many MODs are client-only (`Only Client`), and the server does not load SMAPI MODs today.
 
 ## Related Documentation
 
-- [Version Guide](../version-guide.md): choosing between 2.x and 3.x
-- [2.x Documentation](../v2/README.md): MOD-based unattended hosting + Docker (maintenance mode)
+- [Plugin API](../plugin-api.md): lifecycle, events, and command registration for `.vsp` plugins

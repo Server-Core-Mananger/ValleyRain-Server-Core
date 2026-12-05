@@ -1,9 +1,0 @@
-{
-    "Name": "ChangeServerPort",
-    "Author": "Lixeer",
-    "Version": "1.0.0",
-    "Description": "Change the server port of a Stardew Valley server",
-    "UniqueID": "Lixeer.ChangeServerPort",
-    "EntryDll": "ChangeServerPort.dll",
-    "MinimumApiVersion": "4.1.6"
-}

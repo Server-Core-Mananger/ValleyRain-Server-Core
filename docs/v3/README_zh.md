@@ -5,7 +5,7 @@
 不启动真实游戏客户端，直接加载反编译得到的游戏程序集，通过反射与 mock 构造一个无 GUI 的原生无头服务器，并用 `Lidgren.Network` 直接实现星露谷的多人消息层。
 
 > [!WARNING]
-> 3.x 处于实验阶段，**不建议用于生产环境**。它依赖游戏内部实现，游戏更新后极易失效，并且缺少完整的游戏逻辑（农业、季节、NPC、任务、节日等）。选型对比见 [版本指南](../version-guide_zh.md)。
+> 3.x 处于实验阶段，**不建议用于生产环境**。它依赖游戏内部实现，游戏更新后极易失效，并且缺少完整的游戏逻辑（农业、季节、NPC、任务、节日等）。
 
 ## 原理
 
@@ -122,7 +122,7 @@ dotnet run --project src/ValleyClient/ValleyClient.csproj -- test
 
 已经跑通的部分包括客户端发现 / 连接 / 握手、farmhand 列表与新建、玩家之间的介绍（`ServerIntroduction` / `PlayerIntroduction` / `LocationIntroduction`）、传送与位置根同步、部分消息的广播转发、昼夜切换的 `NewDaySync` / `NetReady` 同步，以及 farmhand 存档的落盘。
 
-尚未完成的部分：完整的游戏逻辑（农业、季节推进、NPC、任务、节日等）。最新进展以代码为准，欢迎通过 QQ 群或 `issue` 参与——我们正在编写一个用于分析星露谷源码、整理协议文档的 `agent`。
+尚未完成的部分：完整的游戏逻辑（农业、季节推进、NPC、任务、节日等）。最新进展以代码为准，欢迎通过仓库的 Issue / PR 参与。
 
 ## 已知限制
 
@@ -159,9 +159,8 @@ netsh advfirewall firewall add rule name="ValleyRain" dir=in action=allow protoc
 即使全量加载地图坐标状态也不会超过 1 GB 内存，实测在 1 核 N150 + 500 MB 内存的环境下可以流畅运行。
 
 **可以加载 SMAPI MOD 吗？**
-架构上可以把 `SMAPI` 当作修改入口，但完全拥抱 SMAPI 生态并不现实——好在很多 MOD 属于 `Only Client`。如果需要完整的 MOD 能力，请使用 [2.x](../v2/README_zh.md)。
+架构上可以把 `SMAPI` 当作修改入口，但完全拥抱 SMAPI 生态并不现实——好在很多 MOD 属于 `Only Client`，服务端当前不加载 SMAPI MOD。
 
 ## 相关文档
 
-- [版本指南](../version-guide_zh.md)：2.x 与 3.x 的选型对比
-- [2.x 文档](../v2/README_zh.md)：基于 MOD 的无人值守 + Docker（维护模式）
+- [插件 API](../plugin-api.md)：`.vsp` 插件的生命周期、事件与命令注册

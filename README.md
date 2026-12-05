@@ -27,19 +27,15 @@
 
 ---
 
-### Two Mainlines
+### Features
 
 <div align="center">
 
 <table>
   <tr>
-    <th width="50%" align="left">
+    <th align="left">
       3.x · Native Headless Server &nbsp;
       <img src="https://img.shields.io/badge/Active%20Dev-Experimental-4F7942?style=flat-square" valign="middle" alt="Experimental" />
-    </th>
-    <th width="50%" align="left">
-      2.x · MOD + Docker &nbsp;
-      <img src="https://img.shields.io/badge/Maintenance-Frozen-6B7280?style=flat-square" valign="middle" alt="Maintenance Mode" />
     </th>
   </tr>
   <tr>
@@ -54,25 +50,8 @@
         <a href="docs/v3/README.md"><b>3.x Usage &amp; Build Docs →</b></a>
       </p>
     </td>
-    <td valign="top">
-      <p><b>Run automation MODs inside the real game client, packaged in Docker for 24/7 hosting.</b></p>
-      <ul>
-        <li><b>Full vanilla</b>: loads auto-sleep, cutscene-skip, and dialog-dismiss MODs via <code>SMAPI</code> to manage the host</li>
-        <li><b>Container deployment</b>: run <code>cd oneclick-script && bash ./run.sh</code>, then open port <code>5800</code> in your browser (VNC password <code>041041</code>)</li>
-        <li><b>Current status</b>: crash and compatibility fixes only; for new long-term servers, also consider <a href="https://github.com/stardew-valley-dedicated-server/server">JunimoServer</a></li>
-      </ul>
-      <p>
-        <a href="docs/v2/README.md"><b>2.x Docs</b></a> &nbsp;·&nbsp;
-        <a href="docs/v2/cookbook.md"><b>Docker Cookbook →</b></a>
-      </p>
-    </td>
   </tr>
 </table>
-
-<sub>
-  Not sure which mainline to pick? See the <a href="docs/version-guide.md"><b>Version Guide</b></a> &nbsp;·&nbsp;
-  Individual MOD docs are in <code>Mods/*/README.md</code>
-</sub>
 
 </div>
 
@@ -80,14 +59,14 @@
 
 ### Feedback
 
-This is an independent project. Please use the new repository for issues, pull requests, and release announcements; this tree focuses only on the server and MODs.
+Issues and pull requests are welcome in this repository; this tree maintains only the headless server itself.
 
 ---
 
 ### Credits, License & Support
 
-Thanks to [Stardew Valley](https://www.stardewvalley.net) for creating such a wonderful game, and to [SMAPI](https://github.com/Pathoschild/StardewModdingAPI), [stardew-multiplayer-docker](https://github.com/printfuck/stardew-multiplayer-docker), and [JunimoServer](https://github.com/stardew-valley-dedicated-server/server) for inspiration and ecosystem support.
+Thanks to [Stardew Valley](https://www.stardewvalley.net) for creating such a wonderful game, and to [SMAPI](https://github.com/Pathoschild/StardewModdingAPI) for inspiration.
 
-This project is open source under the [Apache License 2.0](LICENSE). Some derivative works under `Mods/` follow their original licenses (for instance, [`ALOS`](Mods/ALOS/README.md) is based on [perkmi/Always-On-Server-for-Multiplayer](https://github.com/perkmi/Always-On-Server-for-Multiplayer) and requires attributing the original repository for commercial use). Third-party MODs remain the copyright of their respective authors.
+This project is open source under the [Apache License 2.0](LICENSE).
 
 ValleyRain is an independent fork of ValleyServer. The original code remains copyright Lixeer and its contributors; this repository no longer tracks the upstream repository.
