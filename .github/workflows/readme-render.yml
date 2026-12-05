@@ -32,7 +32,7 @@ jobs:
         run: npm install -g md-to-png
       
       - name: 将 README.md 渲染为 PNG（支持中文）
-        run: md-to-png README.md -o readme-preview.png --font="Noto Sans CJK SC"
+        run: md-to-png README.md -o readme-preview.png --theme github --scale 2
       
       - name: 上传产物
         uses: actions/upload-artifact@v4

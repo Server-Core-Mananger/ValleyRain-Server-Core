@@ -49,7 +49,7 @@ jobs:
               exit 1
             fi
           else
-            # 寻找最新符合 v3.* 格式的 Tag
+            # 寻找最新符合 v0.* 格式的 Tag
             LATEST_TAG=$(git tag -l "v0.*" --sort=-v:refname | head -n 1)
 
             if [ -z "$LATEST_TAG" ]; then
@@ -145,7 +145,7 @@ jobs:
           name: 🌈${{ env.NEW_TAG }} release
           body_path: release_body.md
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(env.NEW_TAG, '-') }}
           files: |
             ValleyRain-win-x64.zip
             ValleyRain-linux-x64.zip
