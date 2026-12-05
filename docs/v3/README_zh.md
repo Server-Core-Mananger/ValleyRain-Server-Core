@@ -47,7 +47,7 @@
 
 ```sh
 mkdir -p src/ValleyRain/Content
-curl -L -o content.zip https://github.com/Lixeer/ValleyContent/releases/download/G1.6.15/Content.zip
+curl -L -o content.zip https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/G1.6.15/Content.zip
 unzip -q content.zip -d src/ValleyRain/Content
 rm content.zip
 ```
@@ -126,7 +126,7 @@ dotnet run --project src/ValleyClient/ValleyClient.csproj -- test
 
 ## 已知限制
 
-- 仍依赖从 [Lixeer/ValleyContent](https://github.com/Lixeer/ValleyContent) 下载的 `Content` 资源。
+- 仍依赖从 [Server-Core-Mananger/ValleyRain-Server-Core](https://github.com/Server-Core-Mananger/ValleyRain-Server-Core) 下载的 `Content` 资源。
 - 缺少完整的游戏逻辑支撑，很多玩法相关的行为尚不成立。
 - 大量依赖反射与 mock 绕过构造函数与图形上下文检查，**游戏版本升级后极易失效**。
 - 代码中保留了硬编码的兜底路径（例如 `Program.cs` 中的 `D:\app\steam\...`），在其他机器上请用 `VALLEY_CONTENT_PATH` / `VALLEY_GAME_PATH` 覆盖。
@@ -150,7 +150,7 @@ netsh advfirewall firewall add rule name="ValleyRain" dir=in action=allow protoc
 3.x 目前只 mock 了运行服务器所必需的最小游戏状态，完整的游戏逻辑尚未实现。当前进度见上方「当前进度」。
 
 **3.x 为什么还要下载 `Content` 资源？**
-本仓库不包含游戏的贴图与数据资源，因此运行时（以及构建时）需要从 [Lixeer/ValleyContent](https://github.com/Lixeer/ValleyContent) 获取对应游戏版本的 `Content.zip`。
+本仓库不包含游戏的贴图与数据资源，因此运行时（以及构建时）需要从 [Server-Core-Mananger/ValleyRain-Server-Core](https://github.com/Server-Core-Mananger/ValleyRain-Server-Core) 获取对应游戏版本的 `Content.zip`。
 
 **需要 Steam 账号或正版游戏吗？**
 都不需要，3.x 的构建与运行都不依赖游戏账号，也不需要 Steam 客户端。

@@ -1,6 +1,6 @@
 # ValleyRain 插件系统：功能与 API 参考
 
-> 适用版本：ValleyRain v3.1.1-valleyrain（插件 API v3）
+> 适用版本：ValleyRain v0.6.14-alpha（插件 API v3）
 > 相关源码：`src/ValleyRain/Plugins/`、`tools/pack-plugin.ps1`、`samples/`
 
 插件（Plugin）是 ValleyRain 自有格式的**服务端扩展**：编译成 .NET 程序集，打包为 `.vsp`，放进 `plugins/` 即可加载。它与 SMAPI Mod 是两套平行体系——插件只跑在服务端进程内，不参与客户端。
@@ -76,7 +76,7 @@ ExamplePlugin.vsp
 | `Author` | string | 空 | 作者 |
 | `Description` | string | 空 | 说明 |
 | `EntryType` | string? | 自动发现 | 单插件包内多个实现时指定完整类型名 |
-| `MinimumServerVersion` | string? | 无 | 如 `3.1.1` |
+| `MinimumServerVersion` | string? | 无 | 如 `0.6.14` |
 | `Dependencies` | string[] | `[]` | `Name` 或 `Name>=1.2.0` |
 | `Permissions` | string[] | `[]` | 能力声明；空 = 兼容模式（全部允许 + 启动警告） |
 | `UpdateUrl` | string? | 无 | `plugins update` 下载地址，仅 http/https |
@@ -100,7 +100,7 @@ ExamplePlugin.vsp
   "Version": "1.2.0",
   "Author": "ValleyRain",
   "Description": "插件系统示例。",
-  "MinimumServerVersion": "3.1.1",
+  "MinimumServerVersion": "0.6.14",
   "Permissions": [ "chat", "players", "world" ],
   "UpdateUrl": "https://example.com/ExamplePlugin.vsp"
 }

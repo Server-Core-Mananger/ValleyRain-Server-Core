@@ -22,7 +22,7 @@ namespace ValleyRain
         /// <summary>Full type name to instantiate when a folder contains several plugin classes.</summary>
         public string? EntryType { get; set; }
 
-        /// <summary>Minimum ValleyRain version, e.g. <c>3.1.1</c>.</summary>
+        /// <summary>Minimum ValleyRain version, e.g. <c>0.6.14</c>.</summary>
         public string? MinimumServerVersion { get; set; }
 
         /// <summary>

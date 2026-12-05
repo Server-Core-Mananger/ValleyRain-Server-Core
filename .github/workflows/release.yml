@@ -4,7 +4,7 @@ on:
   workflow_dispatch: # 支持在 GitHub 网页上手动点击按钮一键发版
     inputs:
       version:
-        description: '自定义版本号（如 v3.1.0 或 3.1.0，留空则自动递增最新 v3.* 版本的最后一位）'
+        description: '自定义版本号（如 v0.6.14 或 0.6.14，留空则自动递增最新 v0.* 版本的最后一位）'
         required: false
         type: string
         default: ''
@@ -50,10 +50,10 @@ jobs:
             fi
           else
             # 寻找最新符合 v3.* 格式的 Tag
-            LATEST_TAG=$(git tag -l "v3.*" --sort=-v:refname | head -n 1)
+            LATEST_TAG=$(git tag -l "v0.*" --sort=-v:refname | head -n 1)
 
             if [ -z "$LATEST_TAG" ]; then
-              NEW_TAG="v3.0.0"
+              NEW_TAG="v0.6.14"
             else
               VERSION=${LATEST_TAG#v} # 去除 v 前缀 -> 3.0.0
               IFS='.' read -r -a parts <<< "$VERSION"
@@ -83,7 +83,7 @@ jobs:
       - name: Download and Extract Game Content
         run: |
           mkdir -p src/ValleyRain/Content
-          curl -L -o content.zip https://github.com/Lixeer/ValleyContent/releases/download/G1.6.15/Content.zip
+          curl -L -o content.zip https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/G1.6.15/Content.zip
           unzip -q content.zip -d src/ValleyRain/Content
           rm content.zip
 

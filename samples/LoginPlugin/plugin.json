@@ -3,7 +3,7 @@
   "Version": "1.0.0",
   "Author": "ValleyRain",
   "Description": "玩家进服需要 /register 或 /login，聊天与命令在登录前会被拦截；密码使用 PBKDF2-SHA256 加盐保存。",
-  "MinimumServerVersion": "3.1.1",
+  "MinimumServerVersion": "0.6.14",
   "Dependencies": [],
   "Permissions": [ "chat" ]
 }

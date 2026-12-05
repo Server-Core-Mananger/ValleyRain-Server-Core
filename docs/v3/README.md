@@ -47,7 +47,7 @@ Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0). Gam
 
 ```sh
 mkdir -p src/ValleyRain/Content
-curl -L -o content.zip https://github.com/Lixeer/ValleyContent/releases/download/G1.6.15/Content.zip
+curl -L -o content.zip https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/G1.6.15/Content.zip
 unzip -q content.zip -d src/ValleyRain/Content
 rm content.zip
 ```
@@ -126,7 +126,7 @@ Not yet complete: full gameplay simulation (farming, seasonal progression, NPCs,
 
 ## Known Limitations
 
-- Still requires `Content` assets downloaded from [Lixeer/ValleyContent](https://github.com/Lixeer/ValleyContent).
+- Still requires `Content` assets downloaded from [Server-Core-Mananger/ValleyRain-Server-Core](https://github.com/Server-Core-Mananger/ValleyRain-Server-Core).
 - Lacks full gameplay logic, so many in-game mechanics are not yet functional.
 - Relies heavily on reflection and mocking to bypass constructors and graphics checks, meaning **game updates can easily break compatibility**.
 - Contains hardcoded fallback paths in code (e.g., `D:\app\steam\...` in `Program.cs`); override them on other machines via `VALLEY_CONTENT_PATH` / `VALLEY_GAME_PATH`.
@@ -137,7 +137,7 @@ Not yet complete: full gameplay simulation (farming, seasonal progression, NPCs,
 3.x currently mocks only the minimal game state required to run the server; full gameplay logic is not implemented yet. See "Current Progress" above for what works today.
 
 **Why does 3.x still need `Content` assets downloaded?**
-This repository does not ship the game's textures or data assets, so at runtime (and during build) you must obtain `Content.zip` for the matching game version from [Lixeer/ValleyContent](https://github.com/Lixeer/ValleyContent).
+This repository does not ship the game's textures or data assets, so at runtime (and during build) you must obtain `Content.zip` for the matching game version from [Server-Core-Mananger/ValleyRain-Server-Core](https://github.com/Server-Core-Mananger/ValleyRain-Server-Core).
 
 **Do I need a Steam account or an owned copy of the game?**
 No. Neither building nor running 3.x requires a game account or the Steam client.

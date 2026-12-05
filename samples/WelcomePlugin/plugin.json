@@ -3,7 +3,7 @@
   "Version": "1.0.1",
   "Author": "ValleyRain",
   "Description": "玩家加入时私聊欢迎语与公告，并向全服播报。",
-  "MinimumServerVersion": "3.1.1",
+  "MinimumServerVersion": "0.6.14",
   "Dependencies": [],
   "Permissions": [ "chat" ]
 }

@@ -3,7 +3,7 @@
   "Version": "1.0.0",
   "Author": "ValleyRain",
   "Description": "多插件包示例：一个 .vsp 内声明两个插件，共享一个加载上下文，可分别启停。",
-  "MinimumServerVersion": "3.1.1",
+  "MinimumServerVersion": "0.6.14",
   "Permissions": [ "chat" ],
   "Plugins": [
     {
