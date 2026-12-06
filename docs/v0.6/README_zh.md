@@ -90,7 +90,7 @@ dotnet publish src/ValleyRain/ValleyRain.csproj -c Release -r linux-x64 --self-c
 | `Program.Shutdown.cs` | 优雅停服与自动存档流程 |
 | `HeadlessContentManager.cs`、`HeadlessDisplayDevice.cs` | 无 GUI 纹理 / 字体资源 Mock 与 `xTile` 显示设备实现 |
 | `MockLidgrenMessageUtils.cs` | 网络消息构造辅助 |
-| `../ValleyClient/` | 真实协议栈多进程无头自动化客户端与 9 阶段回归验收套件 |
+| `../ValleyClient/` | 真实协议栈无头自动化客户端：连接 / 加入 / 聊天 / 睡觉 / 掉落物同步探测 |
 | `deps/` | 游戏核心程序集与原生压缩依赖（`Stardew Valley.dll`、`MonoGame.Framework.dll`、`Lidgren.Network.dll`、`xTile.dll`、`liblwjgl_lz4` 等） |
 | `Content/` | 游戏数据资源，**不在版本库中**，从 `content-*` Release 下载或通过环境变量指定 |
 
@@ -115,13 +115,22 @@ dotnet publish src/ValleyRain/ValleyRain.csproj -c Release -r linux-x64 --self-c
 - `VALLEY_GAME_PATH`：指定本机星露谷安装目录，用于加载原生依赖与资源探测兜底。
 - `--tui` / `--no-tui`：强制启用 / 关闭全屏仪表盘；默认由 `Console.Tui` 决定，且仅在真实交互终端生效。
 
-## 自动化无头客户端测试
+## 自动化无头客户端
 
-仓库内置 [`src/ValleyClient`](../../src/ValleyClient)，可直接运行 9 阶段多客户端端到端回归测试（涵盖大厅并发抢槽保护、握手时序、大厅广播隔离、小屋家具与室内箱子同步、公聊私聊、`FarmerTeam` 互斥锁与全局背包同步、跨图传送、隔夜出货箱收益结算及停服存档重载）：
+仓库内置 [`src/ValleyClient`](../../src/ValleyClient)，复用服务端的无 GUI 初始化与内容管理器，可作为真实协议栈的联调客户端：
 
 ```sh
-dotnet run --project src/ValleyClient/ValleyClient.csproj -- test
+# 连接本机服务端并触发掉落物同步探测
+dotnet run --project src/ValleyClient/ValleyClient.csproj -- --server 127.0.0.1
+
+# 常用参数
+#   --server <host[:port]>   --content <path>   --item (O)388
+#   --chunks 4               --timeout 20       --no-spawn
+#   --chat <文本>            --sleep <秒>       --keep-alive <秒>
+#   --name <名称>            --spawn-client
 ```
+
+客户端当前提供的是可组合的联调/探测工具，而不是固定编号的回归套件；多客户端场景可由脚本并行启动多个实例组合验证。
 
 ## 当前进度
 
@@ -134,7 +143,7 @@ dotnet run --project src/ValleyClient/ValleyClient.csproj -- test
 - 仍依赖 `Content` 资源（从 `content-*` 标签的 Release 获取）。
 - 缺少完整的游戏逻辑支撑，很多玩法相关的行为尚不成立。
 - 大量依赖反射与 mock 绕过构造函数与图形上下文检查，**游戏版本升级后极易失效**。
-- 代码中保留了硬编码的兜底路径（例如 `Program.cs` 中的 `D:\app\steam\...`），在其他机器上请用 `VALLEY_CONTENT_PATH` / `VALLEY_GAME_PATH` 覆盖。
+- Content 会依次探测服务端目录、用户目录、ProgramData、Steam 库与注册表；自定义安装位置请用 `VALLEY_CONTENT_PATH` / `VALLEY_GAME_PATH` 覆盖。
 
 ## 常见问题
 

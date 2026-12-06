@@ -228,13 +228,14 @@ void Error(string message, Exception? exception = null);
 
 | 成员 | 说明 |
 | :--- | :--- |
-| `PlayerCount` / `MaxPlayers` | 在线人数 / 上限 |
+| `PlayerCount` / `MaxPlayers` | 已认证联机玩家数（不含虚拟主机）/ 上限 |
 | `FarmName` / `WorldFolder` | 农场名 / 存档目录名 |
 | `Calendar` | `Y1 spring 3, 09:00` 形式 |
-| `OnlinePlayers` | 在线玩家名列表 |
+| `OnlinePlayers` | 在线玩家名列表（`IPlayerService.OnlineNames` 会额外包含虚拟主机） |
 | `Version` | 服务端版本 |
 | `Uptime` | 进程运行时长 |
-| `IsPaused` | 游戏是否暂停 |
+| `IsClockRunning` | 世界时钟是否在推进（有人在线、非节日、未显式暂停） |
+| `IsPaused` | `IsClockRunning` 的反面；无人在线时通常为 `true` |
 | `IsFestivalDay` / `FestivalName` | 今天是否节日 / 节日名 |
 | `LoadedPlugins` | 已加载插件名 |
 
@@ -263,8 +264,11 @@ public interface IPlayerService
 | `LocationName` / `TileX` / `TileY` | - | 位置 |
 | `Money { get; set; }` | `players` | 个人金币 |
 | `Stamina { get; set; }` / `MaxStamina` / `Level` | `players`（写） | 体力与等级 |
+| `Health { get; set; }` / `MaxHealth` / `IsExhausted` | `players`（写） | 生命、生命上限、是否力竭 |
+| `Heal()` | `players` | 恢复体力与生命并清除力竭 |
 | `SkillLevel("farming"/"mining"/"foraging"/"fishing"/"combat"/"luck")` | - | 技能等级 |
 | `Inventory` | - | `(O)388 x5 (木材)` 形式快照 |
+| `InventoryItems` | - | 结构化背包快照：`Slot/ItemId/QualifiedId/Name/Stack/Quality` |
 | `Message(text)` | `chat` | 私聊 |
 | `Kick(reason)` | `players` | 踢出 |
 | `Teleport(x, y)` | `players` | 同地图传送 |
@@ -279,6 +283,9 @@ public interface IPlayerService
 | 成员 | 权限 | 说明 |
 | :--- | :--- | :--- |
 | `LocationNames` / `LocationCount` / `Exists` / `Get` / `Farm` | - | 地点查询 |
+| `Locations` | - | 所有已加载地点的 `ILocation` 快照列表 |
+| `DebrisCount(location)` / `Debris(location)` | - | 掉落物数量 / 一行描述列表 |
+| `ClearDebris(location)` | `world` | 清空指定地点的掉落物，返回清除数量并重新同步 |
 | `Warp(player, location, x, y)` | `players` | 传送玩家（等价 `IPlayer.TeleportTo`） |
 | `DropItem(location, x, y, itemId, count, quality)` | `world` | 在地上生成物品 |
 | `Resync()` | - | 向所有客户端重发地图 |
@@ -292,7 +299,7 @@ public interface IPlayerService
 | `IsRaining` / `IsSnowing` / `IsLightning` / `IsDebrisWeather` | - | 当前天气标志 |
 | `NpcNames` / `GetNpcLocation` / `GetNpcSchedule` | - | NPC 查询（位置与日程只读） |
 
-`ILocation`：`Name/DisplayName/IsOutdoors/IsFarm/IsGreenhouse`、`FarmerCount/ObjectCount/AnimalCount/BuildingCount`、`Farmers/Characters/Animals/Buildings/Warps`、`Weather/IsRaining/IsSnowing`、`GetObjectAt/HasObjectAt`、`PlaceObject(itemId,x,y,count,quality)`（`world`）、`RemoveObject(x,y)`（`world`）、`RemoveObjects(itemId)`（`world`）。
+`ILocation`：`Name/DisplayName/IsOutdoors/IsFarm/IsGreenhouse`、`FarmerCount/ObjectCount/AnimalCount/BuildingCount/DebrisCount`、`Farmers/Characters/Animals/Buildings/Warps`、`Weather/IsRaining/IsSnowing`、`GetObjectAt/HasObjectAt`、`PlaceObject(itemId,x,y,count,quality)`（`world`）、`RemoveObject(x,y)`（`world`）、`RemoveObjects(itemId)`（`world`）。
 
 ### 5.7 `IItemService`
 
@@ -372,6 +379,7 @@ Guid Schedule(TimeSpan interval, Action action);  // 间隔任务
 Guid ScheduleOnce(TimeSpan delay, Action action); // 一次性
 Guid ScheduleDaily(Action action);                // 每个新的一天
 bool Cancel(Guid id);
+void CancelAll();                                 // 取消本插件的全部任务
 int Count { get; }
 ```
 
@@ -384,10 +392,14 @@ void Register(string name, string usage, string description,
               Action<PluginCommandContext> handler,
               CommandPermission permission = CommandPermission.Player,
               params string[] aliases);
+bool TryRegister(...);                // 同名/别名冲突时返回 false，不注册
 bool Unregister(string name);
+bool Exists(string name);             // 命令或别名是否已被占用（含内置命令）
 string Execute(string commandLine);   // 需要 commands；特权命令需要 commands.admin
 IReadOnlyList<string> Names { get; }
 ```
+
+`Execute` 与 `Game.RunCommand` 的权限按**命令注册表**动态判定：目标命令为 `Operator` / `Console` 层级，或作用域为 `ConsoleOnly` 时，需要 `commands.admin`；其余命令只需 `commands`。因此 `give`、`tp`、`say`、`world`、`ops` 等 OP 命令不会因为没写进白名单而被绕过。
 
 | 命令权限 | 含义 |
 | :--- | :--- |
@@ -405,13 +417,13 @@ IReadOnlyList<string> Names { get; }
 | `Money { get; set; }` | `players`（写） | 团队金币 |
 | `WorldFolder` / `Calendar` | - | 存档目录 / 游戏时间 |
 | `GiveItem(player/playerId, itemId, count[, quality])` | `players` | 发放物品 |
-| `GetItemCount` / `RemoveItem` | 读 / `players` | 物品统计与扣除 |
+| `GetItemCount(player/playerId, itemId)` / `RemoveItem(player/playerId, itemId, count)` | 读 / `players` | 物品统计与扣除（均支持名字或联机 ID） |
 | `Teleport(player/playerId, x, y)` | `players` | 传送 |
-| `TeleportTo(player, location, x, y)` | `players` | 跨地图传送 |
+| `TeleportTo(player/playerId, location, x, y)` | `players` | 跨地图传送 |
 | `Message(player/playerId, text)` | `chat` | 私聊 |
 | `Broadcast(text)` | `chat` | 全员广播 |
-| `Kick(player, reason)` | `players` | 踢人 |
-| `IsOnline` / `GetPlayer` | - | 查询 |
+| `Kick(player/playerId, reason)` | `players` | 踢人 |
+| `IsOnline(name/id)` / `GetPlayer(name/id)` | - | 查询（名字或联机 ID） |
 | `RunCommand(line)` | `commands`（+`commands.admin`） | 执行命令并捕获输出 |
 | `Schedule` / `ScheduleOnce` / `ScheduleDaily` / `CancelSchedule` | - | 定时任务 |
 | `Save()` | `world` | 立即存档 |
@@ -462,6 +474,7 @@ void Set(string key, string value);
 void SetJson<T>(string key, T value);
 bool Remove(string key);
 bool Contains(string key);
+bool Clear();
 IReadOnlyList<string> Keys { get; }
 int Count { get; }
 bool Flush();
@@ -474,7 +487,31 @@ bool Flush();
 - 路径：`PluginDirectory/<fileName>`，默认 `config.json`
 - 读取：`JsonSerializer`，`PropertyNameCaseInsensitive = true`，允许 `//` 注释与尾逗号
 - 文件缺失或反序列化失败 → 返回默认实例（失败记警告），缺失时自动写入
+- `SaveConfig<T>` 先写 `config.json.tmp` 再原子替换，避免半截文件
 - 控制台/TUI 修改：`plugins config <名字> set <键> <值>`（值按 JSON 解析，失败当字符串）
+
+### 5.15 本版新增与行为校准
+
+| 能力 | 说明 |
+| :--- | :--- |
+| `IPlayer.Health` / `MaxHealth` / `IsExhausted` / `Heal()` | 补齐生命状态与一键恢复（`players`） |
+| `IPlayer.InventoryItems` | 结构化背包快照，含槽位、限定 ID、名称、数量与品质 |
+| `IWorldService.Locations` | 一次性获取所有地点的只读句柄列表 |
+| `IWorldService.DebrisCount/Debris/ClearDebris`、`ILocation.DebrisCount` | 观察与清理掉落物，清理会重新同步地图（`world`） |
+| `IServerInfo.IsClockRunning` | 真实反映时钟是否推进；`IsPaused` 为其反面，无人在线时不再恒为 `false` |
+| `IGameApi` 名字 / 联机 ID 双重重载 | `GetItemCount`、`RemoveItem`、`TeleportTo`、`Kick`、`IsOnline`、`GetPlayer` 均支持 ID |
+| `ISchedulerService.CancelAll()` | 一次取消本插件的全部定时任务 |
+| `ICommandService.TryRegister` / `Exists` | 注册前可检测名字/别名冲突；`Register` 冲突时记录警告 |
+| `IPluginStorage.Clear()` | 清空键值存储（保留文件，下一次 `Flush` 落盘） |
+| 命令权限动态判定 | `RunCommand` / `Execute` 按注册表层级判定，OP/仅控制台命令必须 `commands.admin` |
+| 调度统计统一 | `Game.Schedule*` 与 `Scheduler.Schedule*` 都计入 `TaskRuns/TaskErrors` |
+| 配置原子写 | `SaveConfig<T>` 使用临时文件替换，避免写入中断留下半截 JSON |
+
+行为说明：
+
+- `IPlayerService.Online` / `OnlineNames` 会包含虚拟主机（host farmer），`IServerInfo.PlayerCount` 只统计已认证的联机 farmhand；按人数做逻辑时建议明确选择其中一个。
+- `IPlayer.Money`、`Stamina`、`Health` 的 setter 在缺少 `players` 权限时静默忽略（保持属性语法的兼容性）；需要错误反馈时使用返回 `string?` 的方法。
+- `ICommandService.Register` 与 `TryRegister` 都拒绝与已有命令或别名冲突的注册；插件卸载时只移除自己注册成功的命令。
 
 ---
 

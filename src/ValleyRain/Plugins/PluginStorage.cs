@@ -32,6 +32,9 @@ namespace ValleyRain
 
         bool Contains(string key);
 
+        /// <summary>Removes every key. Returns true when at least one entry was removed.</summary>
+        bool Clear();
+
         IReadOnlyList<string> Keys { get; }
         int Count { get; }
 
@@ -158,6 +161,18 @@ namespace ValleyRain
             lock (_sync)
             {
                 return Values.ContainsKey(key);
+            }
+        }
+
+        public bool Clear()
+        {
+            lock (_sync)
+            {
+                if (Values.Count == 0)
+                    return false;
+                Values.Clear();
+                _dirty = true;
+                return true;
             }
         }
 

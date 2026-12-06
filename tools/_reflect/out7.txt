@@ -1,0 +1,540 @@
+﻿Loaded: Stardew Valley, Version=1.6.15.24356, Culture=neutral, PublicKeyToken=null
+
+### StardewValley.Object  (base: Item)
+  CTOR ()
+  CTOR (Vector2 tileLocation, String itemId, Boolean isRecipe)
+  CTOR (String itemId, Int32 initialStack, Boolean isRecipe, Int32 price, Int32 quality)
+  PROP String BaseName { get; }
+  PROP Boolean CanBeGrabbed { get; set; }
+  PROP Boolean CanBeSetDown { get; set; }
+  PROP Boolean destroyOvernight { get; set; }
+  PROP String DisplayName { get; }
+  PROP String displayNameFormat { get; set; }
+  PROP Int32 Edibility { get; set; }
+  PROP Boolean Flipped { get; set; }
+  PROP Int32 Fragility { get; set; }
+  PROP Boolean IsOn { get; set; }
+  PROP Boolean IsSpawnedObject { get; set; }
+  PROP LightSource lightSource { get; set; }
+  PROP GameLocation Location { get; set; }
+  PROP Int32 MinutesUntilReady { get; set; }
+  PROP String name { get; set; }
+  PROP String Name { get; set; }
+  PROP Int32 Price { get; set; }
+  PROP Vector2 Scale { get; set; }
+  PROP String SignText { get; set; }
+  PROP Vector2 TileLocation { get; set; }
+  PROP String Type { get; set; }
+  PROP String TypeDefinitionId { get; }
+  FIELD NetBool _destroyOvernight
+  FIELD Boolean _hasHeldObject
+  FIELD Boolean _hasLightSource
+  FIELD MachineEffects _machineAnimation
+  FIELD Int32 _machineAnimationFrame
+  FIELD Int32 _machineAnimationIndex
+  FIELD Int32 _machineAnimationInterval
+  FIELD Boolean _machineAnimationLoop
+  FIELD GameLocation <Location>k__BackingField
+  FIELD String <SignText>k__BackingField
+  FIELD String amethystClusterID = "66"
+  FIELD Int32 amethystClusterIndex
+  FIELD String amethystClusterQID = "(O)66"
+  FIELD String aquamarineID = "62"
+  FIELD Int32 aquamarineIndex
+  FIELD String aquamarineQID = "(O)62"
+  FIELD String artifactSpotID = "590"
+  FIELD String artifactSpotQID = "(O)590"
+  FIELD Int32 artisanGoodsCategory
+  FIELD IInventory autoLoadFrom
+  FIELD Int32 baitCategory
+  FIELD Int32 bestQuality
+  FIELD NetBool bigCraftable
+  FIELD Int32 BigCraftableCategory
+  FIELD String bobberID = "133"
+  FIELD Int32 booksCategory
+  FIELD Int32 bootsCategory
+  FIELD NetRectangle boundingBox
+  FIELD Int32 buildingResources
+  FIELD NetBool canBeGrabbed
+  FIELD NetBool canBeSetDown
+  FIELD String caveCarrotID = "78"
+  FIELD String caveCarrotQID = "(O)78"
+  FIELD Int32 clothingCategory
+  FIELD Int32 clothingCategorySortValue
+  FIELD Int32 coal
+  FIELD String coalID = "382"
+  FIELD String coalQID = "(O)382"
+  FIELD Int32 CookingCategory
+  FIELD Int32 copper
+  FIELD String copperBarQID = "(O)334"
+  FIELD String copperID = "378"
+  FIELD String copperQID = "(O)378"
+  FIELD Int32 CraftingCategory
+  FIELD Int32 CurrentParsedItemCount
+  FIELD Func<Buff> customBuff
+  FIELD Int32 DandelionIndex
+  FIELD String diamondID = "72"
+  FIELD Int32 diamondIndex
+  FIELD String diamondQID = "(O)72"
+  FIELD String displayName
+  FIELD NetInt edibility
+  FIELD Int32 EggCategory
+  FIELD String emeraldID = "60"
+  FIELD Int32 emeraldIndex
+  FIELD String emeraldQID = "(O)60"
+  FIELD Int32 equipmentCategory
+  FIELD Int32 fertilizerCategory
+  FIELD Int32 FishCategory
+  FIELD NetBool flipped
+  FIELD Int32 flowersCategory
+  FIELD NetInt fragility
+  FIELD Int32 fragility_Delicate
+  FIELD Int32 fragility_Indestructable
+  FIELD Int32 fragility_Removable
+  FIELD Int32 FruitsCategory
+  FIELD Int32 furnitureCategory
+  FIELD Int32 GemCategory
+  FIELD Int32 gold
+  FIELD String goldBarQID = "(O)336"
+  FIELD String goldID = "384"
+  FIELD String goldQID = "(O)384"
+  FIELD Int32 GreensCategory
+  FIELD Int32 HandCursorIndex
+  FIELD Int32 hatCategory
+  FIELD String hayID = "178"
+  FIELD String hayQID = "(O)178"
+  FIELD Int32 health
+  FIELD NetRef<Object> heldObject
+  FIELD Int32 highQuality
+  FIELD Boolean hovering
+  FIELD Int32 inedible
+  FIELD Int32 ingredientsCategory
+  FIELD ICue internalSound
+  FIELD Int32 iridium
+  FIELD String iridiumBarID = "337"
+  FIELD String iridiumBarQID = "(O)337"
+  FIELD String iridiumID = "386"
+  FIELD String iridiumQID = "(O)386"
+  FIELD Int32 iron
+  FIELD String ironBarQID = "(O)335"
+  FIELD String ironID = "380"
+  FIELD String ironQID = "(O)380"
+  FIELD NetBool isLamp
+  FIELD NetBool isOn
+  FIELD NetBool isSpawnedObject
+  FIELD Boolean isTemporarilyInvisible
+  FIELD Int32 junkCategory
+  FIELD NetRef<Item> lastInputItem
+  FIELD Int32 lastNoteBlockSoundTime
+  FIELD NetString lastOutputRuleId
+  FIELD Int32 LeekIndex
+  FIELD Int32 litterCategory
+  FIELD Int32 lowQuality
+  FIELD Int32 LumberIndex
+  FIELD Int32 meatCategory
+  FIELD Int32 medQuality
+  FIELD Int32 metalResources
+  FIELD Int32 MilkCategory
+  FIELD Int32 mineralsCategory
+  FIELD Int32 mineStoneBlue1Index
+  FIELD Int32 mineStoneBlue2Index
+  FIELD Int32 mineStoneBrown1Index
+  FIELD Int32 mineStoneBrown2Index
+  FIELD Int32 mineStoneGrey1Index
+  FIELD Int32 mineStoneGrey2Index
+  FIELD Int32 mineStoneMysticIndex
+  FIELD Int32 mineStonePurpleIndex
+  FIELD Int32 mineStoneRed1Index
+  FIELD Int32 mineStoneRed2Index
+  FIELD Int32 mineStoneSnow1
+  FIELD Int32 mineStoneSnow3
+  FIELD NetIntDelta minutesUntilReady
+  FIELD Int32 monsterLootCategory
+  FIELD NetString netDisplayNameFormat
+  FIELD NetRef<LightSource> netLightSource
+  FIELD String obsolete_honeyType
+  FIELD NetString orderData
+  FIELD NetLong owner
+  FIELD NetNullableEnum<PreserveType> preserve
+  FIELD NetString preservedParentSheetIndex
+  FIELD NetInt price
+  FIELD String prismaticShardID = "74"
+  FIELD Int32 prismaticShardIndex
+  FIELD String prismaticShardQID = "(O)74"
+  FIELD String quartzID = "80"
+  FIELD NetString questId
+  FIELD NetBool questItem
+  FIELD NetBool readyForHarvest
+  FIELD String RecipeNameSuffix = " Recipe"
+  FIELD Int32 ringCategory
+  FIELD String rubyID = "64"
+  FIELD Int32 rubyIndex
+  FIELD String rubyQID = "(O)64"
+  FIELD String sapphireID = "70"
+  FIELD Int32 sapphireIndex
+  FIELD String sapphireQID = "(O)70"
+  FIELD Vector2 scale
+  FIELD Int32 SeedsCategory
+  FIELD Int32 sellAtFishShopCategory
+  FIELD Int32 sellAtPierres
+  FIELD Int32 sellAtPierresAndMarnies
+  FIELD NetBool setIndoors
+  FIELD NetBool setOutdoors
+  FIELD Int32 shakeTimer
+  FIELD Boolean shouldShowSign
+  FIELD NetBool showNextIndex
+  FIELD NetString signText
+  FIELD Int32 skillBooksCategory
+  FIELD Int32 spriteSheetTileSize
+  FIELD Int32 stardrop
+  FIELD String stardropID = "434"
+  FIELD String stardropQID = "(O)434"
+  FIELD Int32 stone
+  FIELD String stoneID = "390"
+  FIELD String stoneQID = "(O)390"
+  FIELD Int32 syrupCategory
+  FIELD Int32 tackleCategory
+  FIELD NetVector2 tileLocation
+  FIELD Int32 toolCategory
+  FIELD String topazID = "68"
+  FIELD Int32 topazIndex
+  FIELD String topazQID = "(O)68"
+  FIELD Int32 trinketCategory
+  FIELD NetString type
+  FIELD NetInt uses
+  FIELD Int32 VegetableCategory
+  FIELD Int32 WaterAnimationIndex
+  FIELD Int32 weaponCategory
+  FIELD String WildHoneyPreservedId = "-1"
+  FIELD Int32 WildHorseradishIndex
+  FIELD Single wobbleAmountWhenWorking
+  FIELD Int32 wood
+  FIELD String woodID = "388"
+  FIELD String woodQID = "(O)388"
+  METHOD Void _PopulateContextTags(HashSet<String> tags)
+  METHOD IEnumerable<Buff> <>n__0()
+  METHOD Boolean <CheckForActionOnMachine>b__341_0(MachineOutputRule p)
+  METHOD Void <DayUpdate>b__268_0()
+  METHOD Void <initNetFields>b__246_0(NetRef<Object> field, Object oldValue, Object newValue)
+  METHOD Void <initNetFields>b__246_1(NetRef<LightSource> field, LightSource oldValue, LightSource newValue)
+  METHOD Void <initNetFields>b__246_2(NetBool field, Boolean oldValue, Boolean newValue)
+  METHOD Void <initNetFields>b__246_3(NetString field, String oldValue, String newValue)
+  METHOD Void <initNetFields>b__246_4(NetNullableEnum<PreserveType> <p0>, Nullable<PreserveType> <p1>, Nullable<PreserveType> <p2>)
+  METHOD Void <initNetFields>b__246_5(NetString <p0>, String <p1>, String <p2>)
+  METHOD Void <TryApplyFairyDust>b__274_0()
+  METHOD Void actionOnPlayerEntry()
+  METHOD Void actionWhenBeingHeld(Farmer who)
+  METHOD Boolean actionWhenPurchased(String shopId)
+  METHOD Void actionWhenStopBeingHeld(Farmer who)
+  METHOD Void addWorkingAnimation()
+  METHOD Boolean appliesProfitMargins()
+  METHOD Void ApplySprinkler(Vector2 tile)
+  METHOD Void ApplySprinklerAnimation()
+  METHOD Task<Boolean> AttemptAutoLoad(Farmer who)
+  METHOD Boolean AttemptAutoLoad(IInventory inventory, Farmer who)
+  METHOD Boolean canBeGivenAsGift()
+  METHOD Boolean canBePlacedHere(GameLocation l, Vector2 tile, CollisionMask collisionMask, Boolean showError)
+  METHOD Boolean canBeShipped()
+  METHOD Boolean canBeTrashed()
+  METHOD Boolean canPlaceWildTreeSeed(GameLocation location, Vector2 tile, String& deniedMessage)
+  METHOD Boolean checkForAction(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnAutoGrabber(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnBlessedStatue(Farmer who, GameLocation location, Boolean justCheckingForActivitiy)
+  METHOD Boolean CheckForActionOnDrumBlock(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnFarmComputer(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnFeedHopper(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnFluteBlock(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnHousePlant(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnJunimoKartArcadeSystem(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnMachine(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnMiniObelisk(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnPrairieKingArcadeSystem(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnScarecrow(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnSewingMachine(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnSingingStone(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnSlimeBall(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnSprinkler(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnStaircase(Farmer who, Boolean justCheckingForActivity)
+  METHOD Boolean CheckForActionOnTextSign(Farmer who, Boolean justCheckingForActivity)
+  METHOD String checkForSpecialItemHoldUpMeessage()
+  METHOD Boolean clicked(Farmer who)
+  METHOD Void ConsumeInventoryItem(Farmer who, Item drop_in, Int32 amount)
+  METHOD Boolean countsForShippedCollection()
+  METHOD Void cutWeed(Farmer who)
+  METHOD Void DayUpdate()
+  METHOD Void draw(SpriteBatch spriteBatch, Int32 x, Int32 y, Single alpha)
+  METHOD Void draw(SpriteBatch spriteBatch, Int32 xNonTile, Int32 yNonTile, Single layerDepth, Single alpha)
+  METHOD Void drawAboveFrontLayer(SpriteBatch spriteBatch, Int32 x, Int32 y, Single alpha)
+  METHOD Void drawAsProp(SpriteBatch b)
+  METHOD Void DrawIconBar(SpriteBatch spriteBatch, Vector2 location, Single scaleSize, Single transparency, Single layerDepth, StackDrawType drawStackNumber, Color color)
+  METHOD Void drawInMenu(SpriteBatch spriteBatch, Vector2 location, Single scaleSize, Single transparency, Single layerDepth, StackDrawType drawStackNumber, Color color, Boolean drawShadow)
+  METHOD Void drawPlacementBounds(SpriteBatch spriteBatch, GameLocation location)
+  METHOD Void DrawShadow(SpriteBatch spriteBatch, Vector2 position, Color color, Single layerDepth)
+  METHOD Void drawWhenHeld(SpriteBatch spriteBatch, Vector2 objectPosition, Farmer f)
+  METHOD Void dropItem(GameLocation location, Vector2 origin, Vector2 destination)
+  METHOD Void farmerAdjacentAction(Farmer who, Boolean diagonal)
+  METHOD Boolean ForEachItem(ForEachItemDelegate handler, GetForEachItemPathDelegate getPath)
+  METHOD String GenerateLightSourceId(Vector2 position)
+  METHOD Int32 GetBaseRadiusForSprinkler()
+  METHOD Rectangle GetBoundingBox()
+  METHOD Rectangle GetBoundingBoxAt(Int32 x, Int32 y)
+  METHOD Color getCategoryColor()
+  METHOD Color GetCategoryColor(Int32 category)
+  METHOD String GetCategoryDisplayName(Int32 category)
+  METHOD String getCategoryName()
+  METHOD String getDescription()
+  METHOD String getFluteBlockSoundFromHeldObject(Object o)
+  METHOD IEnumerable<Buff> GetFoodOrDrinkBuffs()
+  METHOD Int32 getHealth()
+  METHOD Vector2 getLocalPosition(Rectangle viewport)
+  METHOD MachineData GetMachineData()
+  METHOD Int32 GetModifiedRadiusForSprinkler()
+  METHOD String GetObjectDisplayName(String itemId, Nullable<PreserveType> preserveType, String preservedId, String displayNameFormat, String defaultBaseName)
+  METHOD Void GetOneCopyFrom(Item source)
+  METHOD Item GetOneNew()
+  METHOD String GetPreservedItemId()
+  METHOD String GetPreservedItemId(Nullable<PreserveType> preserveType, String preservedId)
+  METHOD Single getPriceAfterMultipliers(Single startPrice, Int64 specificPlayerID)
+  METHOD Int32 GetRadiusForScarecrow()
+  METHOD Vector2 getScale()
+  METHOD Rectangle getSourceRectForBigCraftable(Int32 index)
+  METHOD Rectangle getSourceRectForBigCraftable(Texture2D texture, Int32 index)
+  METHOD List<Vector2> GetSprinklerTiles()
+  METHOD Void grabItemFromAutoGrabber(Item item, Farmer who)
+  METHOD Int32 healthRecoveredOnConsumption()
+  METHOD Boolean HighlightFertilizers(Item i)
+  METHOD Void hoverAction()
+  METHOD Void initializeLightSource(Vector2 tileLocation, Boolean mineShaft)
+  METHOD Void initNetFields()
+  METHOD Boolean isActionable(Farmer who)
+  METHOD Boolean isAnimalProduct()
+  METHOD Boolean IsBar()
+  METHOD Boolean IsBreakableStone()
+  METHOD Boolean IsConsideredReadyMachineForComputer()
+  METHOD Boolean isDebrisOrForage()
+  METHOD Boolean IsFenceItem()
+  METHOD Boolean IsFloorPathItem()
+  METHOD Boolean IsFloorPathItem(String itemId)
+  METHOD Boolean isForage()
+  METHOD Boolean IsFruitTreeSapling()
+  METHOD Boolean IsHeldOverHead()
+  METHOD Boolean IsInSprinklerRangeBroadphase(Vector2 target)
+  METHOD Boolean isPassable()
+  METHOD Boolean isPlaceable()
+  METHOD Boolean isPotentialBasicShipped(String itemId, Int32 category, String objectType)
+  METHOD Boolean isSapling()
+  METHOD Boolean IsScarecrow()
+  METHOD Boolean IsSprinkler()
+  METHOD Boolean IsTapper()
+  METHOD Boolean IsTeaSapling()
+  METHOD Boolean IsTextSign()
+  METHOD Boolean IsTwig()
+  METHOD Boolean IsWeeds()
+  METHOD Boolean IsWildTreeSapling()
+  METHOD Boolean isWildTreeSeed(String itemId)
+  METHOD String loadDisplayName()
+  METHOD Int32 maximumStackSize()
+  METHOD Void MigrateLegacyItemId()
+  METHOD Boolean minutesElapsed(Int32 minutes)
+  METHOD Void ModifyItemBuffs(BuffEffects effects)
+  METHOD Void MonsterMusk(Farmer who)
+  METHOD Boolean needsToBeDonated()
+  METHOD Boolean onExplosion(Farmer who)
+  METHOD Void onReadyForHarvest()
+  METHOD Item OutputAnvil(Object machine, Item inputItem, Boolean probe, MachineItemOutput outputData, Farmer player, Nullable`1& overrideMinutesUntilReady)
+  METHOD Item OutputDeconstructor(Object machine, Item inputItem, Boolean probe, MachineItemOutput outputData, Farmer player, Nullable`1& overrideMinutesUntilReady)
+  METHOD Item OutputGeodeCrusher(Object machine, Item inputItem, Boolean probe, MachineItemOutput outputData, Farmer player, Nullable`1& overrideMinutesUntilReady)
+  METHOD Item OutputIncubator(Object machine, Item inputItem, Boolean probe, MachineItemOutput outputData, Farmer player, Nullable`1& overrideMinutesUntilReady)
+  METHOD Boolean OutputMachine(MachineData machine, MachineOutputRule outputRule, Item inputItem, Farmer who, GameLocation location, Boolean probe, Boolean heldObjectOnly)
+  METHOD Item OutputMushroomLog(Object machine, Item inputItem, Boolean probe, MachineItemOutput outputData, Farmer player, Nullable`1& overrideMinutesUntilReady)
+  METHOD Item OutputSeedMaker(Object machine, Item inputItem, Boolean probe, MachineItemOutput outputData, Farmer player, Nullable`1& overrideMinutesUntilReady)
+  METHOD Item OutputSolarPanel(Object machine, Item inputItem, Boolean probe, MachineItemOutput outputData, Farmer player, Nullable`1& overrideMinutesUntilReady)
+  METHOD Item OutputStatueOfEndlessFortune(Object machine, Item inputItem, Boolean probe, MachineItemOutput outputData, Farmer player, Nullable`1& overrideMinutesUntilReady)
+  METHOD Boolean ParseItemCount(String[] query, String& replacement, Random random, Farmer player)
+  METHOD Boolean performDropDownAction(Farmer who)
+  METHOD Boolean performObjectDropInAction(Item dropInItem, Boolean probe, Farmer who, Boolean returnFalseIfItemConsumed)
+  METHOD Void performRemoveAction()
+  METHOD Boolean performToolAction(Tool t)
+  METHOD Boolean performUseAction(GameLocation location)
+  METHOD Boolean PlaceInMachine(MachineData machineData, Item inputItem, Boolean probe, Farmer who, Boolean showMessages, Boolean playSounds)
+  METHOD Boolean placementAction(GameLocation location, Int32 x, Int32 y, Farmer who)
+  METHOD Void playCustomMachineLoadEffects()
+  METHOD Boolean PlayMachineEffect(MachineEffects effect, Boolean playSounds)
+  METHOD Void playNearbySoundAll(String audioName, Nullable<Int32> pitch, SoundContext context)
+  METHOD Void playNearbySoundLocal(String audioName, Nullable<Int32> pitch, SoundContext context)
+  METHOD Void rainTotem(Farmer who)
+  METHOD Void readBook(GameLocation location)
+  METHOD Void RecalculateBoundingBox()
+  METHOD Void reloadSprite()
+  METHOD Void rot()
+  METHOD Int32 salePrice(Boolean ignoreProfitMargins)
+  METHOD Int32 sellToStorePrice(Int64 specificPlayerID)
+  METHOD Void setHealth(Int32 health)
+  METHOD Void SetIdAndSprite(Int32 spriteIndex)
+  METHOD Boolean ShouldTimePassForMachine()
+  METHOD Boolean ShouldWobble()
+  METHOD Void ShowFarmComputerReport(Farmer who)
+  METHOD Int32 staminaRecoveredOnConsumption()
+  METHOD Void totemWarp(Farmer who)
+  METHOD Void totemWarpForReal()
+  METHOD Void treasureTotem(Farmer who, GameLocation gameLocation)
+  METHOD Boolean TryApplyFairyDust(Boolean probe)
+  METHOD IEnumerable<Buff> TryCreateBuffsFromData(ObjectData obj, String name, String displayName, Single durationMultiplier, Action<BuffEffects> adjustEffects)
+  METHOD Void updateWhenCurrentLocation(GameTime time)
+
+### StardewValley.Buildings.Building  (base: Object)
+  CTOR ()
+  CTOR (String type, Vector2 tile)
+  PROP Boolean isCabin { get; }
+  PROP Boolean isMoving { get; set; }
+  PROP ModDataDictionary modData { get; }
+  PROP ModDataDictionary modDataForSerialization { get; set; }
+  PROP NetFields NetFields { get; }
+  FIELD Boolean _isMoving
+  FIELD ModDataDictionary <modData>k__BackingField
+  FIELD NetFields <NetFields>k__BackingField
+  FIELD Single alpha
+  FIELD NetPoint animalDoor
+  FIELD NetBool animalDoorOpen
+  FIELD NetFloat animalDoorOpenAmount
+  FIELD NetList<Chest, NetRef<Chest>> buildingChests
+  FIELD Dictionary<String, String> buildingMetadata
+  FIELD NetString buildingType
+  FIELD Vector2 chimneyPosition
+  FIELD Int32 chimneyTimer
+  FIELD Color color
+  FIELD NetInt currentOccupants
+  FIELD NetInt daysOfConstructionLeft
+  FIELD NetInt daysUntilUpgrade
+  FIELD NetBool fadeWhenPlayerIsBehind
+  FIELD Nullable<Boolean> hasChimney
+  FIELD Boolean hasLoaded
+  FIELD NetInt hayCapacity
+  FIELD NetPoint humanDoor
+  FIELD NetGuid id
+  FIELD NetRef<GameLocation> indoors
+  FIELD Int32 lastHouseUpgradeLevel
+  FIELD Rectangle leftShadow
+  FIELD NetBool magical
+  FIELD NetInt maxOccupants
+  FIELD Rectangle middleShadow
+  FIELD NetRef<BuildingPaintColor> netBuildingPaintColor
+  FIELD NetInt newConstructionTimer
+  FIELD NetString nonInstancedIndoorsName
+  FIELD NetLong owner
+  FIELD Texture2D paintedTexture
+  FIELD NetString parentLocationName
+  FIELD Rectangle rightShadow
+  FIELD NetString skinId
+  FIELD Lazy<Texture2D> texture
+  FIELD NetInt tilesHigh
+  FIELD NetInt tilesWide
+  FIELD NetInt tileX
+  FIELD NetInt tileY
+  FIELD NetString upgradeName
+  METHOD Void <initNetFields>b__64_0(NetString a, String b, String c)
+  METHOD Void <initNetFields>b__64_1(NetString a, String b, String c)
+  METHOD Void <initNetFields>b__64_2(NetString a, String b, String c)
+  METHOD Void <initNetFields>b__64_3(NetRef<GameLocation> field, GameLocation oldValue, GameLocation newValue)
+  METHOD Void <initNetFields>b__64_4(NetString field, String oldValue, String newValue)
+  METHOD Texture2D <resetTexture>b__79_0()
+  METHOD Boolean AllowsAnimalPregnancy()
+  METHOD Rectangle ApplySourceRectOffsets(Rectangle source)
+  METHOD Void BeforeDemolish()
+  METHOD Boolean CanBePainted()
+  METHOD Boolean CanBeReskinned(Boolean ignoreSeparateConstructionEntries)
+  METHOD Boolean CanLeftClick(Int32 x, Int32 y)
+  METHOD Boolean CanRefillWateringCan()
+  METHOD Void CheckItemConversionRule(BuildingItemConversion conversion, ItemQueryContext itemQueryContext)
+  METHOD GameLocation createIndoors(BuildingData data, String nameOfIndoorsWithoutUnique)
+  METHOD Building CreateInstanceFromId(String typeId, Vector2 tile)
+  METHOD Void dayUpdate(Int32 dayOfMonth)
+  METHOD Boolean doAction(Vector2 tileLocation, Farmer who)
+  METHOD Boolean doesTileHaveProperty(Int32 tile_x, Int32 tile_y, String property_name, String layer_name, String& property_value)
+  METHOD Void draw(SpriteBatch b)
+  METHOD Void drawBackground(SpriteBatch b)
+  METHOD Void drawInConstruction(SpriteBatch b)
+  METHOD Void drawInMenu(SpriteBatch b, Int32 x, Int32 y)
+  METHOD Void drawShadow(SpriteBatch b, Int32 localX, Int32 localY)
+  METHOD Void FinishConstruction(Boolean onGameStart)
+  METHOD Boolean ForEachItemContextExcludingInterior(ForEachItemDelegate handler, GetForEachItemPathDelegate getParentPath)
+  METHOD Boolean ForEachItemExcludingInterior(Func<Item, Boolean> action)
+  METHOD IEnumerable<BuildingPlacementTile> GetAdditionalPlacementTiles()
+  METHOD Int32 GetAdditionalTilePropertyRadius()
+  METHOD Rectangle GetBoundingBox()
+  METHOD Chest GetBuildingChest(String name)
+  METHOD BuildingChest GetBuildingChestData(String name)
+  METHOD BuildingChest GetBuildingChestData(BuildingData data, String name)
+  METHOD BuildingData GetData()
+  METHOD GameLocation GetIndoors()
+  METHOD String GetIndoorsName()
+  METHOD IndoorsType GetIndoorsType()
+  METHOD BuildingItemConversion GetItemConversionForItem(Item item, Chest chest)
+  METHOD Point getMailboxPosition()
+  METHOD String GetMetadata(String key)
+  METHOD String GetPaintDataKey()
+  METHOD String GetPaintDataKey(Dictionary<String, String> paintData)
+  METHOD GameLocation GetParentLocation()
+  METHOD Point getPointForHumanDoor()
+  METHOD Point getPorchStandingSpot()
+  METHOD Rectangle getRectForAnimalDoor()
+  METHOD Rectangle getRectForAnimalDoor(BuildingData data)
+  METHOD Rectangle getRectForHumanDoor()
+  METHOD BuildingSkin GetSkin()
+  METHOD BuildingSkin GetSkin(String skinId, BuildingData data)
+  METHOD Rectangle getSourceRect()
+  METHOD Nullable<Rectangle> getSourceRectForMenu()
+  METHOD Int32 getTileSheetIndexForStructurePlacementTile(Int32 x, Int32 y)
+  METHOD Vector2 getUpgradeSignLocation()
+  METHOD Nullable<Color> GetWaterColor(Vector2 tile)
+  METHOD Boolean hasCarpenterPermissions()
+  METHOD Boolean HasIndoors()
+  METHOD Boolean HasIndoorsName(String name)
+  METHOD Void InitializeIndoor(BuildingData data, Boolean forConstruction, Boolean forUpgrade)
+  METHOD Void initNetFields()
+  METHOD Boolean intersects(Rectangle boundingBox)
+  METHOD Boolean isActionableTile(Int32 xTile, Int32 yTile, Farmer who)
+  METHOD Boolean IsInCurrentLocation()
+  METHOD String isThereAnythingtoPreventConstruction(GameLocation location, Vector2 tile_location)
+  METHOD Boolean isTileFishable(Vector2 tile)
+  METHOD Boolean isTileOccupiedForPlacement(Vector2 tile, Object to_place)
+  METHOD Boolean isTilePassable(Vector2 tile)
+  METHOD Boolean isUnderConstruction(Boolean ignoreUpgrades)
+  METHOD Boolean IsValidObjectForChest(Item item, Chest chest)
+  METHOD Boolean leftClicked()
+  METHOD Void load()
+  METHOD Void LoadFromBuildingData(BuildingData data, Boolean forUpgrade, Boolean forConstruction)
+  METHOD Void obeliskWarpForReal(String destination, Int32 warp_x, Int32 warp_y, Farmer who)
+  METHOD Boolean occupiesTile(Vector2 tile, Boolean applyTilePropertyRadius)
+  METHOD Boolean occupiesTile(Int32 x, Int32 y, Boolean applyTilePropertyRadius)
+  METHOD Void OnEndMove()
+  METHOD Void OnStartMove()
+  METHOD Void OnUpgraded()
+  METHOD Boolean OnUseHumanDoor(Farmer who)
+  METHOD Void performActionOnBuildingPlacement()
+  METHOD Void performActionOnConstruction(GameLocation location, Farmer who)
+  METHOD Void performActionOnDemolition(GameLocation location)
+  METHOD Void performActionOnUpgrade(GameLocation location)
+  METHOD Boolean performActiveObjectDropInAction(Farmer who, Boolean probe)
+  METHOD Boolean PerformBuildingChestAction(String name, Farmer who)
+  METHOD Void PerformObeliskWarp(String destination, Int32 warp_x, Int32 warp_y, Boolean force_dismount, Farmer who)
+  METHOD Void performTenMinuteAction(Int32 timeElapsed)
+  METHOD Void performToolAction(Tool t, Int32 tileX, Int32 tileY)
+  METHOD BuildingData ReloadBuildingData(Boolean forUpgrade, Boolean forConstruction)
+  METHOD Void removeOverlappingBushes(GameLocation location)
+  METHOD Void resetLocalState()
+  METHOD Void resetTexture()
+  METHOD Boolean ShouldDrawShadow(BuildingData data)
+  METHOD Void showDestroyedAnimation(GameLocation location)
+  METHOD Void showUpgradeAnimation(GameLocation location)
+  METHOD String textureName()
+  METHOD Void ToggleAnimalDoor(Farmer who)
+  METHOD Boolean TryGetData(String buildingType, BuildingData& data)
+  METHOD Boolean TryPerformObeliskWarp(String buildingType, Farmer who)
+  METHOD Void Update(GameTime time)
+  METHOD Void UpdateIndoorParent()
+  METHOD Void updateInteriorWarps(GameLocation interior)
+  METHOD Void UpdateTransparency()
+  METHOD Void updateWhenFarmNotCurrentLocation(GameTime time)
+
+### Animal: NOT FOUND

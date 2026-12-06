@@ -56,6 +56,15 @@ namespace ValleyRain
         /// <summary>Crops, trees, animals, machines, buildings and mail.</summary>
         IFarmService Farm { get; }
 
+        /// <summary>NPC lookups, schedules and gift preferences.</summary>
+        INpcService Npcs { get; }
+
+        /// <summary>Quest log queries and mutations.</summary>
+        IQuestService Quests { get; }
+
+        /// <summary>Crafting/cooking recipes.</summary>
+        IRecipeService Recipes { get; }
+
         /// <summary>Cross-plugin service registry (entries are removed when the plugin unloads).</summary>
         IPluginServiceRegistry Services { get; }
 
@@ -127,7 +136,13 @@ namespace ValleyRain
 
         string Version { get; }
         string Uptime { get; }
+
+        /// <summary>True while the world clock advances (players online, no festival, not paused).</summary>
+        bool IsClockRunning { get; }
+
+        /// <summary>Inverse of <see cref="IsClockRunning"/>.</summary>
         bool IsPaused { get; }
+
         bool IsFestivalDay { get; }
         string? FestivalName { get; }
         IReadOnlyList<string> LoadedPlugins { get; }
@@ -154,6 +169,10 @@ namespace ValleyRain
         Guid ScheduleOnce(TimeSpan delay, Action action);
 
         bool Cancel(Guid id);
+
+        /// <summary>Cancels every job owned by this plugin.</summary>
+        void CancelAll();
+
         int Count { get; }
     }
 
@@ -168,7 +187,22 @@ namespace ValleyRain
             CommandPermission permission = CommandPermission.Player,
             params string[] aliases);
 
+        /// <summary>
+        /// Registers a command. Returns false (and logs a warning) when the name or an alias
+        /// is already taken by another command.
+        /// </summary>
+        bool TryRegister(
+            string name,
+            string usage,
+            string description,
+            Action<PluginCommandContext> handler,
+            CommandPermission permission = CommandPermission.Player,
+            params string[] aliases);
+
         bool Unregister(string name);
+
+        /// <summary>True when a command or alias with this name is already registered.</summary>
+        bool Exists(string name);
 
         /// <summary>Runs a server command and returns its captured output.</summary>
         string Execute(string commandLine);
@@ -198,8 +232,14 @@ namespace ValleyRain
         /// <summary>Counts an item in a player's backpack.</summary>
         int GetItemCount(string player, string itemId);
 
+        /// <summary>Counts an item by farmhand id.</summary>
+        int GetItemCount(long playerId, string itemId);
+
         /// <summary>Removes up to <paramref name="count"/> items; returns how many were removed.</summary>
         int RemoveItem(string player, string itemId, int count = 1);
+
+        /// <summary>Removes items by farmhand id.</summary>
+        int RemoveItem(long playerId, string itemId, int count = 1);
 
         /// <summary>Teleports a player to tile coordinates. Returns null on success.</summary>
         string? Teleport(string player, float tileX, float tileY);
@@ -208,6 +248,9 @@ namespace ValleyRain
 
         /// <summary>Warps a player to another location. Returns null on success.</summary>
         string? TeleportTo(string player, string locationName, float tileX, float tileY);
+
+        /// <summary>Warps a player by farmhand id. Returns null on success.</summary>
+        string? TeleportTo(long playerId, string locationName, float tileX, float tileY);
 
         /// <summary>Sends a private chat line. Returns null on success.</summary>
         string? Message(string player, string text);
@@ -223,9 +266,14 @@ namespace ValleyRain
         /// <summary>Kicks a player from the server. Returns null on success.</summary>
         string? Kick(string player, string reason = "");
 
+        /// <summary>Kicks a player by farmhand id. Returns null on success.</summary>
+        string? Kick(long playerId, string reason = "");
+
         bool IsOnline(string player);
+        bool IsOnline(long playerId);
 
         IPlayerInfo? GetPlayer(string player);
+        IPlayerInfo? GetPlayer(long playerId);
 
         /// <summary>Runs a server command and returns its captured output.</summary>
         string RunCommand(string commandLine);
@@ -290,6 +338,20 @@ namespace ValleyRain
 
         /// <summary>Raised when the shared team wallet changes.</summary>
         event Action<MoneyChangedEventArgs>? MoneyChanged;
+
+        /// <summary>Raised when a player's health, stamina or exhaustion flag changes.</summary>
+        event Action<PlayerHealthChangedEventArgs>? PlayerHealthChanged;
+
+        /// <summary>Raised when a player's backpack stacks change (pickups, consumption, plugin edits...).</summary>
+        event Action<PlayerInventoryChangedEventArgs>? PlayerInventoryChanged;
+
+        event Action<PlayerSkillLevelChangedEventArgs>? PlayerSkillLevelChanged;
+        event Action<BuffsChangedEventArgs>? BuffsChanged;
+        event Action<QuestCompletedEventArgs>? QuestCompleted;
+        event Action<MachineReadyEventArgs>? MachineReady;
+        event Action<BuildingCompletedEventArgs>? BuildingCompleted;
+        event Action<PlayerPassedOutEventArgs>? PlayerPassedOut;
+        event Action<FestivalEndedEventArgs>? FestivalEnded;
     }
 
     /// <summary>Context handed to a plugin-registered command.</summary>
@@ -503,6 +565,78 @@ namespace ValleyRain
             remove { }
         }
 
+        public event Action<PlayerHealthChangedEventArgs>? PlayerHealthChanged
+        {
+            add => Subscribe<PlayerHealthChangedEventArgs>(
+                handler => ServerEvents.PlayerHealthChanged += handler,
+                handler => ServerEvents.PlayerHealthChanged -= handler, value);
+            remove { }
+        }
+
+        public event Action<PlayerInventoryChangedEventArgs>? PlayerInventoryChanged
+        {
+            add => Subscribe<PlayerInventoryChangedEventArgs>(
+                handler => ServerEvents.PlayerInventoryChanged += handler,
+                handler => ServerEvents.PlayerInventoryChanged -= handler, value);
+            remove { }
+        }
+
+        public event Action<PlayerSkillLevelChangedEventArgs>? PlayerSkillLevelChanged
+        {
+            add => Subscribe<PlayerSkillLevelChangedEventArgs>(
+                handler => ServerEvents.PlayerSkillLevelChanged += handler,
+                handler => ServerEvents.PlayerSkillLevelChanged -= handler, value);
+            remove { }
+        }
+
+        public event Action<BuffsChangedEventArgs>? BuffsChanged
+        {
+            add => Subscribe<BuffsChangedEventArgs>(
+                handler => ServerEvents.BuffsChanged += handler,
+                handler => ServerEvents.BuffsChanged -= handler, value);
+            remove { }
+        }
+
+        public event Action<QuestCompletedEventArgs>? QuestCompleted
+        {
+            add => Subscribe<QuestCompletedEventArgs>(
+                handler => ServerEvents.QuestCompleted += handler,
+                handler => ServerEvents.QuestCompleted -= handler, value);
+            remove { }
+        }
+
+        public event Action<MachineReadyEventArgs>? MachineReady
+        {
+            add => Subscribe<MachineReadyEventArgs>(
+                handler => ServerEvents.MachineReady += handler,
+                handler => ServerEvents.MachineReady -= handler, value);
+            remove { }
+        }
+
+        public event Action<BuildingCompletedEventArgs>? BuildingCompleted
+        {
+            add => Subscribe<BuildingCompletedEventArgs>(
+                handler => ServerEvents.BuildingCompleted += handler,
+                handler => ServerEvents.BuildingCompleted -= handler, value);
+            remove { }
+        }
+
+        public event Action<PlayerPassedOutEventArgs>? PlayerPassedOut
+        {
+            add => Subscribe<PlayerPassedOutEventArgs>(
+                handler => ServerEvents.PlayerPassedOut += handler,
+                handler => ServerEvents.PlayerPassedOut -= handler, value);
+            remove { }
+        }
+
+        public event Action<FestivalEndedEventArgs>? FestivalEnded
+        {
+            add => Subscribe<FestivalEndedEventArgs>(
+                handler => ServerEvents.FestivalEnded += handler,
+                handler => ServerEvents.FestivalEnded -= handler, value);
+            remove { }
+        }
+
         public void Dispose()
         {
             foreach (Action remove in _cleanup)
@@ -553,7 +687,24 @@ namespace ValleyRain
             }
         }
 
-        public bool IsPaused => StardewValley.Game1.netWorldState?.Value?.IsPaused ?? false;
+        public bool IsClockRunning
+        {
+            get
+            {
+                try
+                {
+                    return PlayerCount > 0
+                           && !StardewValley.Game1.isFestival()
+                           && !(StardewValley.Game1.netWorldState?.Value?.IsPaused ?? false);
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+        }
+
+        public bool IsPaused => !IsClockRunning;
         public bool IsFestivalDay => HeadlessEventCoordinator.IsFestivalDay;
         public string? FestivalName => HeadlessEventCoordinator.TodaysFestivalName;
 

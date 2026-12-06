@@ -1,4 +1,4 @@
-﻿{
+{
   "Network": {
     "Port": 24642,
     "MaxConnections": 16,
@@ -24,5 +24,30 @@
     "SavesDirectory": "saves",
     "WorldSave": "",
     "AskForWorldOnStartup": true
+  },
+  "Logging": {
+    "MinimumLevel": "Info"
+  },
+  "Host": {
+    "AutoSleep": "players",
+    "SleepTime": 2400,
+    "WelcomeMessage": "欢迎 {player} 来到 {farm}！",
+    "Motd": "",
+    "AnnounceJoinLeave": true
+  },
+  "Plugins": {
+    "Enabled": true,
+    "Directory": "plugins",
+    "Disabled": []
+  },
+  "Console": {
+    "Tui": true
+  },
+  "Backup": {
+    "Enabled": false,
+    "OnStartup": true,
+    "IntervalMinutes": 0,
+    "Keep": 7,
+    "Directory": "backups"
   }
 }

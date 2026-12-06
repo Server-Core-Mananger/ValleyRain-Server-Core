@@ -1,0 +1,1693 @@
+﻿Loaded: Stardew Valley, Version=1.6.15.24356, Culture=neutral, PublicKeyToken=null
+
+### StardewValley.Buffs.BuffManager  (base: Object)
+  PROP Int32 Attack { get; }
+  PROP Single AttackMultiplier { get; }
+  PROP Int32 CombatLevel { get; }
+  PROP Single CriticalChanceMultiplier { get; }
+  PROP Single CriticalPowerMultiplier { get; }
+  PROP Int32 Defense { get; }
+  PROP Int32 FarmingLevel { get; }
+  PROP Int32 FishingLevel { get; }
+  PROP Int32 ForagingLevel { get; }
+  PROP Int32 Immunity { get; }
+  PROP Single KnockbackMultiplier { get; }
+  PROP Int32 LuckLevel { get; }
+  PROP Int32 MagneticRadius { get; }
+  PROP Int32 MaxStamina { get; }
+  PROP Int32 MiningLevel { get; }
+  PROP NetFields NetFields { get; }
+  PROP Single Speed { get; }
+  PROP Single WeaponPrecisionMultiplier { get; }
+  PROP Single WeaponSpeedMultiplier { get; }
+  FIELD NetFields <NetFields>k__BackingField
+  FIELD NetStringList AppliedBuffIds
+  FIELD IDictionary`2 AppliedBuffs
+  FIELD BuffEffects CombinedEffects
+  FIELD Boolean Dirty
+  FIELD Farmer Player
+  METHOD Void Apply(Buff buff)
+  METHOD Void Clear()
+  METHOD BuffEffects GetValues()
+  METHOD Boolean HasBuffWithNameContaining(String idSubstring)
+  METHOD Boolean IsApplied(String id)
+  METHOD Boolean IsLocallyControlled()
+  METHOD Void Remove(String id)
+  METHOD Void SetOwner(Farmer player)
+  METHOD Void Update(GameTime time)
+
+### StardewValley.Buff  (base: Object)
+  FIELD String[] actionsOnApply
+  FIELD String adrenalineRush
+  FIELD Boolean alreadyUpdatedIconAlpha
+  FIELD Int32 attack
+  FIELD String avoidMonsters
+  FIELD Dictionary`2 customFields
+  FIELD String darkness
+  FIELD Int32 defense
+  FIELD String description
+  FIELD Single displayAlphaTimer
+  FIELD String displayName
+  FIELD String displaySource
+  FIELD BuffEffects effects
+  FIELD Int32 ENDLESS
+  FIELD String evilEye
+  FIELD Int32 farming
+  FIELD String fear
+  FIELD Int32 fishing
+  FIELD Int32 foraging
+  FIELD String frozen
+  FIELD String full
+  FIELD Int32 fullnessLength
+  FIELD Color glow
+  FIELD Single glowRate
+  FIELD String goblinsCurse
+  FIELD Int32 iconSheetIndex
+  FIELD Texture2D iconTexture
+  FIELD String id
+  FIELD Int32 luck
+  FIELD Int32 magneticRadius
+  FIELD Int32 maxStamina
+  FIELD Int32 millisecondsDuration
+  FIELD Int32 mining
+  FIELD String nauseous
+  FIELD String quenched
+  FIELD Int32 quenchedLength
+  FIELD String slimed
+  FIELD String source
+  FIELD String spawnMonsters
+  FIELD Int32 speed
+  FIELD String squidInkRavioli
+  FIELD String tipsy
+  FIELD Int32 totalMillisecondsDuration
+  FIELD Boolean visible
+  FIELD String warriorEnergy
+  FIELD String weakness
+  FIELD String yobaBlessing
+  METHOD String getTimeLeft()
+  METHOD Boolean HasAnyEffects()
+  METHOD Void OnAdded()
+  METHOD Void OnRemoved()
+  METHOD Boolean update(GameTime time)
+
+### StardewValley.Quests.Quest  (base: Object)
+  PROP String currentObjective { get; set; }
+  PROP ModDataDictionary modData { get; }
+  PROP ModDataDictionary modDataForSerialization { get; set; }
+  PROP NetFields NetFields { get; }
+  PROP String questDescription { get; set; }
+  PROP String questTitle { get; set; }
+  FIELD String _currentObjective
+  FIELD Boolean _loadedDescription
+  FIELD Boolean _loadedTitle
+  FIELD String _questDescription
+  FIELD String _questTitle
+  FIELD ModDataDictionary <modData>k__BackingField
+  FIELD NetFields <NetFields>k__BackingField
+  FIELD NetBool accepted
+  FIELD NetBool canBeCancelled
+  FIELD NetBool completed
+  FIELD NetBool dailyQuest
+  FIELD NetInt dayQuestAccepted
+  FIELD NetInt daysLeft
+  FIELD NetBool destroy
+  FIELD NetString id
+  FIELD NetInt moneyReward
+  FIELD NetStringList nextQuests
+  FIELD String obsolete_completionString
+  FIELD NetInt questType
+  FIELD NetString rewardDescription
+  FIELD NetBool showNew
+  FIELD Int32 type_basic
+  FIELD Int32 type_building
+  FIELD Int32 type_crafting
+  FIELD Int32 type_fishing
+  FIELD Int32 type_harvest
+  FIELD Int32 type_itemDelivery
+  FIELD Int32 type_location
+  FIELD Int32 type_monster
+  FIELD Int32 type_resource
+  FIELD Int32 type_socialize
+  FIELD Int32 type_weeding
+  METHOD Void accept()
+  METHOD Boolean CanBeCancelled()
+  METHOD Random CreateInitializationRandom()
+  METHOD Int32 GetDaysLeft()
+  METHOD String GetDescription()
+  METHOD Int32 GetMoneyReward()
+  METHOD String GetName()
+  METHOD List`1 GetObjectiveDescriptions()
+  METHOD Quest getQuestFromId(String id)
+  METHOD String[] GetRawQuestFields(String id)
+  METHOD Boolean HasId()
+  METHOD Boolean HasMoneyReward()
+  METHOD Boolean hasReward()
+  METHOD Boolean HasReward()
+  METHOD Void initNetFields()
+  METHOD Boolean IsHidden()
+  METHOD Boolean isSecretQuest()
+  METHOD Boolean IsTimedQuest()
+  METHOD Boolean IsValidId(String id)
+  METHOD Quest LogConditionsParseError(String id, String error)
+  METHOD Quest LogParseError(String id, String error)
+  METHOD Void MarkAsViewed()
+  METHOD Boolean OnBuildingExists(String buildingType, Boolean probe)
+  METHOD Boolean OnFishCaught(String fishId, Int32 numberCaught, Int32 size, Boolean probe)
+  METHOD Boolean OnItemOfferedToNpc(NPC npc, Item item, Boolean probe)
+  METHOD Boolean OnItemReceived(Item item, Int32 numberAdded, Boolean probe)
+  METHOD Boolean OnLeaveQuestPage()
+  METHOD Void OnMoneyRewardClaimed()
+  METHOD Boolean OnMonsterSlain(GameLocation location, Monster monster, Boolean killedByBomb, Boolean isTameMonster, Boolean probe)
+  METHOD Boolean OnNpcSocialized(NPC npc, Boolean probe)
+  METHOD Boolean OnRecipeCrafted(CraftingRecipe recipe, Item item, Boolean probe)
+  METHOD Boolean OnWarped(GameLocation location, Boolean probe)
+  METHOD Void questComplete()
+  METHOD Void reloadDescription()
+  METHOD Void reloadObjective()
+  METHOD Boolean ShouldDisplayAsComplete()
+  METHOD Boolean ShouldDisplayAsNew()
+  METHOD Boolean TryParseConditions(String[] questFields, String[]& conditions, String& error, Boolean allowBlank)
+
+### StardewValley.CraftingRecipe  (base: Object)
+  FIELD Boolean bigCraftable
+  FIELD Dictionary`2 cookingRecipes
+  FIELD Dictionary`2 craftingRecipes
+  FIELD String description
+  FIELD String DisplayName
+  FIELD Int32 index_cookingDisplayName
+  FIELD Int32 index_cookingUnlockConditions
+  FIELD Int32 index_craftingBigCraftable
+  FIELD Int32 index_craftingDisplayName
+  FIELD Int32 index_craftingUnlockConditions
+  FIELD Int32 index_ingredients
+  FIELD Int32 index_output
+  FIELD Boolean isCookingRecipe
+  FIELD List`1 itemToProduce
+  FIELD String name
+  FIELD Int32 numberProducedPerCraft
+  FIELD Dictionary`2 recipeList
+  FIELD Int32 timesCrafted
+  FIELD Int32 wild_seed_special_category
+  METHOD Void <TryParseLevelRequirement>g__LogFormatWarning|27_0(String error, <>c__DisplayClass27_0& )
+  METHOD Void ConsumeAdditionalIngredients(List`1 additionalRecipeItems, List`1 additionalMaterials)
+  METHOD Void consumeIngredients(List`1 additionalMaterials)
+  METHOD Item createItem()
+  METHOD Boolean DoesFarmerHaveAdditionalIngredientsInInventory(List`1 additional_recipe_items, IList`1 extraToCheck)
+  METHOD Boolean doesFarmerHaveIngredientsInInventory(IList`1 extraToCheck)
+  METHOD Void drawMenuView(SpriteBatch b, Int32 x, Int32 y, Single layerDepth, Boolean shadow)
+  METHOD Void drawRecipeDescription(SpriteBatch b, Vector2 position, Int32 width, IList`1 additional_crafting_items)
+  METHOD Int32 getCraftableCount(IList`1 additional_material_chests)
+  METHOD Int32 getCraftableCount(IList`1 additional_materials)
+  METHOD String getCraftCountText()
+  METHOD Int32 getDescriptionHeight(Int32 width)
+  METHOD String getIndexOfMenuView()
+  METHOD ParsedItemData GetItemData(Boolean useFirst)
+  METHOD String getNameFromIndex(String item_id)
+  METHOD Int32 getNumberOfIngredients()
+  METHOD String getSpriteIndexFromRawIndex(String item_id)
+  METHOD Void InitShared()
+  METHOD Boolean isThereSpecialIngredientRule(Item potentialIngredient, String requiredIngredient)
+  METHOD Boolean ItemMatchesForCrafting(Item item, String item_id)
+  METHOD Void LogParseError(String rawData, String message)
+  METHOD Boolean TryParseLevelRequirement(String id, String rawData, Boolean isCooking, Int32& skillNumber, Int32& minLevel, Boolean logErrors)
+
+### StardewValley.ItemTypeDefinitions.ParsedItemData  (base: Object)
+  FIELD Int32 Category
+  FIELD Rectangle DefaultSourceRect
+  FIELD String Description
+  FIELD String DisplayName
+  FIELD Boolean ExcludeFromRandomSale
+  FIELD String InternalName
+  FIELD Boolean IsErrorItem
+  FIELD String ItemId
+  FIELD IItemDataDefinition ItemType
+  FIELD Boolean LoadedTexture
+  FIELD String ObjectType
+  FIELD String QualifiedItemId
+  FIELD Object RawData
+  FIELD Int32 SpriteIndex
+  FIELD Texture2D Texture
+  FIELD String TextureName
+  METHOD String GetItemTypeId()
+  METHOD Rectangle GetSourceRect(Int32 offset, Nullable`1 spriteIndex)
+  METHOD Texture2D GetTexture()
+  METHOD String GetTextureName()
+  METHOD Boolean HasCategory()
+  METHOD Void LoadTextureIfNeeded()
+  METHOD Texture2D TryLoadTexture()
+
+### StardewValley.Stats  (base: Object)
+  PROP Boolean AllowRetroactiveAchievements { get; }
+  PROP UInt32 AverageBedtime { get; set; }
+  PROP UInt32 BeveragesMade { get; set; }
+  PROP UInt32 CaveCarrotsFound { get; set; }
+  PROP UInt32 CheeseMade { get; set; }
+  PROP UInt32 ChickenEggsLayed { get; set; }
+  PROP UInt32 CopperFound { get; set; }
+  PROP UInt32 CowMilkProduced { get; set; }
+  PROP UInt32 CropsShipped { get; set; }
+  PROP UInt32 DaysPlayed { get; set; }
+  PROP UInt32 DiamondsFound { get; set; }
+  PROP UInt32 DirtHoed { get; set; }
+  PROP UInt32 DuckEggsLayed { get; set; }
+  PROP UInt32 FishCaught { get; set; }
+  PROP UInt32 GeodesCracked { get; set; }
+  PROP UInt32 GiftsGiven { get; set; }
+  PROP UInt32 GoatCheeseMade { get; set; }
+  PROP UInt32 GoatMilkProduced { get; set; }
+  PROP UInt32 GoldFound { get; set; }
+  PROP UInt32 GoodFriends { get; set; }
+  PROP UInt32 IndividualMoneyEarned { get; set; }
+  PROP UInt32 IridiumFound { get; set; }
+  PROP UInt32 IronFound { get; set; }
+  PROP UInt32 ItemsCooked { get; set; }
+  PROP UInt32 ItemsCrafted { get; set; }
+  PROP UInt32 ItemsForaged { get; set; }
+  PROP UInt32 ItemsShipped { get; set; }
+  PROP UInt32 MonstersKilled { get; set; }
+  PROP UInt32 MysticStonesCrushed { get; set; }
+  PROP UInt32 NotesFound { get; set; }
+  PROP UInt32 OtherPreciousGemsFound { get; set; }
+  PROP UInt32 PiecesOfTrashRecycled { get; set; }
+  PROP UInt32 PreservesMade { get; set; }
+  PROP UInt32 PrismaticShardsFound { get; set; }
+  PROP UInt32 QuestsCompleted { get; set; }
+  PROP UInt32 RabbitWoolProduced { get; set; }
+  PROP UInt32 RocksCrushed { get; set; }
+  PROP UInt32 SeedsSown { get; set; }
+  PROP UInt32 SheepWoolProduced { get; set; }
+  PROP UInt32 SlimesKilled { get; set; }
+  PROP UInt32 StepsTaken { get; set; }
+  PROP UInt32 StoneGathered { get; set; }
+  PROP UInt32 StumpsChopped { get; set; }
+  PROP UInt32 TimesFished { get; set; }
+  PROP UInt32 TimesUnconscious { get; set; }
+  PROP UInt32 TrufflesFound { get; set; }
+  PROP UInt32 WeedsEliminated { get; set; }
+  FIELD Nullable`1 obsolete_averageBedtime
+  FIELD Nullable`1 obsolete_beveragesMade
+  FIELD Nullable`1 obsolete_caveCarrotsFound
+  FIELD Nullable`1 obsolete_cheeseMade
+  FIELD Nullable`1 obsolete_chickenEggsLayed
+  FIELD Nullable`1 obsolete_copperFound
+  FIELD Nullable`1 obsolete_cowMilkProduced
+  FIELD Nullable`1 obsolete_cropsShipped
+  FIELD Nullable`1 obsolete_daysPlayed
+  FIELD Nullable`1 obsolete_diamondsFound
+  FIELD Nullable`1 obsolete_dirtHoed
+  FIELD Nullable`1 obsolete_duckEggsLayed
+  FIELD Nullable`1 obsolete_fishCaught
+  FIELD Nullable`1 obsolete_geodesCracked
+  FIELD Nullable`1 obsolete_giftsGiven
+  FIELD Nullable`1 obsolete_goatCheeseMade
+  FIELD Nullable`1 obsolete_goatMilkProduced
+  FIELD Nullable`1 obsolete_goldFound
+  FIELD Nullable`1 obsolete_goodFriends
+  FIELD Nullable`1 obsolete_individualMoneyEarned
+  FIELD Nullable`1 obsolete_iridiumFound
+  FIELD Nullable`1 obsolete_ironFound
+  FIELD Nullable`1 obsolete_itemsCooked
+  FIELD Nullable`1 obsolete_itemsCrafted
+  FIELD Nullable`1 obsolete_itemsForaged
+  FIELD Nullable`1 obsolete_itemsShipped
+  FIELD Nullable`1 obsolete_monstersKilled
+  FIELD Nullable`1 obsolete_mysticStonesCrushed
+  FIELD Nullable`1 obsolete_notesFound
+  FIELD Nullable`1 obsolete_otherPreciousGemsFound
+  FIELD Nullable`1 obsolete_piecesOfTrashRecycled
+  FIELD Nullable`1 obsolete_preservesMade
+  FIELD Nullable`1 obsolete_prismaticShardsFound
+  FIELD Nullable`1 obsolete_questsCompleted
+  FIELD Nullable`1 obsolete_rabbitWoolProduced
+  FIELD Nullable`1 obsolete_rocksCrushed
+  FIELD Nullable`1 obsolete_seedsSown
+  FIELD Nullable`1 obsolete_sheepWoolProduced
+  FIELD Nullable`1 obsolete_slimesKilled
+  FIELD SerializableDictionary`2 obsolete_stat_dictionary
+  FIELD Nullable`1 obsolete_stepsTaken
+  FIELD Nullable`1 obsolete_stoneGathered
+  FIELD Nullable`1 obsolete_stumpsChopped
+  FIELD Nullable`1 obsolete_timesFished
+  FIELD Nullable`1 obsolete_timesUnconscious
+  FIELD Nullable`1 obsolete_totalMoneyGifted
+  FIELD Nullable`1 obsolete_trufflesFound
+  FIELD Nullable`1 obsolete_weedsEliminated
+  FIELD StatsDictionary`1 specificMonstersKilled
+  FIELD StatsDictionary`1 Values
+  METHOD Boolean <checkForShippingAchievements>g__DidFarmerShip|203_0(String itemId, Int32 number)
+  METHOD Boolean CanUnlockPlatformAchievements(Boolean isDirectUnlock)
+  METHOD Void checkForAchievements()
+  METHOD Void checkForArchaeologyAchievements()
+  METHOD Void checkForBooksReadAchievement()
+  METHOD Void checkForBuildingUpgradeAchievements()
+  METHOD Void checkForCommunityCenterOrJojaAchievements(Boolean isDirectUnlock)
+  METHOD Void checkForCookingAchievements()
+  METHOD Void checkForCraftingAchievements()
+  METHOD Void checkForFishingAchievements()
+  METHOD Void checkForFriendshipAchievements()
+  METHOD Void checkForFullHouseAchievement(Boolean isDirectUnlock)
+  METHOD Void checkForHeldItemAchievements()
+  METHOD Void checkForMineAchievement(Boolean isDirectUnlock, Boolean assumeDeepestLevel)
+  METHOD Void checkForMiniGameAchievements(Boolean isDirectUnlock)
+  METHOD Void checkForMoneyAchievements()
+  METHOD Void checkForMonsterSlayerAchievement(Boolean isDirectUnlock)
+  METHOD Void checkForQuestAchievements()
+  METHOD Void checkForShippingAchievements()
+  METHOD Void checkForSkillAchievements(Boolean isDirectUnlock)
+  METHOD Void checkForStardropAchievement(Boolean isDirectUnlock)
+  METHOD UInt32 Decrement(String key, UInt32 amount)
+  METHOD UInt32 Get(String key)
+  METHOD Int32 getMonstersKilled(String name)
+  METHOD UInt32 Increment(String key, UInt32 amount)
+  METHOD UInt32 Increment(String key, Int32 amount)
+  METHOD Boolean isSharedAchievement(Int32 which)
+  METHOD Void monsterKilled(String name)
+  METHOD Void onMoneyGifted(UInt32 amount)
+  METHOD Void Set(String key, UInt32 value)
+  METHOD Void Set(String key, Int32 value)
+  METHOD Void takeStep()
+
+### StardewValley.NPC  (base: Character)
+  PROP Int32 Age { get; set; }
+  PROP Boolean AllowDynamicAppearance { get; set; }
+  PROP Int32 Birthday_Day { get; set; }
+  PROP String Birthday_Season { get; set; }
+  PROP Boolean Breather { get; set; }
+  PROP Boolean CanSocialize { get; }
+  PROP Stack`1 CurrentDialogue { get; set; }
+  PROP Int32 DefaultFacingDirection { get; set; }
+  PROP String DefaultMap { get; set; }
+  PROP Vector2 DefaultPosition { get; set; }
+  PROP Dictionary`2 Dialogue { get; }
+  PROP SchedulePathDescription DirectionsToNewLocation { get; set; }
+  PROP Gender Gender { get; set; }
+  PROP Boolean HasPartnerForDance { get; }
+  PROP Boolean HideShadow { get; set; }
+  PROP Boolean IsInvisible { get; set; }
+  PROP Boolean IsVillager { get; }
+  PROP Boolean IsWalkingInSquare { get; set; }
+  PROP Boolean IsWalkingTowardPlayer { get; set; }
+  PROP String LoadedDialogueKey { get; set; }
+  PROP Int32 Manners { get; set; }
+  PROP Int32 Optimism { get; set; }
+  PROP Texture2D Portrait { get; set; }
+  PROP Dictionary`2 Schedule { get; set; }
+  PROP String ScheduleKey { get; }
+  PROP Int32 SocialAnxiety { get; set; }
+  FIELD Int32 _beforeEndOfRouteAnimationFrame
+  FIELD Stack`1 _EmptyDialogue
+  FIELD String _finishingEndOfRouteBehavior
+  FIELD Boolean _hasLoadedMasterScheduleData
+  FIELD Dictionary`2 _masterScheduleData
+  FIELD Boolean _skipRouteEndIntro
+  FIELD String _startedEndOfRouteBehavior
+  FIELD Boolean <AllowDynamicAppearance>k__BackingField
+  FIELD String <LoadedDialogueKey>k__BackingField
+  FIELD Dictionary`2 <Schedule>k__BackingField
+  FIELD Int32 adult
+  FIELD NetInt age
+  FIELD Vector2 appliedRouteAnimationOffset
+  FIELD NetInt birthday_Day
+  FIELD NetString birthday_Season
+  FIELD NetBool breather
+  FIELD Int32 child
+  FIELD Boolean currentlyDoingEndOfRouteAnimation
+  FIELD NetList`2 currentMarriageDialogue
+  FIELD Single currentScheduleDelay
+  FIELD NetBool datable
+  FIELD Nullable`1 datingFarmer
+  FIELD Int32 daysAfterLastBirth
+  FIELD NetString dayScheduleName
+  FIELD Int32 daysUntilNotInvisible
+  FIELD Int32 defaultFacingDirection
+  FIELD NetString defaultMap
+  FIELD NetVector2 defaultPosition
+  FIELD Int32 defaultSpeed
+  FIELD Int32 defaultSpriteHeight
+  FIELD Int32 defaultSpriteWidth
+  FIELD Dictionary`2 dialogue
+  FIELD SchedulePathDescription directionsToNewLocation
+  FIELD Nullable`1 divorcedFromFarmer
+  FIELD NetBool doingEndOfRouteAnimation
+  FIELD NetString endOfRouteBehaviorName
+  FIELD NetString endOfRouteMessage
+  FIELD Dialogue extraDialogueMessageToAddThisMorning
+  FIELD Boolean followSchedule
+  FIELD Int32 friendshipPointsPerHeartLevel
+  FIELD NetEnum`1 gender
+  FIELD Int32 gift_taste_dislike
+  FIELD Int32 gift_taste_hate
+  FIELD Int32 gift_taste_like
+  FIELD Int32 gift_taste_love
+  FIELD Int32 gift_taste_neutral
+  FIELD Int32 gift_taste_stardroptea
+  FIELD NetBool goingToDoEndOfRouteAnimation
+  FIELD NetBool hasBeenKissedToday
+  FIELD NetBool hasSaidAfternoonDialogue
+  FIELD Boolean hasSomeoneFedTheAnimals
+  FIELD Boolean hasSomeoneFedThePet
+  FIELD Boolean hasSomeoneRepairedTheFences
+  FIELD Boolean hasSomeoneWateredCrops
+  FIELD NetBool hideShadow
+  FIELD Int32 id
+  FIELD Boolean ignoreScheduleToday
+  FIELD Boolean immediateSpeak
+  FIELD HashSet`1 invalidDialogueFiles
+  FIELD NetBool isInvisible
+  FIELD NetString islandScheduleName
+  FIELD NetBool isMovingOnPathFindPath
+  FIELD Boolean isPlayingRobinHammerAnimation
+  FIELD Boolean isPlayingSleepingAnimation
+  FIELD Boolean isPlayingSpousePatioAnimation
+  FIELD NetBool isSleeping
+  FIELD Boolean isWalkingInSquare
+  FIELD NetBool isWalkingTowardPlayer
+  FIELD Boolean isWearingIslandAttire
+  FIELD String LastAppearanceId
+  FIELD Int32 lastAttemptedSchedule
+  FIELD Rectangle lastCrossroad
+  FIELD String LastLocationNameForAppearance
+  FIELD Vector2 lastPosition
+  FIELD NetInt lastSeenMovieWeek
+  FIELD Boolean layingDown
+  FIELD Int32 lengthOfWalkingSquareX
+  FIELD Int32 lengthOfWalkingSquareY
+  FIELD String loadedEndOfRouteBehavior
+  FIELD String loveInterest
+  FIELD NetInt manners
+  FIELD String mapBeforeEvent
+  FIELD NetRef`1 marriageDefaultDialogue
+  FIELD Int32 maxFriendshipPoints
+  FIELD Int32 maxGiftsPerWeek
+  FIELD Int32 maximum_square_pause
+  FIELD Int32 minimum_square_pause
+  FIELD NetInt moveTowardPlayerThreshold
+  FIELD Int32 negative
+  FIELD Int32 neutral
+  FIELD String nextEndOfRouteMessage
+  FIELD Vector2 nextSquarePosition
+  FIELD NetInt optimism
+  FIELD Int32 outgoing
+  FIELD Int32 polite
+  FIELD Texture2D portrait
+  FIELD Int32 portrait_angry_index
+  FIELD Int32 portrait_blush_index
+  FIELD Int32 portrait_custom_index
+  FIELD Int32 portrait_happy_index
+  FIELD Int32 portrait_height
+  FIELD Int32 portrait_neutral_index
+  FIELD Int32 portrait_sad_index
+  FIELD Int32 portrait_width
+  FIELD Boolean portraitOverridden
+  FIELD Vector2 positionBeforeEvent
+  FIELD Int32 positive
+  FIELD Point previousEndPoint
+  FIELD List`1 queuedSchedulePaths
+  FIELD String region_desert
+  FIELD String region_other
+  FIELD String region_town
+  FIELD NetEvent0 removeHenchmanEvent
+  FIELD Boolean returningToEndPoint
+  FIELD Single rotation
+  FIELD String[] routeAnimationMetadata
+  FIELD Int32[] routeEndAnimation
+  FIELD Int32[] routeEndIntro
+  FIELD Int32[] routeEndOutro
+  FIELD Int32 rude
+  FIELD Single scheduleDelaySeconds
+  FIELD Int32 shakeTimer
+  FIELD NetBool shouldPlayRobinHammerAnimation
+  FIELD NetBool shouldPlaySpousePatioAnimation
+  FIELD NetBool shouldSayMarriageDialogue
+  FIELD NetBool shouldWearIslandAttire
+  FIELD Int32 shy
+  FIELD NetBool sleptInBed
+  FIELD NetInt socialAnxiety
+  FIELD Boolean spriteOverridden
+  FIELD Int32 squareMovementFacingPreference
+  FIELD Int32 squarePauseAccumulation
+  FIELD Int32 squarePauseOffset
+  FIELD Int32 squarePauseTotal
+  FIELD Int32 startingFriendship
+  FIELD Single swimTimer
+  FIELD Int32 teen
+  FIELD PathFindController temporaryController
+  FIELD Stack`1 TemporaryDialogue
+  FIELD String textAboveHead
+  FIELD Single textAboveHeadAlpha
+  FIELD Nullable`1 textAboveHeadColor
+  FIELD Int32 textAboveHeadPreTimer
+  FIELD Int32 textAboveHeadStyle
+  FIELD Int32 textAboveHeadTimer
+  FIELD Int32 textStyle_none
+  FIELD Int32 textStyle_shake
+  FIELD Single timerSinceLastMovement
+  FIELD Boolean updatedDialogueYet
+  FIELD Boolean wasKissedYesterday
+  FIELD Single yOffset
+  METHOD Void _PushTemporaryDialogue(String translationKey)
+  METHOD Boolean <grantConversationFriendship>b__237_0(Quest quest)
+  METHOD Void addExtraDialogue(Dialogue dialogue)
+  METHOD Void addMarriageDialogue(String dialogue_file, String dialogue_key, Boolean gendered, String[] substitutions)
+  METHOD Stack`1 addToStackForSchedule(Stack`1 original, Stack`1 toAdd)
+  METHOD Void arriveAt(GameLocation l)
+  METHOD Void arriveAtFarmHouse(FarmHouse farmHouse)
+  METHOD Void AskLeoMemoryPrompt()
+  METHOD Void behaviorOnFarmerLocationEntry(GameLocation location, Farmer who)
+  METHOD Void behaviorOnFarmerPushing()
+  METHOD Void behaviorOnLocalFarmerLocationEntry(GameLocation location)
+  METHOD Boolean canGetPregnant()
+  METHOD Boolean canPassThroughActionTiles()
+  METHOD Boolean CanReceiveGifts()
+  METHOD Boolean CanRevisitLeoMemory(Nullable`1 event_data)
+  METHOD Boolean CanSocializePerData(String name, GameLocation location)
+  METHOD Boolean canTalk()
+  METHOD Boolean changeScheduleForLocationAccessibility(String& locationName, Int32& tileX, Int32& tileY, Int32& facingDirection)
+  METHOD Boolean checkAction(Farmer who, GameLocation l)
+  METHOD Void checkForMarriageDialogue(Int32 timeOfDay, GameLocation location)
+  METHOD Boolean checkForNewCurrentDialogue(Int32 heartLevel, Boolean noPreface)
+  METHOD Void checkSchedule(Int32 timeOfDay)
+  METHOD Boolean CheckTaste(IEnumerable`1 list, Item item)
+  METHOD Boolean CheckTasteContextTags(Item item, String[] list)
+  METHOD Boolean checkTileOccupancyForSpouse(GameLocation location, Vector2 point, String characterToIgnore)
+  METHOD Void ChooseAppearance(LocalizedContentManager content)
+  METHOD Void ClearSchedule()
+  METHOD Void clearTextAboveHead()
+  METHOD Void clintHammerSound(Farmer who)
+  METHOD Int32 CompareTo(Object obj)
+  METHOD Void dayUpdate(Int32 dayOfMonth)
+  METHOD Void doAnimationAtEndOfScheduleRoute(Character c, GameLocation l)
+  METHOD Void doMiddleAnimation(Farmer who)
+  METHOD Void doneFacingPlayer(Farmer who)
+  METHOD Void doPlayRobinHammerAnimation()
+  METHOD Void doPlaySpousePatioAnimation()
+  METHOD Void draw(SpriteBatch b, Single alpha)
+  METHOD Void drawAboveAlwaysFrontLayer(SpriteBatch b)
+  METHOD Void DrawBreathing(SpriteBatch b, Single alpha)
+  METHOD Void DrawEmote(SpriteBatch b)
+  METHOD Void DrawGlow(SpriteBatch b)
+  METHOD Void EndActivityRouteEndBehavior()
+  METHOD Void engagementResponse(Farmer who, Boolean asRoommate)
+  METHOD Void facePlayer(Farmer who)
+  METHOD Farmer findPlayer()
+  METHOD Void finishEndOfRouteAnimation()
+  METHOD Void finishRouteBehavior(String behaviorName)
+  METHOD CharacterData GetData()
+  METHOD String GetDialogueSheetName()
+  METHOD String GetDisplayName(String name)
+  METHOD String GetDispositionModifiedString(String path, Object[] substitutions)
+  METHOD Item getFavoriteItem()
+  METHOD Dialogue GetGiftReaction(Farmer giver, Object gift, Int32 taste)
+  METHOD Int32 getGiftTasteForThisItem(Item item)
+  METHOD String getHi(String nameToGreet)
+  METHOD Void getHitByPlayer(Farmer who, GameLocation location)
+  METHOD GameLocation getHome()
+  METHOD String[] getLocationRoute(String startingLocation, String endingLocation)
+  METHOD String getMasterScheduleEntry(String schedule_key)
+  METHOD Dictionary`2 getMasterScheduleRawData()
+  METHOD Rectangle getMugShotSourceRect()
+  METHOD String getName()
+  METHOD endBehavior getRouteEndBehaviorFunction(String behaviorName, String endMessage)
+  METHOD Farmer getSpouse()
+  METHOD Vector2 GetSpousePatioPosition()
+  METHOD String getTermOfSpousalEndearment(Boolean happy)
+  METHOD String getTextureName()
+  METHOD String getTextureNameForCharacter(String character_name)
+  METHOD Int32 getTimeFarmerMustPushBeforePassingThrough()
+  METHOD Int32 getTimeFarmerMustPushBeforeStartShaking()
+  METHOD String GetTokenizedDisplayName()
+  METHOD Nullable`1 GetUnseenLeoEvent()
+  METHOD Void goblinDoorEndBehavior(Character c, GameLocation l)
+  METHOD Void grantConversationFriendship(Farmer who, Int32 amount)
+  METHOD Void Halt()
+  METHOD Void haltMe(Farmer who)
+  METHOD Void handleMasterScheduleFileLoadError(Exception e)
+  METHOD Boolean hasDarkSkin()
+  METHOD Boolean hasMasterScheduleEntry(String key)
+  METHOD Boolean hasTemporaryMessageAvailable()
+  METHOD Boolean hitWithTool(Tool t)
+  METHOD Void initNetFields()
+  METHOD Void InvalidateMasterSchedule()
+  METHOD Boolean isAdoptionSpouse()
+  METHOD Boolean isBirthday()
+  METHOD Boolean isDivorcedFrom(Farmer who)
+  METHOD Boolean IsDivorcedFrom(Farmer player, String npcName)
+  METHOD Boolean isFacingToward(Vector2 tileLocation)
+  METHOD Boolean isMarried()
+  METHOD Boolean isMarriedOrEngaged()
+  METHOD Boolean isOnSilentTemporaryMessage()
+  METHOD Boolean IsReturningToEndPoint()
+  METHOD Boolean isRoommate()
+  METHOD Boolean isVillager()
+  METHOD Stack`1 loadCurrentDialogue()
+  METHOD Void loadEndOfRouteBehavior(String name)
+  METHOD Void marriageDuties()
+  METHOD Void MovePosition(GameTime time, Rectangle viewport, GameLocation currentLocation)
+  METHOD Void moveTowardPlayer(Int32 threshold)
+  METHOD Boolean NeedsBirdieEmoteHack()
+  METHOD Void OnDayStarted()
+  METHOD Void OnLeoMemoryResponse(Farmer who, String whichAnswer)
+  METHOD Dictionary`2 parseMasterSchedule(String scheduleKey, String rawData)
+  METHOD Dictionary`2 parseMasterScheduleImpl(String scheduleKey, String rawData, List`1 visited)
+  METHOD SchedulePathDescription pathfindToNextScheduleLocation(String scheduleKey, String startingLocation, Int32 startingX, Int32 startingY, String endingLocation, Int32 endingX, Int32 endingY, Int32 finalFacingDirection, String endBehavior, String endMessage)
+  METHOD Void PerformDivorce()
+  METHOD Void performRemoveHenchman()
+  METHOD Void performSpecialScheduleChanges()
+  METHOD Void performTenMinuteUpdate(Int32 timeOfDay, GameLocation location)
+  METHOD Void playSleepingAnimation()
+  METHOD Void popOffAnyNonEssentialItems()
+  METHOD Void prepareToDisembarkOnNewSchedulePath()
+  METHOD Void randomSquareMovement(GameTime time)
+  METHOD Boolean ReadNpcHomeData(CharacterData data, GameLocation currentLocation, String& locationName, Point& tile, Int32& direction)
+  METHOD Void reallyDoAnimationAtEndOfScheduleRoute()
+  METHOD Void receiveGift(Object o, Farmer giver, Boolean updateGiftLimitInfo, Single friendshipChangeMultiplier, Boolean showResponse)
+  METHOD Void reloadData()
+  METHOD Void reloadDefaultLocation()
+  METHOD Void reloadSprite(Boolean onlyAppearance)
+  METHOD Void Removed()
+  METHOD Void resetCurrentDialogue()
+  METHOD Void resetForNewDay(Int32 dayOfMonth)
+  METHOD Void resetSeasonalDialogue()
+  METHOD Void returnHomeFromFarmPosition(Farm farm)
+  METHOD Void returnToEndPoint()
+  METHOD Void robinHammerSound(Farmer who)
+  METHOD Void robinVariablePause(Farmer who)
+  METHOD Void routeEndAnimationFinished(Farmer who)
+  METHOD Void sayHiTo(Character c)
+  METHOD Void SetMovingOnlyDown()
+  METHOD Void SetMovingOnlyLeft()
+  METHOD Void SetMovingOnlyRight()
+  METHOD Void SetMovingOnlyUp()
+  METHOD Void setNewDialogue(String translationKey, Boolean add, Boolean clearOnMovement)
+  METHOD Void setNewDialogue(Dialogue dialogue, Boolean add, Boolean clearOnMovement)
+  METHOD Void setNewDialogue(String dialogueSheetName, String dialogueSheetKey, Boolean clearOnMovement)
+  METHOD Void setRandomAfternoonMarriageDialogue(Int32 time, GameLocation location, Boolean countAsDailyAfternoon)
+  METHOD Void setSpouseRoomMarriageDialogue()
+  METHOD Boolean setTemporaryMessages(Farmer who)
+  METHOD Void setTilePosition(Point p)
+  METHOD Void setTilePosition(Int32 x, Int32 y)
+  METHOD Void setUpForOutdoorPatioActivity()
+  METHOD Void shake(Int32 duration)
+  METHOD Boolean shouldCollideWithBuildingLayer(GameLocation location)
+  METHOD Void showTextAboveHead(String text, Nullable`1 spriteTextColor, Int32 style, Int32 duration, Int32 preTimer)
+  METHOD Boolean SpeaksDwarvish()
+  METHOD String[] SplitScheduleCommands(String rawScript)
+  METHOD Boolean spouseObstacleCheck(MarriageDialogueReference backToBedMessage, GameLocation currentLocation, Boolean force)
+  METHOD Void StartActivityRouteEndBehavior(String behavior_name, String end_message)
+  METHOD Void StartActivityWalkInSquare(Int32 square_width, Int32 square_height, Int32 pause_offset)
+  METHOD Void startRouteBehavior(String behaviorName)
+  METHOD String translateName()
+  METHOD Boolean TryGetData(String name, CharacterData& data)
+  METHOD Dialogue TryGetDialogue(String key)
+  METHOD Dialogue TryGetDialogue(String key, Object[] substitutions)
+  METHOD Dialogue TryGetDialogueByGiftTaste(Int32 giftTaste, Func`2 getKey)
+  METHOD Boolean TryLoadPortraits(String assetName, String& error, LocalizedContentManager content)
+  METHOD Boolean TryLoadSchedule()
+  METHOD Boolean TryLoadSchedule(String key)
+  METHOD Boolean TryLoadSchedule(String key, String rawSchedule)
+  METHOD Boolean TryLoadSchedule(String key, Dictionary`2 schedule)
+  METHOD Boolean TryLoadSprites(String assetName, String& error, LocalizedContentManager content)
+  METHOD Dialogue tryToGetMarriageSpecificDialogue(String dialogueKey)
+  METHOD Boolean tryToReceiveActiveObject(Farmer who, Boolean probe)
+  METHOD Dialogue tryToRetrieveDialogue(String preface, Int32 heartLevel, String appendToEnd)
+  METHOD Void update(GameTime time, GameLocation location)
+  METHOD Void updateConstructionAnimation()
+  METHOD Void UpdateInvisibilityOnNewDay()
+  METHOD Void updateMovement(GameLocation location, GameTime time)
+  METHOD Void walkInSquare(Int32 squareWidth, Int32 squareHeight, Int32 squarePauseOffset)
+  METHOD Void walkInSquareAtEndOfRoute(Character c, GameLocation l)
+  METHOD Void warpToPathControllerDestination()
+  METHOD Void wearIslandAttire()
+  METHOD Void wearNormalClothes()
+  METHOD Boolean withinPlayerThreshold()
+  METHOD Boolean withinPlayerThreshold(Int32 threshold)
+
+### StardewValley.Game1  (base: InstanceGame)
+  PROP MusicContext _activeMusicContext { get; set; }
+  PROP Dictionary`2 _requestedMusicTracks { get; set; }
+  PROP IClickableMenu activeClickableMenu { get; set; }
+  PROP Event CurrentEvent { get; }
+  PROP GameLocation currentLocation { get; set; }
+  PROP Int32 CurrentMineLevel { get; }
+  PROP IMinigame currentMinigame { get; set; }
+  PROP Int32 CurrentPlayerLimit { get; }
+  PROP String currentSeason { get; set; }
+  PROP String CurrentSeasonDisplayName { get; }
+  PROP ICue currentSong { get; set; }
+  PROP WorldDate Date { get; }
+  PROP String debugOutput { get; set; }
+  PROP Object dishOfTheDay { get; set; }
+  PROP String elliottBookName { get; set; }
+  PROP Boolean fadeIn { get; set; }
+  PROP Boolean fadeToBlack { get; set; }
+  PROP Single fadeToBlackAlpha { get; set; }
+  PROP Byte gameMode { get; set; }
+  PROP Int32 gameModeTicks { get; set; }
+  PROP Boolean globalFade { get; set; }
+  PROP Single globalFadeSpeed { get; set; }
+  PROP Boolean HasDedicatedHost { get; }
+  PROP Boolean HostPaused { get; }
+  PROP Boolean IsActiveNoOverlay { get; }
+  PROP Boolean IsChatting { get; set; }
+  PROP Boolean IsClient { get; }
+  PROP Boolean IsDedicatedHost { get; }
+  PROP Boolean IsFall { get; }
+  PROP Boolean isFullscreen { get; }
+  PROP Boolean isGreenRain { get; set; }
+  PROP Boolean IsHudDrawn { get; }
+  PROP Boolean IsMasterGame { get; }
+  PROP Boolean IsMultiplayer { get; }
+  PROP Boolean isOverridingTrack { get; set; }
+  PROP Boolean IsPlayingBackgroundMusic { get; set; }
+  PROP Boolean IsPlayingMorningSong { get; set; }
+  PROP Boolean IsPlayingNightAmbience { get; set; }
+  PROP Boolean IsPlayingOutdoorsAmbience { get; set; }
+  PROP Boolean IsPlayingTownMusic { get; set; }
+  PROP Boolean IsSaving { get; set; }
+  PROP Boolean IsServer { get; }
+  PROP Boolean IsSpring { get; }
+  PROP Boolean IsSummer { get; }
+  PROP Boolean isWarping { get; }
+  PROP Boolean IsWinter { get; }
+  PROP KeyboardDispatcher keyboardDispatcher { get; set; }
+  PROP RenderTarget2D lightmap { get; }
+  PROP IList`1 locations { get; }
+  PROP IList`1 mailbox { get; }
+  PROP Farmer MasterPlayer { get; }
+  PROP MineShaft mine { get; }
+  PROP Single mouseCursorTransparency { get; set; }
+  PROP Multiplayer Multiplayer { get; }
+  PROP Boolean NetTimePaused { get; }
+  PROP Boolean nonWarpFade { get; set; }
+  PROP Options options { get; set; }
+  PROP Farmer player { get; set; }
+  PROP PlayerIndex playerOneIndex { get; set; }
+  PROP Quest questOfTheDay { get; }
+  PROP RenderTarget2D screen { get; set; }
+  PROP Int32 seasonIndex { get; }
+  PROP Boolean ShouldLoadIncrementally { get; }
+  PROP Boolean spawnMonstersAtNight { get; set; }
+  PROP Stats stats { get; }
+  PROP LocalizedContentManager temporaryContent { get; }
+  PROP TextEntryMenu textEntry { get; set; }
+  PROP Single thumbstickToMouseModifier { get; }
+  PROP Texture2D toolSpriteSheet { get; }
+  PROP RenderTarget2D uiScreen { get; set; }
+  PROP Boolean UseLegacyRandom { get; set; }
+  PROP Boolean useUnscaledLighting { get; set; }
+  FIELD Int32 _activatedTick
+  FIELD IClickableMenu _activeClickableMenu
+  FIELD Action _afterNewDayAction
+  FIELD IMinigame _currentMinigame
+  FIELD String _currentSaveName
+  FIELD Boolean _cursorDragEnabled
+  FIELD Boolean _cursorDragPrevEnabled
+  FIELD Single _cursorSpeed
+  FIELD Boolean _cursorSpeedDirty
+  FIELD Single _cursorSpeedScale
+  FIELD Single _cursorUpdateElapsedSec
+  FIELD String _debugOutput
+  FIELD Object _debugOutputLock
+  FIELD StringBuilder _debugStringBuilder
+  FIELD Boolean _didInitiateItemStow
+  FIELD List`1 _farmerShadows
+  FIELD Byte _gameMode
+  FIELD MusicContext _instanceActiveMusicContext
+  FIELD Boolean _instanceIsPlayingBackgroundMusic
+  FIELD Boolean _instanceIsPlayingMorningSong
+  FIELD Boolean _instanceIsPlayingNightAmbience
+  FIELD Boolean _instanceIsPlayingOutdoorsAmbience
+  FIELD Boolean _instanceIsPlayingTownMusic
+  FIELD Dictionary`2 _instanceRequestedMusicTracks
+  FIELD Boolean _isGreenRain
+  FIELD Boolean _isSaving
+  FIELD Boolean _isWarping
+  FIELD Boolean _lastDrewMouseCursor
+  FIELD Int32 _lastUsedDisplay
+  FIELD RenderTarget2D _lightmap
+  FIELD Dictionary`2 _locationLookup
+  FIELD IList`1 _locations
+  FIELD Single _mouseCursorTransparency
+  FIELD Task _newDayTask
+  FIELD Boolean _oldGamepadConnectedState
+  FIELD Point _oldMousePosition
+  FIELD Int32 _oldScrollWheelValue
+  FIELD Int32 _oldUIModeCount
+  FIELD FarmerCollection _onlineFarmers
+  FIELD StringBuilder _ParseTextStringBuilder
+  FIELD StringBuilder _ParseTextStringBuilderLine
+  FIELD StringBuilder _ParseTextStringBuilderWord
+  FIELD Farmer _player
+  FIELD GameLocation _PreviousNonNullLocation
+  FIELD RenderTarget2D _screen
+  FIELD Boolean _setSaveName
+  FIELD String[] _shortDayDisplayName
+  FIELD LocalizedContentManager _temporaryContent
+  FIELD Texture2D _toolSpriteSheet
+  FIELD RenderTarget2D _uiScreen
+  FIELD Boolean _useUnscaledLighting
+  FIELD Boolean _windowResizing
+  FIELD Int32 <gameModeTicks>k__BackingField
+  FIELD Dictionary`2 achievements
+  FIELD List`1 actionsWhenPlayerFree
+  FIELD afterFadeFunction afterDialogues
+  FIELD afterFadeFunction afterFade
+  FIELD afterFadeFunction afterPause
+  FIELD afterFadeFunction afterViewport
+  FIELD IAudioCategory ambientCategory
+  FIELD Color ambientLight
+  FIELD Single ambientPlayerVolume
+  FIELD Texture2D animations
+  FIELD String animationsName
+  FIELD Regex asianSpacingRegex
+  FIELD String asianSpacingRegexString
+  FIELD IAudioEngine audioEngine
+  FIELD Background background
+  FIELD SerializableDictionary`2 bannedUsers
+  FIELD Color bgColor
+  FIELD IDictionary`2 bigCraftableData
+  FIELD Texture2D bigCraftableSpriteSheet
+  FIELD String bigCraftableSpriteSheetName
+  FIELD Texture2D birdsSpriteSheet
+  FIELD Texture2D bobbersTexture
+  FIELD String bobbersTextureName
+  FIELD String BROADCAST_MAIL_FOR_TOMORROW_PREFIX
+  FIELD String BROADCAST_MAILBOX_PREFIX
+  FIELD String BROADCAST_SEEN_MAIL_PREFIX
+  FIELD BuffsDisplay buffsDisplay
+  FIELD Texture2D buffsIcons
+  FIELD String builder_robin
+  FIELD String builder_wizard
+  FIELD IDictionary`2 buildingData
+  FIELD BundleType bundleType
+  FIELD Boolean cabinsSeparate
+  FIELD Texture2D cauldronLight
+  FIELD IDictionary`2 characterData
+  FIELD ICue chargeUpSound
+  FIELD ChatBox chatBox
+  FIELD Client client
+  FIELD Texture2D concessionsSpriteSheet
+  FIELD String concessionsSpriteSheetName
+  FIELD LocalizedContentManager content
+  FIELD Texture2D controllerMaps
+  FIELD Single controllerSlingshotSafeTime
+  FIELD Boolean conventionMode
+  FIELD Dictionary`2 crabPotOverlayTiles
+  FIELD Byte creditsMode
+  FIELD IDictionary`2 cropData
+  FIELD Texture2D cropSpriteSheet
+  FIELD String cropSpriteSheetName
+  FIELD AudioCueModificationManager CueModification
+  FIELD Vector2 currentCursorTile
+  FIELD Int32 currentDialogueCharacterIndex
+  FIELD GameTime currentGameTime
+  FIELD Int32 currentGemBirdIndex
+  FIELD Dictionary`2 currentLightSources
+  FIELD IEnumerator`1 currentLoader
+  FIELD Queue`1 currentObjectDialogue
+  FIELD Int32 currentQuestionChoice
+  FIELD NPC currentSpeaker
+  FIELD Boolean currentTrackOverrideable
+  FIELD Vector2 currentViewportTarget
+  FIELD Int32 cursor_default
+  FIELD Int32 cursor_gamepad_pointer
+  FIELD Int32 cursor_gift
+  FIELD Int32 cursor_grab
+  FIELD Int32 cursor_harvest
+  FIELD Int32 cursor_look
+  FIELD Int32 cursor_none
+  FIELD Int32 cursor_talk
+  FIELD Int32 cursor_wait
+  FIELD Single CursorBaseSpeed
+  FIELD Int32 cursorTileHintCheckTimer
+  FIELD SerializableDictionary`2 CustomData
+  FIELD Texture2D daybg
+  FIELD Int32 dayOfMonth
+  FIELD DayTimeMoneyBox dayTimeMoneyBox
+  FIELD Single debrisSoundInterval
+  FIELD Texture2D debrisSpriteSheet
+  FIELD String debrisSpriteSheetName
+  FIELD List`1 debrisWeather
+  FIELD Nullable`1 debrisWeatherSeason
+  FIELD Boolean debugMode
+  FIELD String debugPresenceString
+  FIELD DebugTimings debugTimings
+  FIELD DedicatedServer dedicatedServer
+  FIELD Viewport defaultDeviceViewport
+  FIELD Int32 defaultResolutionX
+  FIELD Int32 defaultResolutionY
+  FIELD IList`1 delayedActions
+  FIELD Int32 dialogueBoxTileHeight
+  FIELD Single dialogueButtonScale
+  FIELD Boolean dialogueButtonShrinking
+  FIELD SpriteFont dialogueFont
+  FIELD Boolean dialogueTyping
+  FIELD Int32 dialogueTypingInterval
+  FIELD Boolean dialogueUp
+  FIELD Int32 dialogueWidth
+  FIELD Int32[] directionKeyPolling
+  FIELD Boolean displayFarmer
+  FIELD Boolean displayHUD
+  FIELD Int32 down
+  FIELD Single downPolling
+  FIELD Boolean drawGrid
+  FIELD Boolean drawLighting
+  FIELD Texture2D[] dynamicPixelRects
+  FIELD Int32 elliottPiano
+  FIELD EmoteMenu emoteMenu
+  FIELD Int32 emoteMenuShowTime
+  FIELD Texture2D emoteSpriteSheet
+  FIELD Stack`1 endOfNightMenus
+  FIELD Byte errorLogMode
+  FIELD String errorMessage
+  FIELD Color eveningColor
+  FIELD Boolean eventOver
+  FIELD HashSet`1 eventsSeenSinceLastLocationChange
+  FIELD EventTest eventTest
+  FIELD Boolean eventUp
+  FIELD Boolean exitToTitle
+  FIELD Int32 facingDirectionAfterWarp
+  FIELD Texture2D fadeToBlackRect
+  FIELD IDictionary`2 farmAnimalData
+  FIELD FarmEvent farmEvent
+  FIELD FarmEvent farmEventOverride
+  FIELD Boolean FinishedFirstInitSerializers
+  FIELD Boolean FinishedFirstInitSounds
+  FIELD Boolean FinishedFirstLoadContent
+  FIELD Boolean FinishedIncrementalLoad
+  FIELD Single flashAlpha
+  FIELD IDictionary`2 floorPathData
+  FIELD IAudioCategory footstepCategory
+  FIELD Boolean forceSnapOnNextViewportUpdate
+  FIELD Boolean frameByFrame
+  FIELD Boolean freezeControls
+  FIELD IDictionary`2 fruitTreeData
+  FIELD Game1 game1
+  FIELD String GameAssemblyName
+  FIELD Int32 gamePadAButtonPolling
+  FIELD Int32 gamePadXButtonPolling
+  FIELD Int32 gameTimeInterval
+  FIELD String giftboxName
+  FIELD Texture2D giftboxTexture
+  FIELD GraphicsDeviceManager graphics
+  FIELD Boolean greenRainNeedsCleanup
+  FIELD Boolean haltAfterCheck
+  FIELD Boolean hasApplied1_3_UpdateChanges
+  FIELD Boolean hasApplied1_4_UpdateChanges
+  FIELD IHashUtility hash
+  FIELD Boolean hasLoadedGame
+  FIELD Boolean hasLocalClientsOnly
+  FIELD Boolean hasStartedDay
+  FIELD String hatsSheetName
+  FIELD Int32 hitShakeTimer
+  FIELD ModHooks hooks
+  FIELD List`1 hudMessages
+  FIELD Boolean IncrementalLoadEnabled
+  FIELD Texture2D indoorWindowLight
+  FIELD InputState input
+  FIELD IInputSimulator inputSimulator
+  FIELD ICue instanceCurrentSong
+  FIELD GameLocation instanceGameLocation
+  FIELD Int32 instanceId
+  FIELD Int32 instanceIndex
+  FIELD Boolean instanceIsOverridingTrack
+  FIELD KeyboardDispatcher instanceKeyboardDispatcher
+  FIELD Options instanceOptions
+  FIELD PlayerIndex instancePlayerOneIndex
+  FIELD TextEntryMenu instanceTextEntry
+  FIELD Boolean isActionAtCurrentCursorTile
+  FIELD Boolean isCheckingNonMousePlacement
+  FIELD Boolean isDebrisWeather
+  FIELD Boolean isDrawing
+  FIELD Boolean isInspectionAtCurrentCursorTile
+  FIELD Boolean isLightning
+  FIELD Boolean isLocalMultiplayerNewDayActive
+  FIELD Boolean isQuestion
+  FIELD Boolean isRaining
+  FIELD Boolean isRenderingScreenBuffer
+  FIELD Boolean isRunningMacro
+  FIELD Boolean isSnowing
+  FIELD Boolean isSpeechAtCurrentCursorTile
+  FIELD Boolean isTimePaused
+  FIELD Boolean isUsingBackToFrontSorting
+  FIELD IDictionary`2 jukeboxTrackData
+  FIELD Game1 keyboardFocusInstance
+  FIELD Single keyPollingThreshold
+  FIELD Boolean killScreen
+  FIELD Texture2D lantern
+  FIELD SaveFixes lastAppliedSaveFix
+  FIELD Boolean lastCursorMotionWasMouse
+  FIELD Vector2 lastCursorTile
+  FIELD Point lastMousePositionBeforeFade
+  FIELD Int32 left
+  FIELD Single leftPolling
+  FIELD Int32 legacy_weather_debris
+  FIELD Int32 legacy_weather_festival
+  FIELD Int32 legacy_weather_lightning
+  FIELD Int32 legacy_weather_rain
+  FIELD Int32 legacy_weather_snow
+  FIELD Int32 legacy_weather_sunny
+  FIELD Int32 legacy_weather_wedding
+  FIELD BlendState lightingBlend
+  FIELD Texture2D lightingRect
+  FIELD IEnumerator`1 LoadContentEnumerator
+  FIELD String loadingMessage
+  FIELD Byte loadingMode
+  FIELD Byte loadScreenGameMode
+  FIELD Rectangle localMultiplayerWindow
+  FIELD IDictionary`2 locationContextData
+  FIELD IDictionary`2 locationData
+  FIELD LocationRequest locationRequest
+  FIELD IGameLogger log
+  FIELD Byte logoScreenGameMode
+  FIELD LoopingCueManager loopingLocationCues
+  FIELD List`1 mailDeliveredFromMailForTomorrow
+  FIELD IDisplayDevice mapDisplayDevice
+  FIELD Texture2D menuTexture
+  FIELD String messageAfterPause
+  FIELD Boolean messagePause
+  FIELD Queue`1 morningQueue
+  FIELD DelayedAction morningSongPlayAction
+  FIELD Int32 mouseClickPolling
+  FIELD Int32 mouseCursor
+  FIELD Texture2D mouseCursors
+  FIELD Texture2D mouseCursors_1_6
+  FIELD String mouseCursors1_6Name
+  FIELD Texture2D mouseCursors2
+  FIELD String mouseCursors2Name
+  FIELD String mouseCursorsName
+  FIELD Multiplayer multiplayer
+  FIELD Byte multiplayerClient
+  FIELD Byte multiplayerMode
+  FIELD Byte multiplayerServer
+  FIELD IAudioCategory musicCategory
+  FIELD Single MusicDuckTimer
+  FIELD Single musicPlayerVolume
+  FIELD ReadySynchronizer netReady
+  FIELD NetRoot`1 netWorldState
+  FIELD Boolean newDay
+  FIELD NewDaySynchronizer newDaySync
+  FIELD Byte newGameMode
+  FIELD Dictionary`2 newGameSetupOptions
+  FIELD List`1 nextClickableMenu
+  FIELD Int32 nextFarmerWarpOffsetX
+  FIELD Int32 nextFarmerWarpOffsetY
+  FIELD Texture2D nightbg
+  FIELD String NO_LETTER_MAIL
+  FIELD RenderTarget2D nonUIRenderTarget
+  FIELD Single noteBlockTimer
+  FIELD Dictionary`2 npcDialogues
+  FIELD IDictionary`2 NPCGiftTastes
+  FIELD IDictionary`2 objectData
+  FIELD NPC objectDialoguePortraitPerson
+  FIELD Texture2D objectSpriteSheet
+  FIELD Texture2D objectSpriteSheet_2
+  FIELD String objectSpriteSheetName
+  FIELD KeyboardState oldKBState
+  FIELD MouseState oldMouseState
+  FIELD GamePadState oldPadState
+  FIELD IList`1 onScreenMenus
+  FIELD NetRootDictionary`2 otherFarmers
+  FIELD Color outdoorLight
+  FIELD IClickableMenu overlayMenu
+  FIELD Boolean overrideGameMenuReset
+  FIELD Boolean panFacingDirectionWait
+  FIELD Boolean panMode
+  FIELD String panModeString
+  FIELD IDictionary`2 pantsData
+  FIELD String parrotSheetName
+  FIELD Single pauseAccumulator
+  FIELD Boolean paused
+  FIELD Int32 pauseThenDoFunctionTimer
+  FIELD Single pauseTime
+  FIELD IDictionary`2 petData
+  FIELD Int32 pixelZoom
+  FIELD Byte playingGameMode
+  FIELD Action postExitToTitleCallback
+  FIELD Vector2 previousViewportPosition
+  FIELD List`1 questionChoices
+  FIELD Boolean quit
+  FIELD Int32 rainDensity
+  FIELD RainDrop[] rainDrops
+  FIELD Int32 rainLoopLength
+  FIELD Texture2D rainTexture
+  FIELD Random random
+  FIELD Int32 realMilliSecondsPerGameMinute
+  FIELD Int32 realMilliSecondsPerGameTenMinutes
+  FIELD Random recentMultiplayerRandom
+  FIELD List`1 remoteEventQueue
+  FIELD Boolean requestedMusicDirty
+  FIELD String requestedMusicTrack
+  FIELD Boolean requestedMusicTrackOverrideable
+  FIELD Int32 right
+  FIELD Int32 rightClickPolling
+  FIELD Single rightPolling
+  FIELD Int32 rightStickHoldTime
+  FIELD Single runThreshold
+  FIELD String samBandName
+  FIELD Byte saveCompleteMode
+  FIELD Byte saveMode
+  FIELD Boolean saveOnNewDay
+  FIELD Texture2D sconceLight
+  FIELD ScreenFade screenFade
+  FIELD Boolean screenGlow
+  FIELD Single screenGlowAlpha
+  FIELD Color screenGlowColor
+  FIELD Boolean screenGlowHold
+  FIELD Single screenGlowMax
+  FIELD Single screenGlowRate
+  FIELD Boolean screenGlowUp
+  FIELD TemporaryAnimatedSpriteList screenOverlayTempSprites
+  FIELD Boolean ScreenshotBusy
+  FIELD Season season
+  FIELD Byte selectGameScreen
+  FIELD IGameServer server
+  FIELD NetFarmerRoot serverHost
+  FIELD Texture2D shadowTexture
+  FIELD IDictionary`2 shirtData
+  FIELD String shop_adventurersGuild
+  FIELD String shop_adventurersGuildItemRecovery
+  FIELD String shop_animalSupplies
+  FIELD String shop_blacksmith
+  FIELD String shop_blacksmithUpgrades
+  FIELD String shop_bookseller
+  FIELD String shop_bookseller_trade
+  FIELD String shop_boxOffice
+  FIELD String shop_carpenter
+  FIELD String shop_casino
+  FIELD String shop_catalogue
+  FIELD String shop_desertTrader
+  FIELD String shop_dwarf
+  FIELD String shop_fish
+  FIELD String shop_furnitureCatalogue
+  FIELD String shop_generalStore
+  FIELD String shop_hatMouse
+  FIELD String shop_hospital
+  FIELD String shop_iceCreamStand
+  FIELD String shop_islandTrader
+  FIELD String shop_jojaCatalogue
+  FIELD String shop_jojaMart
+  FIELD String shop_junimoCatalogue
+  FIELD String shop_krobus
+  FIELD String shop_petAdoption
+  FIELD String shop_qiGemShop
+  FIELD String shop_resortBar
+  FIELD String shop_retroCatalogue
+  FIELD String shop_saloon
+  FIELD String shop_sandy
+  FIELD String shop_trashCatalogue
+  FIELD String shop_travelingCart
+  FIELD String shop_volcanoShop
+  FIELD String shop_wizardCatalogue
+  FIELD Boolean showingEndOfNightStuff
+  FIELD Boolean showingHealth
+  FIELD Boolean showingHealthBar
+  FIELD Byte singlePlayer
+  FIELD Int32 smallestTileSize
+  FIELD SpriteFont smallFont
+  FIELD Vector2 snowPos
+  FIELD ISoundBank soundBank
+  FIELD IAudioCategory soundCategory
+  FIELD ISoundsHelper sounds
+  FIELD SpecialCurrencyDisplay specialCurrencyDisplay
+  FIELD SerializableDictionary`2 splitscreenOptions
+  FIELD SpriteBatch spriteBatch
+  FIELD Texture2D staminaRect
+  FIELD Int32 staminaShakeTimer
+  FIELD Int32 startingCabins
+  FIELD Nullable`1 startingGameSeed
+  FIELD Single startingMusicVolume
+  FIELD Boolean takingMapScreenshot
+  FIELD Color textColor
+  FIELD Color textShadowColor
+  FIELD Color textShadowDarkerColor
+  FIELD Single thumbstickMotionAccell
+  FIELD Int32 thumbstickMotionMargin
+  FIELD Int32 thumbstickPollingTimer
+  FIELD Single thumbStickSensitivity
+  FIELD Int32 ticks
+  FIELD Int32 tileSize
+  FIELD Int32 timeOfDay
+  FIELD Int32 timeOfDayAfterFade
+  FIELD Int32 timerUntilMouseFade
+  FIELD SpriteFont tinyFont
+  FIELD Byte titleScreenGameMode
+  FIELD Boolean toggleFullScreen
+  FIELD IDictionary`2 toolData
+  FIELD Single toolHoldPerPowerupLevel
+  FIELD String toolSpriteSheetName
+  FIELD Int32 triggerPolling
+  FIELD Boolean uiMode
+  FIELD Int32 uiModeCount
+  FIELD TemporaryAnimatedSpriteList uiOverlayTempSprites
+  FIELD Rectangle uiViewport
+  FIELD Texture2D uncoloredMenuTexture
+  FIELD UInt64 uniqueIDForThisGame
+  FIELD Color unselectedOptionColor
+  FIELD Int32 up
+  FIELD Single upPolling
+  FIELD String version
+  FIELD Int32 versionBuildNumber
+  FIELD String versionLabel
+  FIELD Rectangle viewport
+  FIELD Point viewportCenter
+  FIELD Rectangle viewportClampArea
+  FIELD Boolean viewportFreeze
+  FIELD Int32 viewportHold
+  FIELD Vector2 viewportPositionLerp
+  FIELD afterFadeFunction viewportReachedTarget
+  FIELD Single viewportSpeed
+  FIELD Vector2 viewportTarget
+  FIELD Boolean warpingForForcedRemoteEvent
+  FIELD Boolean wasAskedLeoMemory
+  FIELD Boolean wasGreenRain
+  FIELD Boolean wasMouseVisibleThisFrame
+  FIELD Boolean wasRainingYesterday
+  FIELD WaveBank waveBank
+  FIELD WaveBank waveBank1_4
+  FIELD IDictionary`2 weaponData
+  FIELD String weather_debris
+  FIELD String weather_festival
+  FIELD String weather_green_rain
+  FIELD String weather_lightning
+  FIELD String weather_rain
+  FIELD String weather_snow
+  FIELD String weather_sunny
+  FIELD String weather_wedding
+  FIELD String weatherForTomorrow
+  FIELD Int32 weatherIcon
+  FIELD List`1 weddingsToday
+  FIELD Boolean weddingToday
+  FIELD String whereIsTodaysFest
+  FIELD Int32 whichFarm
+  FIELD ModFarmType whichModFarm
+  FIELD ICue wind
+  FIELD Single windGust
+  FIELD Texture2D windowLight
+  FIELD HashSet`1 worldStateIDs
+  FIELD Int32 xLocationAfterWarp
+  FIELD LocalizedContentManager xTileContent
+  FIELD Int32 year
+  FIELD Int32 yLocationAfterWarp
+  FIELD Single zoomModifier
+  METHOD Void _draw(GameTime gameTime, RenderTarget2D target_screen)
+  METHOD IEnumerator`1 _newDayAfterFade()
+  METHOD Void _PerformRemoveNormalItemFromFarmerOvernight(Farmer farmer, String itemId)
+  METHOD Void _PerformRemoveNormalItemFromWorldOvernight(String itemId)
+  METHOD Void _RecursiveRemoveThisNormalItemDirt(HoeDirt dirt, GameLocation location, Vector2 coord, String itemId)
+  METHOD Boolean _RecursiveRemoveThisNormalItemItem(Item this_item, String itemId)
+  METHOD Void _RecursiveRemoveThisNormalItemLocation(GameLocation l, String itemId)
+  METHOD Void _update(GameTime gameTime)
+  METHOD Void _UpdateLocation(GameLocation location, GameTime time)
+  METHOD Void <onFadeToBlackComplete>g__AfterEventOver|746_1()
+  METHOD Void <onFadeToBlackComplete>g__AfterNewDay|746_0()
+  METHOD Void <playMorningSong>g__PlayDefault|678_2()
+  METHOD Void <playMorningSong>g__PlayRain|678_0()
+  METHOD Boolean AddCharacterIfNecessary(String characterId, Boolean bypassConditions)
+  METHOD Void addHour()
+  METHOD Void addHUDMessage(HUDMessage message)
+  METHOD Void AddLocations()
+  METHOD Void addMail(String mailName, Boolean noLetter, Boolean sendToEveryone)
+  METHOD Void addMailForTomorrow(String mailName, Boolean noLetter, Boolean sendToEveryone)
+  METHOD Void addMinute()
+  METHOD Void AddModNPCs()
+  METHOD Void addMorningFluffFunction(Action action)
+  METHOD Void addNewFarmBuildingMaps()
+  METHOD Void AddNPCs()
+  METHOD Void afterFadeReturnViewportToPlayer()
+  METHOD Void AfterLoadContent()
+  METHOD Void allocateLightmap(Int32 width, Int32 height)
+  METHOD Void ApplyWeatherForNewDay()
+  METHOD Boolean areAllOfTheseKeysUp(KeyboardState state, InputButton[] keys)
+  METHOD Void BrowseScreenshots()
+  METHOD Boolean CanAcceptDailyQuest()
+  METHOD Boolean CanBrowseScreenshots()
+  METHOD Boolean canHaveWeddingOnDay(Int32 day, Season season)
+  METHOD Boolean CanPlayerStowItem(Vector2 position)
+  METHOD Boolean CanShowPauseMenu()
+  METHOD Boolean CanTakeScreenshots()
+  METHOD Boolean CanZoomScreenshots()
+  METHOD Void changeMusicTrack(String newTrackName, Boolean track_interruptable, MusicContext music_context)
+  METHOD Boolean checkCharacterTilesForShadowDrawFlag(Character character)
+  METHOD Void checkForEscapeKeys()
+  METHOD Void checkForRunButton(KeyboardState kbState, Boolean ignoreKeyPressQualifier)
+  METHOD Void CheckGamepadMode()
+  METHOD Void checkIfDialogueIsQuestion()
+  METHOD Void checkIsMissingTool(Dictionary`2 missingTools, Int32& missingScythes, Item item)
+  METHOD Void CheckValidFullscreenResolution(Int32& width, Int32& height)
+  METHOD Void clampViewportToGameMap()
+  METHOD Void CleanupReturningToTitle()
+  METHOD Void closeTextEntry()
+  METHOD Void ComputeCursorSpeed()
+  METHOD LocalizedContentManager CreateContentManager(IServiceProvider serviceProvider, String rootDirectory)
+  METHOD Void createDebris(Int32 debrisType, Int32 xTile, Int32 yTile, Int32 numberOfChunks)
+  METHOD Void createDebris(Int32 debrisType, Int32 xTile, Int32 yTile, Int32 numberOfChunks, GameLocation location)
+  METHOD IDisplayDevice CreateDisplayDevice(ContentManager content, GraphicsDevice graphicsDevice)
+  METHOD GameLocation CreateGameLocation(String id)
+  METHOD GameLocation CreateGameLocation(String id, CreateLocationData createData)
+  METHOD Debris createItemDebris(Item item, Vector2 pixelOrigin, Int32 direction, GameLocation location, Int32 groundLevel, Boolean flopFish)
+  METHOD Void createMultipleItemDebris(Item item, Vector2 pixelOrigin, Int32 direction, GameLocation location, Int32 groundLevel, Boolean flopFish)
+  METHOD Void createMultipleObjectDebris(String id, Int32 xTile, Int32 yTile, Int32 number)
+  METHOD Void createMultipleObjectDebris(String id, Int32 xTile, Int32 yTile, Int32 number, GameLocation location)
+  METHOD Void createMultipleObjectDebris(String id, Int32 xTile, Int32 yTile, Int32 number, Single velocityMultiplier)
+  METHOD Void createMultipleObjectDebris(String id, Int32 xTile, Int32 yTile, Int32 number, Int64 who)
+  METHOD Void createMultipleObjectDebris(String id, Int32 xTile, Int32 yTile, Int32 number, Int64 who, GameLocation location)
+  METHOD Void createObjectDebris(String id, Int32 xTile, Int32 yTile, Int64 whichPlayer)
+  METHOD Void createObjectDebris(String id, Int32 xTile, Int32 yTile, Int64 whichPlayer, GameLocation location)
+  METHOD Void createObjectDebris(String id, Int32 xTile, Int32 yTile, GameLocation location)
+  METHOD Void createObjectDebris(String id, Int32 xTile, Int32 yTile, Int32 groundLevel, Int32 itemQuality, Single velocityMultiplyer, GameLocation location)
+  METHOD Void createRadialDebris(GameLocation location, Int32 debrisType, Int32 xTile, Int32 yTile, Int32 numberOfChunks, Boolean resource, Int32 groundLevel, Boolean item, Nullable`1 color)
+  METHOD Void createRadialDebris(GameLocation location, String texture, Rectangle sourcerectangle, Int32 xTile, Int32 yTile, Int32 numberOfChunks)
+  METHOD Void createRadialDebris(GameLocation location, String texture, Rectangle sourcerectangle, Int32 xTile, Int32 yTile, Int32 numberOfChunks, Int32 groundLevelTile)
+  METHOD Void createRadialDebris(GameLocation location, String texture, Rectangle sourcerectangle, Int32 sizeOfSourceRectSquares, Int32 xPosition, Int32 yPosition, Int32 numberOfChunks, Int32 groundLevelTile)
+  METHOD Void createRadialDebris(GameLocation location, String texture, Rectangle sourcerectangle, Int32 sizeOfSourceRectSquares, Int32 xPosition, Int32 yPosition, Int32 numberOfChunks, Int32 groundLevelTile, Color color)
+  METHOD Void createRadialDebris(GameLocation location, String texture, Rectangle sourcerectangle, Int32 sizeOfSourceRectSquares, Int32 xPosition, Int32 yPosition, Int32 numberOfChunks, Int32 groundLevelTile, Color color, Single scale)
+  METHOD Void createRadialDebris_MoreNatural(GameLocation location, String texture, Rectangle sourcerectangle, Int32 sizeOfSourceRectSquares, Int32 xPosition, Int32 yPosition, Int32 numberOfChunks, Int32 groundLevel)
+  METHOD String DateCompiled()
+  METHOD Boolean didPlayerJustClickAtAll(Boolean ignoreNonMouseHeldInput)
+  METHOD Boolean didPlayerJustLeftClick(Boolean ignoreNonMouseHeldInput)
+  METHOD Boolean didPlayerJustRightClick(Boolean ignoreNonMouseHeldInput)
+  METHOD Boolean doesHUDMessageExist(String s)
+  METHOD Boolean doesMusicContextHaveTrack(MusicContext music_context)
+  METHOD Void doMorningStuff()
+  METHOD Void DoThreadedInitTask(ThreadStart initTask)
+  METHOD Void Draw(GameTime gameTime)
+  METHOD Void DrawAnsweringMachineDialogue(NPC npc, String translationKey, Object[] substitutions)
+  METHOD Void DrawBox(Int32 x, Int32 y, Int32 width, Int32 height, Nullable`1 color)
+  METHOD Void DrawCharacterEmotes(GameTime time, RenderTarget2D target_screen)
+  METHOD Void DrawDebugUIs(GameTime time, RenderTarget2D target_screen)
+  METHOD Void drawDialogue(NPC speaker)
+  METHOD Void DrawDialogue(NPC npc, String translationKey)
+  METHOD Void DrawDialogue(NPC npc, String translationKey, Object[] substitutions)
+  METHOD Void DrawDialogue(Dialogue dialogue)
+  METHOD Void drawDialogueBox()
+  METHOD Void drawDialogueBox(String message)
+  METHOD Void drawDialogueBox(Int32 centerX, Int32 centerY, Boolean speaker, Boolean drawOnlyBox, String message)
+  METHOD Void drawDialogueBox(Int32 x, Int32 y, Int32 width, Int32 height, Boolean speaker, Boolean drawOnlyBox, String message, Boolean objectDialogueWithPortrait, Boolean ignoreTitleSafe, Int32 r, Int32 g, Int32 b)
+  METHOD Void drawDialogueNoTyping(String dialogue)
+  METHOD Void drawDialogueNoTyping(List`1 dialogues)
+  METHOD Void DrawGlobalFade(GameTime time, RenderTarget2D target_screen)
+  METHOD Void drawHUD()
+  METHOD Void drawLetterMessage(String message)
+  METHOD Void DrawLighting(GameTime time, RenderTarget2D target_screen)
+  METHOD Void DrawLightmapOnScreen(GameTime time, RenderTarget2D target_screen)
+  METHOD Void DrawLoadScreen(GameTime time, RenderTarget2D target_screen)
+  METHOD Void DrawMenu(GameTime time, RenderTarget2D target_screen)
+  METHOD Void drawMouseCursor()
+  METHOD Void drawObjectDialogue(String dialogue)
+  METHOD Void drawObjectDialogue(List`1 dialogue)
+  METHOD Void drawObjectQuestionDialogue(String dialogue, Response[] choices, Int32 width)
+  METHOD Void drawObjectQuestionDialogue(String dialogue, Response[] choices)
+  METHOD Void DrawOverlays(GameTime time, RenderTarget2D target_screen)
+  METHOD Void drawPlayerHeldObject(Farmer f)
+  METHOD Void DrawScreenOverlaySprites(GameTime time, RenderTarget2D target_screen)
+  METHOD Void DrawSplitScreenWindow()
+  METHOD Void drawTool(Farmer f)
+  METHOD Void drawTool(Farmer f, Int32 currentToolIndex)
+  METHOD Void drawWeather(GameTime time, RenderTarget2D target_screen)
+  METHOD Void drawWithBorder(String message, Color borderColor, Color insideColor, Vector2 position)
+  METHOD Void drawWithBorder(String message, Color borderColor, Color insideColor, Vector2 position, Single rotate, Single scale, Single layerDepth)
+  METHOD Void drawWithBorder(String message, Color borderColor, Color insideColor, Vector2 position, Single rotate, Single scale, Single layerDepth, Boolean tiny)
+  METHOD Void DrawWorld(GameTime time, RenderTarget2D target_screen)
+  METHOD Void EndLocalMultiplayer()
+  METHOD Void EndWorldDrawInUI(SpriteBatch b)
+  METHOD Void enterMine(Int32 whatLevel, Nullable`1 forceLayout)
+  METHOD Void eventFinished()
+  METHOD Void exitActiveMenu()
+  METHOD Void exitEvent(Object sender, EventArgs e)
+  METHOD Void ExitToTitle(Action postExitCallback)
+  METHOD Void fadeClear()
+  METHOD Void fadeScreenToBlack()
+  METHOD Void farmerFindsArtifact(String itemId)
+  METHOD GameLocation findStructure(GameLocation parentLocation, String name)
+  METHOD Void fixProblems()
+  METHOD Void flushLocationLookup()
+  METHOD Void Game1_Exiting(Object sender, EventArgs e)
+  METHOD String GameModeToString(Byte mode)
+  METHOD Void GenerateBundles(BundleType bundle_type, Boolean use_seed)
+  METHOD Void getAchievement(Int32 which, Boolean allowBroadcasting)
+  METHOD IEnumerable`1 getAllFarmers()
+  METHOD IEnumerable`1 getAllFarmhands()
+  METHOD Rectangle getArbitrarySourceRect(Texture2D tileSheet, Int32 tileWidth, Int32 tileHeight, Int32 tilePosition)
+  METHOD Event getAvailableWeddingEvent()
+  METHOD Building GetBuildingUnderConstruction(String builder)
+  METHOD T getCharacterFromName(String name, Boolean mustBeVillager, Boolean includeEventActors)
+  METHOD NPC getCharacterFromName(String name, Boolean mustBeVillager, Boolean includeEventActors)
+  METHOD T GetCharacterOfType(Boolean includeEventActors)
+  METHOD T GetCharacterWhere(Func`2 check, Boolean includeEventActors)
+  METHOD Boolean[,] getCircleOutlineGrid(Int32 radius)
+  METHOD Int32 GetDefaultSongPriority(String song_name, Boolean is_playing_override, Game1 instance)
+  METHOD Farm getFarm()
+  METHOD Farmer getFarmer(Int64 id)
+  METHOD Farmer getFarmerMaybeOffline(Int64 id)
+  METHOD String GetFarmTypeID()
+  METHOD String GetFarmTypeKey()
+  METHOD Boolean GetHasRoomAnotherFarm()
+  METHOD Void GetHasRoomAnotherFarmAsync(ReportHasRoomAnotherFarmDelegate callback)
+  METHOD KeyboardState GetKeyboardState()
+  METHOD IEnumerator`1 GetLoadContentEnumerator()
+  METHOD GameLocation getLocationFromName(String name)
+  METHOD GameLocation getLocationFromName(String name, Boolean isStructure)
+  METHOD GameLocation getLocationFromNameInLocationsList(String name, Boolean isStructure)
+  METHOD LocationRequest getLocationRequest(String locationName, Boolean isStructure)
+  METHOD Int32 getModeratelyDarkTime(GameLocation location)
+  METHOD Vector2 getMostRecentViewportMotion()
+  METHOD Point getMousePosition(Boolean ui_scale)
+  METHOD Point getMousePosition()
+  METHOD Point getMousePositionRaw()
+  METHOD Int32 getMouseX()
+  METHOD Int32 getMouseX(Boolean ui_scale)
+  METHOD Int32 getMouseXRaw()
+  METHOD Int32 getMouseY()
+  METHOD Int32 getMouseY(Boolean ui_scale)
+  METHOD Int32 getMouseYRaw()
+  METHOD String getMusicTrackName(MusicContext music_context)
+  METHOD T GetNewGameOption(String key)
+  METHOD Int32 GetNumberBuildingsConstructed(Boolean includeUnderConstruction)
+  METHOD Int32 GetNumberBuildingsConstructed(String name, Boolean includeUnderConstruction)
+  METHOD IEnumerable`1 getOfflineFarmhands()
+  METHOD Int32 getOldMouseX()
+  METHOD Int32 getOldMouseX(Boolean ui_scale)
+  METHOD Int32 getOldMouseY()
+  METHOD Int32 getOldMouseY(Boolean ui_scale)
+  METHOD FarmerCollection getOnlineFarmers()
+  METHOD Vector2 GetPlacementGrabTile()
+  METHOD Void getPlatformAchievement(String which)
+  METHOD Farmer GetPlayer(Int64 id, Boolean onlyOnline)
+  METHOD Farmer getPlayerOrEventFarmer()
+  METHOD String GetSaveGameName(Boolean set_value)
+  METHOD String GetScreenshotFolder(Boolean createIfMissing)
+  METHOD Void GetScreenshotRegion(GameLocation screenshotLocation, Int32& startX, Int32& startY, Int32& width, Int32& height)
+  METHOD Season GetSeasonForLocation(GameLocation location)
+  METHOD Int32 GetSeasonIndexForLocation(GameLocation location)
+  METHOD String GetSeasonKeyForLocation(GameLocation location)
+  METHOD Rectangle getSourceRectForStandardTileSheet(Texture2D tileSheet, Int32 tilePosition, Int32 width, Int32 height)
+  METHOD Rectangle getSquareSourceRectForNonStandardTileSheet(Texture2D tileSheet, Int32 tileWidth, Int32 tileHeight, Int32 tilePosition)
+  METHOD Int32 getStartingToGetDarkTime(GameLocation location)
+  METHOD Void getSteamAchievement(String which)
+  METHOD String getTimeOfDayString(Int32 time)
+  METHOD Int32 getTrulyDarkTime(GameLocation location)
+  METHOD String GetVersionString()
+  METHOD Point getViewportCenter()
+  METHOD String getWeatherModificationsForDate(WorldDate date, String default_weather)
+  METHOD Void globalFadeToBlack(afterFadeFunction afterFade, Single fadeSpeed)
+  METHOD Void globalFadeToClear(afterFadeFunction afterFade, Single fadeSpeed)
+  METHOD Vector2 GlobalToLocal(Rectangle viewport, Vector2 globalPosition)
+  METHOD Vector2 GlobalToLocal(Vector2 globalPosition)
+  METHOD Rectangle GlobalToLocal(Rectangle viewport, Rectangle globalPosition)
+  METHOD Void handlePostFarmEventActions()
+  METHOD Boolean HasKeyboardFocus()
+  METHOD Void Initialize()
+  METHOD Void InitializeSerializers()
+  METHOD Void InitializeSounds()
+  METHOD Void initializeVolumeLevels()
+  METHOD Void Instance_Draw(GameTime gameTime)
+  METHOD Void Instance_Initialize()
+  METHOD Void Instance_LoadContent()
+  METHOD Void Instance_OnActivated(Object sender, EventArgs args)
+  METHOD Void Instance_UnloadContent()
+  METHOD Void Instance_Update(GameTime gameTime)
+  METHOD Void InUIMode(Action action)
+  METHOD Void InvalidateOldMouseMovement()
+  METHOD Boolean isAnyGamePadButtonBeingHeld()
+  METHOD Boolean isAnyGamePadButtonBeingPressed()
+  METHOD Boolean IsBuildingConstructed(String name)
+  METHOD Boolean isDarkOut(GameLocation location)
+  METHOD Boolean IsDebrisWeatherHere(GameLocation location)
+  METHOD Boolean isDPadPressed()
+  METHOD Boolean isDPadPressed(GamePadState pad_state)
+  METHOD Boolean IsEnglish()
+  METHOD Boolean IsFading()
+  METHOD Boolean IsFakedBlackScreen()
+  METHOD Boolean isFestival()
+  METHOD Boolean isGamePadThumbstickInMotion(Double threshold)
+  METHOD Boolean IsGreenRainingHere(GameLocation location)
+  METHOD Boolean IsLightningHere(GameLocation location)
+  METHOD Boolean IsLocalCoopJoinable()
+  METHOD Boolean isLocationAccessible(String locationName)
+  METHOD Boolean IsMusicContextActive(MusicContext music_context)
+  METHOD Boolean isMusicContextActiveButNotPlaying(MusicContext music_context)
+  METHOD Boolean isOneOfTheseKeysDown(KeyboardState state, InputButton[] keys)
+  METHOD Boolean IsOnMainThread()
+  METHOD Boolean isOutdoorMapSmallerThanViewport()
+  METHOD Boolean IsPerformingMousePlacement()
+  METHOD Boolean IsPressEvent(KeyboardState& state, Keys key)
+  METHOD Boolean IsPressEvent(GamePadState& state, Buttons btn)
+  METHOD Boolean IsRainingHere(GameLocation location)
+  METHOD Boolean IsRenderingNonNativeUIScale()
+  METHOD Boolean IsSnowingHere(GameLocation location)
+  METHOD Boolean isStartingToGetDarkOut(GameLocation location)
+  METHOD Boolean IsThereABuildingUnderConstruction(String builder)
+  METHOD Boolean isTimeToTurnOffLighting(GameLocation location)
+  METHOD Boolean isViewportOnCustomPath()
+  METHOD Boolean IsVisitingIslandToday(String npc_name)
+  METHOD Void LoadContent()
+  METHOD Void loadForNewGame(Boolean loadedGame)
+  METHOD String LoadStringByGender(Gender npcGender, String key)
+  METHOD String LoadStringByGender(Gender npcGender, String key, Object[] substitutions)
+  METHOD Void moveViewportTo(Vector2 target, Single speed, Int32 holdTimer, afterFadeFunction reachedTarget, afterFadeFunction endFunction)
+  METHOD Void multipleDialogues(String[] messages)
+  METHOD Void NewDay(Single timeToPause)
+  METHOD Void newDayAfterFade(Action after)
+  METHOD Void notifyServerOfWarp(Boolean needsLocationInfo)
+  METHOD Int32 numberOfPlayers()
+  METHOD Void OnActivated(Object sender, EventArgs args)
+  METHOD Void OnDayStarted()
+  METHOD Void onFadedBackInComplete()
+  METHOD Boolean onFadeToBlackComplete()
+  METHOD Void OnLocationChanged(GameLocation oldLocation, GameLocation newLocation)
+  METHOD Void OnNewSeason()
+  METHOD Void panModeSuccess(KeyboardState currentKBState)
+  METHOD Void panScreen(Int32 x, Int32 y)
+  METHOD Boolean parseDebugInput(String debugInput, IGameLogger log)
+  METHOD String parseText(String text, SpriteFont whichFont, Int32 width)
+  METHOD String parseText(String text)
+  METHOD Void PassOutNewDay()
+  METHOD Void pauseThenDoFunction(Int32 pauseTime, afterFadeFunction function)
+  METHOD Void pauseThenMessage(Int32 millisecondsPause, String message)
+  METHOD Void PerformActionWhenPlayerFree(Action action)
+  METHOD Void PerformPassiveFestivalSetup()
+  METHOD Void performTenMinuteClockUpdate()
+  METHOD Void performWarpFarmer(LocationRequest locationRequest, Int32 tileX, Int32 tileY, Int32 facingDirectionAfterWarp)
+  METHOD Boolean PlayEvent(String eventId, GameLocation location, Boolean& validEvent, Boolean checkPreconditions, Boolean checkSeen)
+  METHOD Boolean PlayEvent(String eventId, Boolean checkPreconditions, Boolean checkSeen)
+  METHOD Void playMorningSong(Boolean ignoreDelay)
+  METHOD Boolean playSound(String cueName, Nullable`1 pitch)
+  METHOD Boolean playSound(String cueName, ICue& cue)
+  METHOD Boolean playSound(String cueName, Int32 pitch, ICue& cue)
+  METHOD Boolean PollForEndOfNewDaySync()
+  METHOD Void PopUIMode()
+  METHOD Void populateDebrisWeatherArray()
+  METHOD Void prepareSpouseForWedding(Farmer farmer)
+  METHOD Boolean pressActionButton(KeyboardState currentKBState, MouseState currentMouseState, GamePadState currentPadState)
+  METHOD Void pressSwitchToolButton()
+  METHOD Boolean pressUseToolButton()
+  METHOD Void PushUIMode()
+  METHOD Void queueWeddingsForToday()
+  METHOD Void randomizeDebrisWeatherPositions(List`1 debris)
+  METHOD Void randomizeRainPositions()
+  METHOD Void ReceiveMailForTomorrow(String mail_to_transfer)
+  METHOD Void RecountWalnuts()
+  METHOD Void RefreshQuestOfTheDay()
+  METHOD Void refreshWindowSettings()
+  METHOD Void removeDebris(DebrisType type)
+  METHOD Void RemoveDeliveredMailForTomorrow()
+  METHOD Void removeLocationFromLocationLookup(String nameOrUniqueName)
+  METHOD Void removeLocationFromLocationLookup(GameLocation location)
+  METHOD Void renderScreenBuffer(RenderTarget2D target_screen)
+  METHOD Void requestDebugInput()
+  METHOD Void requestLocationInfoFromServer()
+  METHOD NPC RequireCharacter(String name, Boolean mustBeVillager)
+  METHOD T RequireCharacter(String name, Boolean mustBeVillager)
+  METHOD GameLocation RequireLocation(String name, Boolean isStructure)
+  METHOD TLocation RequireLocation(String name, Boolean isStructure)
+  METHOD Void ResetFreeCursorDrag()
+  METHOD Void ResetGameStateOnTitleScreen()
+  METHOD Void ResetIslandLocations()
+  METHOD Void resetPlayer()
+  METHOD Void ResetToolSpriteSheet()
+  METHOD Void resetVariables()
+  METHOD Void runTestEvent()
+  METHOD Void screenGlowOnce(Color glowColor, Boolean hold, Single rate, Single maxAlpha)
+  METHOD Void setBGColor(Byte r, Byte g, Byte b)
+  METHOD Void SetFreeCursorDrag()
+  METHOD Void SetFreeCursorElapsed(Single elapsedSec)
+  METHOD Void setGameMode(Byte mode)
+  METHOD Void setGraphicsForSeason(Boolean onLoad)
+  METHOD Void setMousePosition(Int32 x, Int32 y, Boolean ui_scale)
+  METHOD Void setMousePosition(Int32 x, Int32 y)
+  METHOD Void setMousePosition(Point position, Boolean ui_scale)
+  METHOD Void setMousePosition(Point position)
+  METHOD Void setMousePositionRaw(Int32 x, Int32 y)
+  METHOD Void SetNewGameOption(String key, T val)
+  METHOD Void SetRenderTarget(RenderTarget2D target)
+  METHOD Void setRichPresence(String friendlyName, Object argument)
+  METHOD Void SetSaveName(String new_save_name)
+  METHOD Void SetWindowSize(Int32 w, Int32 h)
+  METHOD String shortDayDisplayNameFromDayOfSeason(Int32 dayOfSeason)
+  METHOD String shortDayNameFromDayOfSeason(Int32 dayOfSeason)
+  METHOD Boolean ShouldDismountOnWarp(Horse mount, GameLocation old_location, GameLocation new_location)
+  METHOD Boolean ShouldDrawOnBuffer()
+  METHOD Boolean shouldPlayMorningSong(Boolean loading_game)
+  METHOD Boolean ShouldShowOnscreenUsernames()
+  METHOD Boolean shouldTimePass(Boolean ignore_multiplayer)
+  METHOD Void showEndOfNightStuff()
+  METHOD Void showGlobalMessage(String message)
+  METHOD Boolean ShowLocalCoopJoinMenu()
+  METHOD Void showRedMessage(String message, Boolean playSound)
+  METHOD Void showRedMessageUsingLoadString(String loadString, Boolean playSound)
+  METHOD Void showSwordswipeAnimation(Int32 direction, Vector2 source, Single animationSpeed, Boolean flip)
+  METHOD Void ShowTelephoneMenu()
+  METHOD Void showTextEntry(TextBox text_box)
+  METHOD Void StartLocalMultiplayerIfNecessary()
+  METHOD Void StartWorldDrawInUI(SpriteBatch b)
+  METHOD Void stopMusicTrack(MusicContext music_context)
+  METHOD String takeMapScreenshot(Nullable`1 in_scale, String screenshot_name, Action onDone)
+  METHOD String takeMapScreenshot(GameLocation screenshotLocation, Single scale, String screenshot_name, Action onDone)
+  METHOD Void toggleFullscreen()
+  METHOD Void toggleNonBorderlessWindowedFullscreen()
+  METHOD Void toolAnimationDone(Farmer who)
+  METHOD Void TranslateFields()
+  METHOD Boolean tryToCheckAt(Vector2 grabTile, Farmer who)
+  METHOD Void UnloadContent()
+  METHOD Void Update(GameTime gameTime)
+  METHOD Void updateActiveMenu(GameTime gameTime)
+  METHOD Void updateCellarAssignments()
+  METHOD Void UpdateCharacters(GameTime time)
+  METHOD Void UpdateChatBox()
+  METHOD Void UpdateControlInput(GameTime time)
+  METHOD Void updateCursorTileHint()
+  METHOD Void updateDebrisWeatherForMovement(List`1 debris, Int32 direction, Single speed)
+  METHOD Void updateDebrisWeatherForMovement(List`1 debris)
+  METHOD Void UpdateDishOfTheDay()
+  METHOD Void UpdateFarmPerfection()
+  METHOD Vector2 updateFloatingObjectPositionForMovement(Vector2 w, Vector2 current, Vector2 previous, Single speed)
+  METHOD Void UpdateGameClock(GameTime time)
+  METHOD Void UpdateHorseOwnership()
+  METHOD Void UpdateLocations(GameTime time)
+  METHOD Void updateMusic()
+  METHOD Void UpdateOther(GameTime time)
+  METHOD Void updatePanModeControls(MouseState currentMouseState, KeyboardState currentKBState)
+  METHOD Void UpdatePassiveFestivalStates()
+  METHOD Void updatePause(GameTime gameTime)
+  METHOD Void updateRaindropPosition()
+  METHOD Void updateRainDropPositionForPlayerMovement(Int32 direction, Single speed)
+  METHOD Void UpdateRequestedMusicTrack()
+  METHOD Void UpdateShopPlayerItemInventory(String location_name, HashSet`1 purchased_item_npcs)
+  METHOD Void updateTextEntry(GameTime gameTime)
+  METHOD Void UpdateTitleScreen(GameTime time)
+  METHOD Void UpdateTitleScreenDuringLoadingMode()
+  METHOD Void UpdateViewPort(Boolean overrideFreeze, Point centerPoint)
+  METHOD Void updateViewportForScreenSizeChange(Boolean fullscreenChange, Int32 width, Int32 height)
+  METHOD Void updateWeather(GameTime time)
+  METHOD Void UpdateWeatherForNewDay()
+  METHOD Void updateWeatherIcon()
+  METHOD Void warpCharacter(NPC character, String targetLocationName, Point position)
+  METHOD Void warpCharacter(NPC character, String targetLocationName, Vector2 position)
+  METHOD Void warpCharacter(NPC character, GameLocation targetLocation, Vector2 position)
+  METHOD Void warpFarmer(String locationName, Int32 tileX, Int32 tileY, Boolean flip)
+  METHOD Void warpFarmer(String locationName, Int32 tileX, Int32 tileY, Int32 facingDirectionAfterWarp)
+  METHOD Void warpFarmer(String locationName, Int32 tileX, Int32 tileY, Int32 facingDirectionAfterWarp, Boolean isStructure)
+  METHOD Void warpFarmer(LocationRequest locationRequest, Int32 tileX, Int32 tileY, Int32 facingDirectionAfterWarp)
+  METHOD Void warpHome()
+  METHOD Void Window_ClientSizeChanged(Object sender, EventArgs e)

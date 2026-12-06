@@ -33,12 +33,18 @@ namespace ValleyRain
         private readonly PluginAccess _access;
         private readonly PluginPlayerService _players;
         private readonly PluginWorldService _world;
+        private readonly ISchedulerService _scheduler;
 
-        public PluginGameApi(PluginAccess access, PluginPlayerService players, PluginWorldService world)
+        public PluginGameApi(
+            PluginAccess access,
+            PluginPlayerService players,
+            PluginWorldService world,
+            ISchedulerService scheduler)
         {
             _access = access;
             _players = players;
             _world = world;
+            _scheduler = scheduler;
         }
 
         public IReadOnlyList<IPlayerInfo> OnlinePlayers =>
@@ -100,8 +106,14 @@ namespace ValleyRain
         public int GetItemCount(string player, string itemId) =>
             _players.Find(player)?.CountItem(itemId) ?? 0;
 
+        public int GetItemCount(long playerId, string itemId) =>
+            _players.Find(playerId)?.CountItem(itemId) ?? 0;
+
         public int RemoveItem(string player, string itemId, int count = 1) =>
             _players.Find(player)?.RemoveItem(itemId, count) ?? 0;
+
+        public int RemoveItem(long playerId, string itemId, int count = 1) =>
+            _players.Find(playerId)?.RemoveItem(itemId, count) ?? 0;
 
         // ---------------------------------------------------------------- movement
 
@@ -113,6 +125,9 @@ namespace ValleyRain
 
         public string? TeleportTo(string player, string locationName, float tileX, float tileY) =>
             _players.Find(player)?.TeleportTo(locationName, tileX, tileY) ?? $"找不到在线玩家 '{player}'。";
+
+        public string? TeleportTo(long playerId, string locationName, float tileX, float tileY) =>
+            _players.Find(playerId)?.TeleportTo(locationName, tileX, tileY) ?? $"找不到在线玩家（ID {playerId}）。";
 
         // ---------------------------------------------------------------- chat
 
@@ -152,11 +167,23 @@ namespace ValleyRain
             return _players.Kick(player, reason);
         }
 
+        public string? Kick(long playerId, string reason = "")
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+            return _players.Find(playerId)?.Kick(reason) ?? $"找不到在线玩家（ID {playerId}）。";
+        }
+
         public bool IsOnline(string player) => _players.IsOnline(player);
 
-        public IPlayerInfo? GetPlayer(string player)
+        public bool IsOnline(long playerId) => _players.Find(playerId) != null;
+
+        public IPlayerInfo? GetPlayer(string player) => ToInfo(_players.Find(player));
+
+        public IPlayerInfo? GetPlayer(long playerId) => ToInfo(_players.Find(playerId));
+
+        private static IPlayerInfo? ToInfo(IPlayer? found)
         {
-            IPlayer? found = _players.Find(player);
             if (found == null)
                 return null;
 
@@ -175,15 +202,13 @@ namespace ValleyRain
 
         public string RunCommand(string commandLine)
         {
-            if (!_access.Has(PluginPermissions.Commands))
-                return "ERROR: " + _access.Denied(PluginPermissions.Commands);
+            string? denied = PluginCommandGuard.Check(commandLine, _access);
+            if (denied != null)
+                return denied;
 
             string line = (commandLine ?? "").Trim().TrimStart('/');
             if (line.Length == 0)
                 return "";
-
-            if (PluginCommandGuard.IsPrivileged(line) && !_access.Has(PluginPermissions.CommandsAdmin))
-                return "ERROR: " + _access.Denied(PluginPermissions.CommandsAdmin);
 
             var output = new StringCommandOutput();
             Program.ExecuteCommand(line, CommandSource.Console, "Plugin:" + _access.PluginName, 0, output);
@@ -193,15 +218,15 @@ namespace ValleyRain
         // ---------------------------------------------------------------- scheduling
 
         public Guid Schedule(TimeSpan interval, Action action) =>
-            PluginScheduler.Schedule(_access.PluginName, interval, action);
+            _scheduler.Schedule(interval, action);
 
         public Guid ScheduleOnce(TimeSpan delay, Action action) =>
-            PluginScheduler.ScheduleOnce(_access.PluginName, delay, action);
+            _scheduler.ScheduleOnce(delay, action);
 
         public Guid ScheduleDaily(Action action) =>
-            PluginScheduler.ScheduleDaily(_access.PluginName, action);
+            _scheduler.ScheduleDaily(action);
 
-        public bool CancelSchedule(Guid id) => PluginScheduler.Cancel(_access.PluginName, id);
+        public bool CancelSchedule(Guid id) => _scheduler.Cancel(id);
 
         // ---------------------------------------------------------------- world
 

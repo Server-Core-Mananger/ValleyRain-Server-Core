@@ -1,6 +1,7 @@
 #pragma warning disable SYSLIB0050
 
 using System;
+using System.Collections.Generic;
 
 namespace ValleyRain
 {
@@ -138,6 +139,94 @@ namespace ValleyRain
         public bool Succeeded { get; set; }
     }
 
+    public sealed class PlayerHealthChangedEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public int OldHealth { get; init; }
+        public int NewHealth { get; init; }
+        public int OldStamina { get; init; }
+        public int NewStamina { get; init; }
+        public bool OldExhausted { get; init; }
+        public bool NewExhausted { get; init; }
+    }
+
+    /// <summary>One item stack delta inside <see cref="PlayerInventoryChangedEventArgs"/>.</summary>
+    public sealed class InventoryStackChange
+    {
+        public string ItemId { get; init; } = "";
+        public string QualifiedId { get; init; } = "";
+        public string Name { get; init; } = "";
+        public int Delta { get; init; }
+    }
+
+    public sealed class PlayerInventoryChangedEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public IReadOnlyList<InventoryStackChange> Changes { get; init; } = Array.Empty<InventoryStackChange>();
+    }
+
+    public sealed class PlayerSkillLevelChangedEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+
+        /// <summary><c>farming</c>, <c>mining</c>, <c>foraging</c>, <c>fishing</c>, <c>combat</c> or <c>luck</c>.</summary>
+        public string Skill { get; init; } = "";
+        public int OldLevel { get; init; }
+        public int NewLevel { get; init; }
+    }
+
+    public sealed class BuffsChangedEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public IReadOnlyList<string> Added { get; init; } = Array.Empty<string>();
+        public IReadOnlyList<string> Removed { get; init; } = Array.Empty<string>();
+    }
+
+    public sealed class QuestCompletedEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public string QuestId { get; init; } = "";
+        public string Title { get; init; } = "";
+        public int MoneyReward { get; init; }
+    }
+
+    public sealed class MachineReadyEventArgs
+    {
+        public string Location { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+        public string ItemId { get; init; } = "";
+        public string ItemName { get; init; } = "";
+    }
+
+    public sealed class BuildingCompletedEventArgs
+    {
+        public string Location { get; init; } = "";
+        public string BuildingType { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+    }
+
+    public sealed class PlayerPassedOutEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public string Location { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+    }
+
+    public sealed class FestivalEndedEventArgs
+    {
+        public string FestivalName { get; init; } = "";
+        public string Location { get; init; } = "";
+    }
+
     /// <summary>
     /// Server-wide event bus. Plugins subscribe in <see cref="IValleyPlugin.Initialize"/>.
     /// Every handler invocation is isolated: one failing plugin never breaks the server
@@ -162,6 +251,15 @@ namespace ValleyRain
         public static event Action<PlayerLocationChangedEventArgs>? PlayerLocationChanged;
         public static event Action<PlayerWarpedEventArgs>? PlayerWarped;
         public static event Action<MoneyChangedEventArgs>? MoneyChanged;
+        public static event Action<PlayerHealthChangedEventArgs>? PlayerHealthChanged;
+        public static event Action<PlayerInventoryChangedEventArgs>? PlayerInventoryChanged;
+        public static event Action<PlayerSkillLevelChangedEventArgs>? PlayerSkillLevelChanged;
+        public static event Action<BuffsChangedEventArgs>? BuffsChanged;
+        public static event Action<QuestCompletedEventArgs>? QuestCompleted;
+        public static event Action<MachineReadyEventArgs>? MachineReady;
+        public static event Action<BuildingCompletedEventArgs>? BuildingCompleted;
+        public static event Action<PlayerPassedOutEventArgs>? PlayerPassedOut;
+        public static event Action<FestivalEndedEventArgs>? FestivalEnded;
 
         internal static void RaiseServerStarted(ServerStartedEventArgs args) => Invoke(ServerStarted, args, nameof(ServerStarted));
         internal static void RaiseServerStopping(ServerStoppingEventArgs args) => Invoke(ServerStopping, args, nameof(ServerStopping));
@@ -180,6 +278,15 @@ namespace ValleyRain
         internal static void RaisePlayerLocationChanged(PlayerLocationChangedEventArgs args) => Invoke(PlayerLocationChanged, args, nameof(PlayerLocationChanged));
         internal static void RaisePlayerWarped(PlayerWarpedEventArgs args) => Invoke(PlayerWarped, args, nameof(PlayerWarped));
         internal static void RaiseMoneyChanged(MoneyChangedEventArgs args) => Invoke(MoneyChanged, args, nameof(MoneyChanged));
+        internal static void RaisePlayerHealthChanged(PlayerHealthChangedEventArgs args) => Invoke(PlayerHealthChanged, args, nameof(PlayerHealthChanged));
+        internal static void RaisePlayerInventoryChanged(PlayerInventoryChangedEventArgs args) => Invoke(PlayerInventoryChanged, args, nameof(PlayerInventoryChanged));
+        internal static void RaisePlayerSkillLevelChanged(PlayerSkillLevelChangedEventArgs args) => Invoke(PlayerSkillLevelChanged, args, nameof(PlayerSkillLevelChanged));
+        internal static void RaiseBuffsChanged(BuffsChangedEventArgs args) => Invoke(BuffsChanged, args, nameof(BuffsChanged));
+        internal static void RaiseQuestCompleted(QuestCompletedEventArgs args) => Invoke(QuestCompleted, args, nameof(QuestCompleted));
+        internal static void RaiseMachineReady(MachineReadyEventArgs args) => Invoke(MachineReady, args, nameof(MachineReady));
+        internal static void RaiseBuildingCompleted(BuildingCompletedEventArgs args) => Invoke(BuildingCompleted, args, nameof(BuildingCompleted));
+        internal static void RaisePlayerPassedOut(PlayerPassedOutEventArgs args) => Invoke(PlayerPassedOut, args, nameof(PlayerPassedOut));
+        internal static void RaiseFestivalEnded(FestivalEndedEventArgs args) => Invoke(FestivalEnded, args, nameof(FestivalEnded));
 
         private static void Invoke<T>(Delegate? handlers, T args, string eventName) where T : class
         {

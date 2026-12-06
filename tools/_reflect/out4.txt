@@ -1,0 +1,86 @@
+﻿Loaded: Stardew Valley, Version=1.6.15.24356, Culture=neutral, PublicKeyToken=null
+
+### StardewValley.Network.NetStringDictionary`2  (base: NetFieldDictionary`5)
+  CTOR ()
+  CTOR (IEnumerable<KeyValuePair<String, T>> dict)
+  METHOD String ReadKey(BinaryReader reader)
+  METHOD Void WriteKey(BinaryWriter writer, String key)
+
+### Netcode.NetDictionary`5  (base: AbstractNetSerializable)
+  CTOR ()
+  CTOR (IEnumerable<KeyValuePair<TKey, TValue>> dict)
+  PROP Dictionary<TKey, TField> FieldDict { get; }
+  PROP Boolean IsReadOnly { get; }
+  PROP TValue Item { get; set; }
+  PROP KeysCollection<TKey, TValue, TField, TSerialDict, TSelf> Keys { get; }
+  PROP Int32 Length { get; }
+  PROP PairsCollection<TKey, TValue, TField, TSerialDict, TSelf> Pairs { get; }
+  PROP ValuesCollection<TKey, TValue, TField, TSerialDict, TSelf> Values { get; }
+  FIELD Dictionary<TKey, TField> dict
+  FIELD Dictionary<TKey, NetVersion> dictReassigns
+  FIELD List<IncomingChange<TKey, TValue, TField, TSerialDict, TSelf>> incomingChanges
+  FIELD Boolean InterpolationWait
+  FIELD ConflictResolveEvent<TKey, TValue, TField, TSerialDict, TSelf> OnConflictResolve
+  FIELD ContentsChangeEvent<TKey, TValue, TField, TSerialDict, TSelf> OnValueAdded
+  FIELD ContentsChangeEvent<TKey, TValue, TField, TSerialDict, TSelf> OnValueRemoved
+  FIELD ContentsUpdateEvent<TKey, TValue, TField, TSerialDict, TSelf> OnValueTargetUpdated
+  FIELD List<OutgoingChange<TKey, TValue, TField, TSerialDict, TSelf>> outgoingChanges
+  METHOD Void Add(TKey key, TValue value)
+  METHOD Void Add(TKey key, TField field)
+  METHOD Void Add(TSerialDict dict)
+  METHOD Void added(TKey key, TField field, NetVersion reassign)
+  METHOD Void addedEvent(TKey key, TField field)
+  METHOD Boolean Any()
+  METHOD Void CleanImpl()
+  METHOD Void Clear()
+  METHOD Void clearFieldParent(TField arg)
+  METHOD Boolean ContainsKey(TKey key)
+  METHOD Void CopyFrom(IEnumerable<KeyValuePair<TKey, TValue>> dict)
+  METHOD Int32 Count()
+  METHOD TField createField(TKey key, TValue value)
+  METHOD Boolean Equals(TSelf other)
+  METHOD Void Filter(Func<KeyValuePair<TKey, TValue>, Boolean> f)
+  METHOD Nullable<KeyValuePair<NetVersion, TField>> findConflict(TKey key)
+  METHOD Void ForEachChild(Action<INetSerializable> childAction)
+  METHOD IEnumerator<TSerialDict> GetEnumerator()
+  METHOD TValue getFieldTargetValue(TField field)
+  METHOD TValue getFieldValue(TField field)
+  METHOD TValue GetValueOrDefault(TKey key, TValue defaultValue)
+  METHOD Void MoveFrom(TSelf dict)
+  METHOD Void performIncomingAdd(IncomingChange<TKey, TValue, TField, TSerialDict, TSelf> add)
+  METHOD Void performIncomingRemove(IncomingChange<TKey, TValue, TField, TSerialDict, TSelf> remove)
+  METHOD Void queueIncomingChange(Boolean removal, TKey key, TField field, NetVersion fieldReassign)
+  METHOD Void Read(BinaryReader reader, NetVersion version)
+  METHOD Void readAddition(BinaryReader reader, NetVersion version)
+  METHOD Void readDictChange(BinaryReader reader, NetVersion version)
+  METHOD TField ReadFieldFull(BinaryReader reader, NetVersion version)
+  METHOD Void ReadFull(BinaryReader reader, NetVersion version)
+  METHOD TKey ReadKey(BinaryReader reader)
+  METHOD Void readMultiple(ReadFunc<TKey, TValue, TField, TSerialDict, TSelf> readFunc, BinaryReader reader, NetVersion version)
+  METHOD Void readRemoval(BinaryReader reader, NetVersion version)
+  METHOD Void readUpdate(BinaryReader reader, NetVersion version)
+  METHOD Boolean Remove(TKey key)
+  METHOD Void removed(TKey key, TField field, NetVersion reassign)
+  METHOD Void removedEvent(TKey key, TField field)
+  METHOD Int32 RemoveWhere(Func<KeyValuePair<TKey, TValue>, Boolean> match)
+  METHOD Boolean resolveConflict(TKey key, TField currentField, NetVersion currentReassign, TField incomingField, NetVersion incomingReassign)
+  METHOD Void Set(IEnumerable<KeyValuePair<TKey, TValue>> dict)
+  METHOD Void SetEqualityComparer(IEqualityComparer<TKey> comparer)
+  METHOD Void setFieldParent(TField arg)
+  METHOD Void setFieldValue(TField field, TKey key, TValue value)
+  METHOD IEnumerator System.Collections.IEnumerable.GetEnumerator()
+  METHOD Boolean tickImpl()
+  METHOD Boolean TryAdd(TKey key, TValue value)
+  METHOD Boolean TryGetValue(TKey key, TValue& value)
+  METHOD Void updatedEvent(TKey key, TValue old_target_value, TValue new_target_value)
+  METHOD IEnumerable<OutgoingChange<TKey, TValue, TField, TSerialDict, TSelf>> updates()
+  METHOD Void ValidateChildren()
+  METHOD Void Write(BinaryWriter writer)
+  METHOD Void writeAddition(BinaryWriter writer, OutgoingChange<TKey, TValue, TField, TSerialDict, TSelf> update)
+  METHOD Void writeDictChange(BinaryWriter writer, OutgoingChange<TKey, TValue, TField, TSerialDict, TSelf> ch)
+  METHOD Void WriteFieldFull(BinaryWriter writer, TField field)
+  METHOD Void WriteFull(BinaryWriter writer)
+  METHOD Void WriteKey(BinaryWriter writer, TKey key)
+  METHOD Void writeMultiple(WriteFunc<TKey, TValue, TField, TSerialDict, TSelf, T> writeFunc, BinaryWriter writer, IEnumerable<T> values)
+  METHOD Void writeRemoval(BinaryWriter writer, OutgoingChange<TKey, TValue, TField, TSerialDict, TSelf> update)
+  METHOD Void writeUpdate(BinaryWriter writer, OutgoingChange<TKey, TValue, TField, TSerialDict, TSelf> update)

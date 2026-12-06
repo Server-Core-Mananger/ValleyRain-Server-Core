@@ -1,0 +1,1268 @@
+﻿Loaded: Stardew Valley, Version=1.6.15.24356, Culture=neutral, PublicKeyToken=null
+
+### StardewValley.Farmer  (base: Character)
+  PROP Int32 _money { get; set; }
+  PROP Item ActiveItem { get; set; }
+  PROP Object ActiveObject { get; set; }
+  PROP Single addedSpeed { get; set; }
+  PROP Int32 Attack { get; }
+  PROP Boolean CanMove { get; set; }
+  PROP Boolean canReleaseTool { get; set; }
+  PROP Boolean canUnderstandDwarves { get; set; }
+  PROP Boolean catPerson { get; }
+  PROP Int32 CombatLevel { get; }
+  PROP Item CurrentItem { get; }
+  PROP Tool CurrentTool { get; set; }
+  PROP Int32 CurrentToolIndex { get; set; }
+  PROP Item CursorSlotItem { get; set; }
+  PROP Double DailyLuck { get; }
+  PROP Int32 deepestMineLevel { get; set; }
+  PROP ISet`1 DialogueQuestionsAnswered { get; }
+  PROP Int32 FacingDirection { get; set; }
+  PROP FarmerRenderer FarmerRenderer { get; set; }
+  PROP FarmerSprite FarmerSprite { get; set; }
+  PROP Int32 FarmingLevel { get; }
+  PROP Int32 festivalScore { get; set; }
+  PROP Int32 FishingLevel { get; }
+  PROP Int32 ForagingLevel { get; }
+  PROP Gender Gender { get; set; }
+  PROP Boolean hasClubCard { get; set; }
+  PROP Boolean hasDarkTalisman { get; set; }
+  PROP Boolean hasMagicInk { get; set; }
+  PROP Boolean hasMagnifyingGlass { get; set; }
+  PROP Boolean hasPendingCompletedQuests { get; }
+  PROP Boolean hasRustyKey { get; set; }
+  PROP Boolean hasSkullKey { get; set; }
+  PROP Boolean hasSpecialCharm { get; set; }
+  PROP Boolean HasTownKey { get; set; }
+  PROP Boolean hasUnlockedSkullDoor { get; set; }
+  PROP Boolean hasVisibleQuests { get; }
+  PROP Int32 HouseUpgradeLevel { get; set; }
+  PROP Int32 Immunity { get; }
+  PROP Boolean IsDedicatedPlayer { get; }
+  PROP Boolean IsLocalPlayer { get; }
+  PROP Boolean IsMainPlayer { get; }
+  PROP Boolean IsMale { get; }
+  PROP Boolean isUnclaimedFarmhand { get; }
+  PROP Inventory Items { get; }
+  PROP Int32 Level { get; }
+  PROP Int32 LuckLevel { get; }
+  PROP Int32 MagneticRadius { get; }
+  PROP Int32 MaxItems { get; set; }
+  PROP Int32 MaxStamina { get; }
+  PROP UInt64 millisecondsPlayed { get; set; }
+  PROP Int32 MiningLevel { get; }
+  PROP Int32 Money { get; set; }
+  PROP Horse mount { get; set; }
+  PROP Nullable`1 obsolete_isMale { get; set; }
+  PROP Int32 QiGems { get; set; }
+  PROP Item recoveredItem { get; set; }
+  PROP String spouse { get; set; }
+  PROP AnimatedSprite Sprite { get; set; }
+  PROP Single stamina { get; set; }
+  PROP Single Stamina { get; set; }
+  PROP FarmerTeam team { get; }
+  PROP Item TemporaryItem { get; set; }
+  PROP BoundingBoxGroup TemporaryPassableTiles { get; set; }
+  PROP Int64 theaterBuildDate { get; set; }
+  PROP Int32 timesReachedMineBottom { get; set; }
+  PROP UInt32 totalMoneyEarned { get; set; }
+  PROP Int64 UniqueMultiplayerID { get; set; }
+  PROP Boolean useSeparateWallets { get; set; }
+  PROP Boolean UsingTool { get; set; }
+  FIELD Int32 _emoteGracePeriod
+  FIELD Boolean _itemStowed
+  FIELD Tool _lastEquippedTool
+  FIELD Item _lastSelectedItem
+  FIELD NetRef`1 _recoveredItem
+  FIELD Boolean _wasSitting
+  FIELD NetBool acceptedDailyQuest
+  FIELD NetInt accessory
+  FIELD NetIntHashSet achievements
+  FIELD Int32 acrobat
+  FIELD NetStringDictionary`2 activeDialogueEvents
+  FIELD Int32 agriculturist
+  FIELD List`1 allHairStyleIndices
+  FIELD Int32 angler
+  FIELD NetStringIntArrayDictionary archaeologyFound
+  FIELD Vector2 armOffset
+  FIELD Int32 artisan
+  FIELD Int32 baitmaster
+  FIELD Int32 BaseMagneticRadius
+  FIELD NetStringDictionary`2 basicShipped
+  FIELD NetBool bathingClothes
+  FIELD NetEvent0 beginUsingToolEvent
+  FIELD NetInt biteChime
+  FIELD Int32 blacksmith
+  FIELD Int32 blinkTimer
+  FIELD NetInt bobberStyle
+  FIELD NetRef`1 boots
+  FIELD Int32 botanist
+  FIELD SuspensionBridge bridge
+  FIELD Int32 brute
+  FIELD BuffManager buffs
+  FIELD Int32 burrower
+  FIELD Int32 butcher
+  FIELD NetStringDictionary`2 callsReceived
+  FIELD Boolean canMove
+  FIELD Boolean canOnlyWalk
+  FIELD Int32 caveBats
+  FIELD NetInt caveChoice
+  FIELD Int32 caveMushrooms
+  FIELD Int32 caveNothing
+  FIELD NetBool changeWalletTypeTonight
+  FIELD Int32 charactercollisionTimer
+  FIELD NetIntDictionary`2 chestConsumedMineLevels
+  FIELD Int32 clubCoins
+  FIELD NPC collisionNPC
+  FIELD NetInt combatLevel
+  FIELD Int32 combatSkill
+  FIELD NetList`2 companions
+  FIELD NetStringDictionary`2 cookingRecipes
+  FIELD NetStringDictionary`2 craftingRecipes
+  FIELD Int32 craftingTime
+  FIELD Int32 currentEyes
+  FIELD Int32 currentTemporaryInvincibilityDuration
+  FIELD NetInt currentToolIndex
+  FIELD NetRef`1 cursorSlotItem
+  FIELD NetDancePartner dancePartner
+  FIELD String dateStringForSaveGame
+  FIELD Nullable`1 dayOfMonthForSaveGame
+  FIELD NetInt daysLeftForToolUpgrade
+  FIELD NetInt daysUntilHouseUpgrade
+  FIELD Color DEFAULT_SHIRT_COLOR
+  FIELD String defaultChatColor
+  FIELD Int32 defender
+  FIELD Int32 desperado
+  FIELD NetStringHashSet dialogueQuestionsAnswered
+  FIELD Single difficultyModifier
+  FIELD NetInt disconnectDay
+  FIELD NetString disconnectLocation
+  FIELD NetVector2 disconnectPosition
+  FIELD IList`1 displayedShippedItems
+  FIELD NetBool divorceTonight
+  FIELD NetEvent1Field`2 doEmoteEvent
+  FIELD Byte down
+  FIELD Single drawLayerDisambiguator
+  FIELD NetEvent1Field`2 drinkAnimationEvent
+  FIELD NetEvent1Field`2 eatAnimationEvent
+  FIELD Int32 emoteFacingDirection
+  FIELD List`1 emoteFavorites
+  FIELD EmoteType[] EMOTES
+  FIELD List`1 enchantments
+  FIELD NetEvent0 endUsingToolEvent
+  FIELD NetStringHashSet eventsSeen
+  FIELD Int32 excavator
+  FIELD NetBool exhausted
+  FIELD NetArray`2 experiencePoints
+  FIELD Int32 eyesClosed
+  FIELD Int32 eyesHalfShut
+  FIELD Int32 eyesLeft
+  FIELD Int32 eyesOpen
+  FIELD Int32 eyesRight
+  FIELD Int32 eyesWide
+  FIELD NetInt facialHair
+  FIELD NetRef`1 farmerRenderer
+  FIELD NetInt farmingLevel
+  FIELD Int32 farmingSkill
+  FIELD NetString farmName
+  FIELD NetString favoriteThing
+  FIELD Int32 fighter
+  FIELD NetEvent0 fireToolEvent
+  FIELD NetStringIntArrayDictionary fishCaught
+  FIELD Int32 fisher
+  FIELD NetInt fishingLevel
+  FIELD Int32 fishingSkill
+  FIELD Boolean flashDuringThisTemporaryInvincibility
+  FIELD NetInt foragingLevel
+  FIELD Int32 foragingSkill
+  FIELD Boolean forceTimePass
+  FIELD Int32 forester
+  FIELD Int32 freezePause
+  FIELD NetStringDictionary`2 friendshipData
+  FIELD String gameVersion
+  FIELD String gameVersionLabel
+  FIELD Int32 gatherer
+  FIELD Int32 gemologist
+  FIELD Int32 geologist
+  FIELD SerializableDictionary`2 giftedItems
+  FIELD NetInt hair
+  FIELD NetColor hairstyleColor
+  FIELD Dictionary`2 hairStyleMetadata
+  FIELD Dictionary`2 hairStyleMetadataFile
+  FIELD Byte halt
+  FIELD NetEvent0 haltAnimationEvent
+  FIELD Boolean hasBeenBlessedByStatueToday
+  FIELD NetBool hasCompletedAllMonsterSlayerQuests
+  FIELD NetBool hasMenuOpen
+  FIELD Boolean hasMoved
+  FIELD Boolean hasReceivedToolUpgradeMessageYet
+  FIELD NetBool hasUsedDailyRevive
+  FIELD Boolean hasWateringCanEnchantment
+  FIELD NetRef`1 hat
+  FIELD Int32 health
+  FIELD NetBool hidden
+  FIELD NetString homeLocation
+  FIELD NetString horseName
+  FIELD Int32 hotbarSize
+  FIELD NetInt houseUpgradeLevel
+  FIELD Boolean ignoreCollisions
+  FIELD Boolean ignoreItemConsumptionThisFrame
+  FIELD Single interpolationConstant
+  FIELD Boolean isAnimatingMount
+  FIELD Boolean isCrafting
+  FIELD NetBool isCustomized
+  FIELD Boolean isEating
+  FIELD Boolean isEmoteAnimating
+  FIELD Boolean isFakeEventActor
+  FIELD NetBool isInBed
+  FIELD Boolean isRafting
+  FIELD NetBool isSitting
+  FIELD Boolean isStopSitting
+  FIELD NetObjectList`1 itemsLostLastDeath
+  FIELD Item itemToEat
+  FIELD Vector2 jitter
+  FIELD Single jitterStrength
+  FIELD NetRef`1 jotpkProgress
+  FIELD NetEvent1Field`2 kissFarmerEvent
+  FIELD NetRef`1 lastDesertFestivalFishingQuest
+  FIELD NetRef`1 lastGotPrizeFromGil
+  FIELD Vector2 lastGrabTile
+  FIELD Vector2 lastPosition
+  FIELD NetInt lastSeenMovieWeek
+  FIELD NetString lastSleepLocation
+  FIELD NetPoint lastSleepPoint
+  FIELD Byte left
+  FIELD NetRef`1 leftRing
+  FIELD Single lerpDuration
+  FIELD Vector2 lerpEndPosition
+  FIELD Single lerpPosition
+  FIELD Vector2 lerpStartPosition
+  FIELD NetString locationBeforeForcedEvent
+  FIELD NetStringHashSet locationsVisited
+  FIELD NetInt luckLevel
+  FIELD Int32 luckSkill
+  FIELD Int32 lumberjack
+  FIELD NetStringList mailbox
+  FIELD NetStringHashSet mailForTomorrow
+  FIELD NetStringHashSet mailReceived
+  FIELD NetVector2 mapChairSitPosition
+  FIELD Int32 mariner
+  FIELD Int32 maxHealth
+  FIELD Int32 MaximumTrinkets
+  FIELD Int32 maxInventorySpace
+  FIELD NetInt maxItems
+  FIELD NetInt maxStamina
+  FIELD IList`1 messageQueue
+  FIELD Int32 millisecondsInvincibleAfterDamage
+  FIELD Int32 millisecondsPerFlickerWhenInvincible
+  FIELD Int32 millisecondsPerSpeedUnit
+  FIELD Int32 miner
+  FIELD NetStringDictionary`2 mineralsFound
+  FIELD NetInt miningLevel
+  FIELD Int32 miningSkill
+  FIELD Vector2 mostRecentBed
+  FIELD Item mostRecentlyGrabbedItem
+  FIELD List`1 movementDirections
+  FIELD Single movementMultiplier
+  FIELD NetBool netCanReleaseTool
+  FIELD NetInt netDeepestMineLevel
+  FIELD NetInt netFestivalScore
+  FIELD NetEnum`1 netGender
+  FIELD NetRef`1 netItems
+  FIELD NetBool netItemStowed
+  FIELD NetLong netMillisecondsPlayed
+  FIELD NetRef`1 netMount
+  FIELD NetIntDelta netQiGems
+  FIELD NetString netSpouse
+  FIELD NetFloat netStamina
+  FIELD NetInt netTimesReachedMineBottom
+  FIELD NetColor newEyeColor
+  FIELD NetList`2 newLevels
+  FIELD Queue`1 newLevelSparklingTexts
+  FIELD Int32 noMovementPause
+  FIELD Nullable`1 obsolete_canUnderstandDwarves
+  FIELD Nullable`1 obsolete_catPerson
+  FIELD Nullable`1 obsolete_daysMarried
+  FIELD SerializableDictionary`2 obsolete_friendships
+  FIELD Nullable`1 obsolete_hasClubCard
+  FIELD Nullable`1 obsolete_hasDarkTalisman
+  FIELD Nullable`1 obsolete_hasMagicInk
+  FIELD Nullable`1 obsolete_hasMagnifyingGlass
+  FIELD Nullable`1 obsolete_hasRustyKey
+  FIELD Nullable`1 obsolete_hasSkullKey
+  FIELD Nullable`1 obsolete_hasSpecialCharm
+  FIELD Nullable`1 obsolete_hasTownKey
+  FIELD Nullable`1 obsolete_hasUnlockedSkullDoor
+  FIELD NetBool onBridge
+  FIELD Int32 orientationBeforeEvent
+  FIELD NetString pants
+  FIELD NetColor pantsColor
+  FIELD NetRef`1 pantsItem
+  FIELD Boolean passedOut
+  FIELD NetEvent0 passOutEvent
+  FIELD SerializableDictionary`2 performedEmotes
+  FIELD NetRef`1 personalShippingBin
+  FIELD Int32 pirate
+  FIELD NetString platformID
+  FIELD NetString platformType
+  FIELD Vector2 positionBeforeEvent
+  FIELD NetStringDictionary`2 previousActiveDialogueEvents
+  FIELD String previousLocationName
+  FIELD NetBool prismaticHair
+  FIELD NetIntHashSet professions
+  FIELD NetObjectList`1 questLog
+  FIELD Int32 raftBobCounter
+  FIELD Int32 raftPuddleCounter
+  FIELD Int32 rancher
+  FIELD NetStringDictionary`2 recipesCooked
+  FIELD Int32 regenTimer
+  FIELD Byte release
+  FIELD NetEvent1Field`2 renovateEvent
+  FIELD NetBool requestingTimePause
+  FIELD Boolean ridingMineElevator
+  FIELD Byte right
+  FIELD NetRef`1 rightRing
+  FIELD Single rotation
+  FIELD Byte run
+  FIELD Boolean running
+  FIELD Int32 runningSpeed
+  FIELD Int32 saveTime
+  FIELD Int32 scout
+  FIELD Nullable`1 seasonForSaveGame
+  FIELD NetIntHashSet secretNotesSeen
+  FIELD Int32 shepherd
+  FIELD NetString shirt
+  FIELD NetRef`1 shirtItem
+  FIELD NetString shoes
+  FIELD Boolean showChestColorPicker
+  FIELD NetEvent0 sickAnimationEvent
+  FIELD ISittable sittingFurniture
+  FIELD NetInt skin
+  FIELD NetBool sleptInTemporaryBed
+  FIELD Boolean slotCanHost
+  FIELD String slotName
+  FIELD HashSet`1 songsHeard
+  FIELD SparklingText sparklingText
+  FIELD NetStringList specialBigCraftables
+  FIELD NetStringList specialItems
+  FIELD Int32 startingStamina
+  FIELD Stats stats
+  FIELD Int32 swimTimer
+  FIELD NetEvent1Field`2 synchronizedJumpEvent
+  FIELD NetStringDictionary`2 tailoredItems
+  FIELD Int32 tapper
+  FIELD NetRoot`1 teamRoot
+  FIELD NetRectangle tempFoodItemSourceRect
+  FIELD NetString tempFoodItemTextureName
+  FIELD Boolean temporarilyInvincible
+  FIELD Int32 temporaryInvincibilityTimer
+  FIELD NetRef`1 temporaryItem
+  FIELD BoundingBoxGroup temporaryPassableTiles
+  FIELD Single temporarySpeedBuff
+  FIELD Int32 tiller
+  FIELD Int32 timerSinceLastMovement
+  FIELD NetInt timeWentToBed
+  FIELD NetRef`1 toolBeingUpgraded
+  FIELD NetInt toolHold
+  FIELD NetInt toolHoldStartTime
+  FIELD endOfAnimationBehavior toolOverrideFunction
+  FIELD Int32 toolPitchAccumulator
+  FIELD NetInt toolPower
+  FIELD Int32 totalLevels
+  FIELD Int32 tracker
+  FIELD Int32 trapper
+  FIELD Int32 trashCanLevel
+  FIELD NetStringHashSet triggerActionsRun
+  FIELD NetList`2 trinketItems
+  FIELD NetLong uniqueMultiplayerID
+  FIELD Byte up
+  FIELD NetString userID
+  FIELD Single usernameDisplayTime
+  FIELD Boolean usingRandomizedBobber
+  FIELD Boolean usingSlingshot
+  FIELD NetBool usingTool
+  FIELD NetString viewingLocation
+  FIELD Int32 walkingSpeed
+  FIELD String whichPetBreed
+  FIELD String whichPetType
+  FIELD Single xOffset
+  FIELD Nullable`1 yearForSaveGame
+  FIELD Single yOffset
+  METHOD Boolean <dayupdate>b__578_1(KeyValuePair`2 pair)
+  METHOD Void <initNetFields>b__498_0(NetRef`1 <p0>, Horse <p1>, Horse <p2>)
+  METHOD Void <initNetFields>b__498_1(NetRef`1 <p0>, Clothing <p1>, Clothing <p2>)
+  METHOD Void <initNetFields>b__498_2(NetRef`1 <p0>, Clothing <p1>, Clothing <p2>)
+  METHOD Void <initNetFields>b__498_3(NetRef`1 field, Inventory oldValue, Inventory newValue)
+  METHOD Void <showToolUpgradeAvailability>b__577_0()
+  METHOD Void <Update>b__745_0(Tool tool)
+  METHOD Void AddCompanion(Companion companion)
+  METHOD Boolean addEvent(String eventName, Int32 daysActive)
+  METHOD Void addItemByMenuIfNecessary(Item item, behaviorOnItemSelect itemSelectedCallback, Boolean forceQueue)
+  METHOD Void addItemByMenuIfNecessaryElseHoldUp(Item item, behaviorOnItemSelect itemSelectedCallback, Boolean forceQueue)
+  METHOD Void addItemsByMenuIfNecessary(List`1 itemsToAdd, behaviorOnItemSelect itemSelectedCallback, Boolean forceQueue)
+  METHOD Item addItemToInventory(Item item)
+  METHOD Item addItemToInventory(Item item, List`1 affected_items_list)
+  METHOD Item addItemToInventory(Item item, Int32 position)
+  METHOD Boolean addItemToInventoryBool(Item item, Boolean makeActiveObject)
+  METHOD Void AddMissedMailAndRecipes()
+  METHOD Void addQuest(String questId)
+  METHOD Void addSeenResponse(String id)
+  METHOD Void addUnearnedMoney(Int32 money)
+  METHOD Void animateOnce(Int32 whichAnimation)
+  METHOD Void ApplyAllTrinketEffects()
+  METHOD Void applyBuff(String id)
+  METHOD Void applyBuff(Buff buff)
+  METHOD Boolean autoGenerateActiveDialogueEvent(String eventName, Int32 duration)
+  METHOD Void BeginSitting(ISittable furniture)
+  METHOD Void BeginUsingTool()
+  METHOD Void behaviorOnMovement(Int32 direction)
+  METHOD Void broadcastHaltAnimation(Farmer who)
+  METHOD Boolean CanBeDamaged()
+  METHOD Boolean CanDyePants()
+  METHOD Boolean CanDyeShirt()
+  METHOD Boolean CanEmote()
+  METHOD Void canMoveNow(Farmer who)
+  METHOD Boolean canStrafeForToolUse()
+  METHOD Boolean caughtFish(String itemId, Int32 size, Boolean from_fish_pond, Int32 numberCaught)
+  METHOD Void changeAccessory(Int32 which)
+  METHOD Void changeEyeColor(Color c)
+  METHOD Void changeFriendship(Int32 amount, NPC n)
+  METHOD Void changeGender(Boolean male)
+  METHOD Void changeHairColor(Color c)
+  METHOD Void changeHairStyle(Int32 whichHair)
+  METHOD Void changeHat(Int32 newHat)
+  METHOD Void changeIntoSwimsuit()
+  METHOD Void changeOutOfSwimSuit()
+  METHOD Void changePantsColor(Color color)
+  METHOD Void changePantStyle(String itemId)
+  METHOD Void changeShirt(String itemId)
+  METHOD Void changeShoeColor(String which)
+  METHOD Void changeSkinColor(Int32 which, Boolean force)
+  METHOD Boolean checkAction(Farmer who, GameLocation location)
+  METHOD Void checkDamage(GameLocation location)
+  METHOD Void checkForExhaustion(Single oldStamina)
+  METHOD Int32 checkForLevelGain(Int32 oldXP, Int32 newXP)
+  METHOD Void clearBackpack()
+  METHOD Void ClearBuffs()
+  METHOD Boolean collideWith(Object o)
+  METHOD Int32 CompareTo(Object obj)
+  METHOD Void completelyStopAnimating(Farmer who)
+  METHOD Void completelyStopAnimatingOrDoingAction()
+  METHOD Void completeQuest(String questID)
+  METHOD Void ConvertClothingOverrideToClothesItems()
+  METHOD Void cookedRecipe(String itemId)
+  METHOD Boolean couldInventoryAcceptThisItem(Item item)
+  METHOD Boolean couldInventoryAcceptThisItem(String id, Int32 stack, Int32 quality)
+  METHOD Farmer CreateFakeEventFarmer()
+  METHOD Void dayupdate(Int32 timeWentToSleep)
+  METHOD Void doDivorce()
+  METHOD Void doEmote(Int32 whichEmote)
+  METHOD Void doneEating()
+  METHOD Void doSleepEmote(Farmer who)
+  METHOD Void draw(SpriteBatch b)
+  METHOD Void DrawShadow(SpriteBatch b)
+  METHOD Void DrawUsername(SpriteBatch b)
+  METHOD Void drinkGlug(Farmer who)
+  METHOD Void dropItem(Item i)
+  METHOD Void eatHeldObject()
+  METHOD Void eatItem(Farmer who)
+  METHOD Void eatObject(Object o, Boolean overrideFullness)
+  METHOD Void EndEmoteAnimation()
+  METHOD Void EndUsingTool()
+  METHOD TItem Equip(TItem newItem, NetRef`1 slot)
+  METHOD Void Equip(TItem oldItem, TItem newItem, Action`1 equip)
+  METHOD Void farmerInit()
+  METHOD Void FireTool()
+  METHOD Void forceCanMove()
+  METHOD Void foundArtifact(String itemId, Int32 number)
+  METHOD Void foundMineral(String itemId)
+  METHOD Void foundWalnut(Int32 stack)
+  METHOD Int32 freeSpotsInInventory()
+  METHOD Void fuelLantern(Int32 units)
+  METHOD Void gainExperience(Int32 which, Int32 howMuch)
+  METHOD List`1 GetAllHairstyleIndices()
+  METHOD Int32 GetAppliedMagneticRadius()
+  METHOD Int32 getBaseExperienceForLevel(Int32 level)
+  METHOD Rectangle GetBoundingBox()
+  METHOD List`1 getChildren()
+  METHOD Int32 getChildrenCount()
+  METHOD Int32 GetDaysMarried()
+  METHOD Void GetDisplayPants(Texture2D& texture, Int32& spriteIndex)
+  METHOD Void GetDisplayShirt(Texture2D& texture, Int32& spriteIndex)
+  METHOD Single getDrawLayer()
+  METHOD Int32 getEffectiveSkillLevel(Int32 whichSkill)
+  METHOD Int32 GetEffectsOfRingMultiplier(String ringId)
+  METHOD List`1 GetEmoteFavorites()
+  METHOD IEnumerable`1 GetEquippedItems()
+  METHOD Trinket getFirstTrinketWithID(String id)
+  METHOD Int32 getFriendshipHeartLevelForNPC(String name)
+  METHOD Int32 getFriendshipLevelForNPC(String name)
+  METHOD Int32 getHair(Boolean ignore_hat)
+  METHOD HairStyleMetadata GetHairStyleMetadata(Int32 hair_index)
+  METHOD Dictionary`2 GetHairStyleMetadataFile()
+  METHOD Int32 getIndexOfInventoryItem(Item item)
+  METHOD Int32 getItemCount(String itemId)
+  METHOD Int32 getItemCountInList(IList`1 list, String itemId)
+  METHOD Void GetItemReceiveBehavior(Item item, Boolean& needsInventorySpace, Boolean& showNotification)
+  METHOD Int32 GetLastHairStyle()
+  METHOD Point getMailboxPosition()
+  METHOD Vector2 getMostRecentMovementVector()
+  METHOD Single getMovementSpeed()
+  METHOD Int32 getNumberOfChildren()
+  METHOD Int32 getNumberOfWornRingsWithID(String itemId)
+  METHOD Color GetPantsColor()
+  METHOD String GetPantsId()
+  METHOD Int32 GetPantsIndex()
+  METHOD Pet getPet()
+  METHOD String getPetDisplayName()
+  METHOD String getPetName()
+  METHOD Int32 getProfessionForSkill(Int32 skillType, Int32 skillLevel)
+  METHOD Void getRidOfChildren()
+  METHOD Color GetShirtColor()
+  METHOD String GetShirtId()
+  METHOD Int32 GetShirtIndex()
+  METHOD String getSkillDisplayNameFromIndex(Int32 index)
+  METHOD Int32 GetSkillLevel(Int32 index)
+  METHOD String getSkillNameFromIndex(Int32 index)
+  METHOD Int32 getSkillNumberFromName(String name)
+  METHOD NPC getSpouse()
+  METHOD Friendship GetSpouseFriendship()
+  METHOD String getTexture()
+  METHOD String getTitle()
+  METHOD Tool getToolFromName(String name)
+  METHOD Vector2 getUniformPositionAwayFromBox(Int32 direction, Int32 distance)
+  METHOD Int32 GetUnmodifiedSkillLevel(Int32 index)
+  METHOD Void grabObject(Object obj)
+  METHOD Void Halt()
+  METHOD Void handleDisconnect()
+  METHOD Boolean hasAFriendWithFriendshipPoints(Int32 minPoints, Boolean datablesOnly, Int32 maxPoints)
+  METHOD Boolean hasAFriendWithHeartLevel(Int32 minHeartLevel, Boolean datablesOnly, Int32 maxHeartLevel)
+  METHOD Boolean hasBuff(String id)
+  METHOD Boolean hasBuffWithNameContainingString(String idSubstr)
+  METHOD Boolean hasCompletedCommunityCenter()
+  METHOD Boolean hasCurrentOrPendingRoommate()
+  METHOD Boolean hasDailyQuest()
+  METHOD Boolean hasDarkSkin()
+  METHOD Boolean hasGiftTasteBeenRevealed(NPC npc, String itemId)
+  METHOD Boolean hasItemBeenGifted(NPC npc, String itemId)
+  METHOD Boolean hasNewQuestActivity()
+  METHOD Boolean hasOrWillReceiveMail(String id)
+  METHOD Boolean hasPet()
+  METHOD Boolean hasPlayerTalkedToNPC(String name)
+  METHOD Boolean hasQuest(String id)
+  METHOD Boolean hasRoommate()
+  METHOD Boolean hasSeenActiveDialogueEvent(String eventName)
+  METHOD Boolean HasTailoredThisItem(Item item)
+  METHOD Boolean hasTalkedToFriendToday(String npcName)
+  METHOD Boolean hasTrinketWithID(String id)
+  METHOD Void holdUpItemThenMessage(Item item, Boolean showMessage)
+  METHOD Void holdUpItemThenMessage(Item item, Int32 countAdded, Boolean showMessage)
+  METHOD Void increaseBackpackSize(Int32 howMuch)
+  METHOD List`1 initialTools()
+  METHOD Void initNetFields()
+  METHOD Boolean isActive()
+  METHOD Boolean isBald()
+  METHOD Boolean IsBaldHairStyle(Int32 style)
+  METHOD Boolean IsBusyDoingSomething()
+  METHOD Boolean IsCarrying()
+  METHOD Boolean isDivorced()
+  METHOD Boolean isEngaged()
+  METHOD Boolean IsEquippedItem(Item item)
+  METHOD Boolean isInventoryFull()
+  METHOD Boolean isMarriedOrRoommates()
+  METHOD Boolean IsOverridingPants(String& id, Nullable`1& color)
+  METHOD Boolean IsOverridingShirt(String& id)
+  METHOD Boolean isRidingHorse()
+  METHOD Boolean isRoommate(String name)
+  METHOD Boolean IsSitting()
+  METHOD Boolean isWearingRing(String itemId)
+  METHOD Boolean knowsRecipe(String name)
+  METHOD Void LearnDefaultRecipes()
+  METHOD Void LerpPosition(Vector2 start_position, Vector2 end_position, Single duration)
+  METHOD Boolean localBusMoving()
+  METHOD Int32 LoseItemsOnDeath(Random random)
+  METHOD Void makeThisTheActiveObject(Object o)
+  METHOD Void MarkItemAsTailored(Item item)
+  METHOD Boolean movedDuringLastTick()
+  METHOD Void MovePosition(GameTime time, Rectangle viewport, GameLocation currentLocation)
+  METHOD Boolean MovePositionImpl(Int32 direction, Single movementSpeedX, Single movementSpeedY, GameTime time, Rectangle viewport)
+  METHOD Void moveRaft(GameLocation currentLocation, GameTime time)
+  METHOD Void netDoEmote(String emote_type)
+  METHOD Rectangle nextPosition(Int32 direction)
+  METHOD Rectangle nextPositionHalf(Int32 direction)
+  METHOD Boolean NotifyQuests(Func`2 check, Boolean onlyOneQuest)
+  METHOD Void OnEmoteAnimationEnd(Farmer farmer)
+  METHOD Void onGiftGiven(NPC npc, Object item)
+  METHOD Void OnItemReceived(Item item, Int32 countAdded, Item mergedIntoStack, Boolean hideHudNotification)
+  METHOD Void OnTrinketArrayReplaced(NetList`2 list, IList`1 before, IList`1 after)
+  METHOD Void OnTrinketChange(NetList`2 list, Int32 index, Trinket old_value, Trinket new_value)
+  METHOD Void OnWarp()
+  METHOD Void passOutFromTired(Farmer who)
+  METHOD Void performBeginUsingTool()
+  METHOD Void performDrinkAnimation(Object item)
+  METHOD Void performEatAnimation(Object item)
+  METHOD Void performEndUsingTool()
+  METHOD Void performFireTool()
+  METHOD Void performHaltAnimation()
+  METHOD Void PerformKiss(Int32 facingDirection)
+  METHOD Void performKissFarmer(Int64 otherPlayerID)
+  METHOD Void performPassOut()
+  METHOD Void performPassoutWarp(Farmer who, String bed_location_name, Point bed_point, Boolean has_bed)
+  METHOD Void performPlayerEmote(String emote_string)
+  METHOD Void performRenovation(String location_name)
+  METHOD Void performSickAnimation()
+  METHOD Void performSynchronizedJump(Single velocity)
+  METHOD Void performTenMinuteUpdate()
+  METHOD Void PlayFishBiteChime()
+  METHOD Void playHarpEmoteSound()
+  METHOD Void queueMessage(Byte messageType, Farmer sourceFarmer, Object[] data)
+  METHOD Void queueMessage(OutgoingMessage message)
+  METHOD Void reduceActiveItemByOne()
+  METHOD Void ReequipEnchantments()
+  METHOD Void removeActiveDialogMemoryEvents(String activeDialogKey)
+  METHOD Void RemoveCompanion(Companion companion)
+  METHOD Void removeDatingActiveDialogueEvents(String npcName)
+  METHOD Void removeFirstOfThisItemFromInventory(String itemId, Int32 count)
+  METHOD Void removeInitialTools(List`1 items)
+  METHOD Void removeItemFromInventory(Item which)
+  METHOD Void removeLowestUpgradeLevelTool(List`1 items, Type toolType)
+  METHOD Void RemoveMail(String mail_key, Boolean from_broadcast_list)
+  METHOD Void removeMarriageActiveDialogueEvents(String npcName)
+  METHOD Void removeQuest(String questID)
+  METHOD Void resetAllTrinketEffects()
+  METHOD Void resetFriendshipsForNewDay()
+  METHOD Void resetItemStates()
+  METHOD Void resetState()
+  METHOD Void revealGiftTaste(String npcName, String itemId)
+  METHOD Void rotatePantStyle(Int32 direction, List`1 validIds)
+  METHOD Void rotateShirt(Int32 direction, List`1 validIds)
+  METHOD Void setInventory(List`1 newInventory)
+  METHOD Void setMount(Horse mount)
+  METHOD Void setMoving(Byte command)
+  METHOD Void SetMovingDown(Boolean b)
+  METHOD Void SetMovingLeft(Boolean b)
+  METHOD Void SetMovingRight(Boolean b)
+  METHOD Void SetMovingUp(Boolean b)
+  METHOD Void SetOnBridge(Boolean val)
+  METHOD Void setRunning(Boolean isRunning, Boolean force)
+  METHOD Boolean setSkillLevel(String nameOfSkill, Int32 level)
+  METHOD Void shiftToolbar(Boolean right)
+  METHOD Void shippedBasic(String itemId, Int32 number)
+  METHOD Boolean ShirtHasSleeves()
+  METHOD Boolean ShouldHandleAnimationSound()
+  METHOD Void showCarrying()
+  METHOD Void showEatingItem(Farmer who)
+  METHOD Void showFrame(Int32 frame, Boolean flip)
+  METHOD Void showHoldingItem(Farmer who, Item item)
+  METHOD Void showItemIntake(Farmer who)
+  METHOD Void ShowItemReceivedHudMessage(Item item, Int32 countAdded)
+  METHOD Void ShowItemReceivedHudMessageIfNeeded(Item item, Int32 countAdded)
+  METHOD Void showNotCarrying()
+  METHOD Void showNutPickup()
+  METHOD Void showReceiveNewItemMessage(Farmer who, Item item, Int32 countAdded)
+  METHOD Void showRiding()
+  METHOD Void ShowSitting()
+  METHOD Void showSwordSwipe(Farmer who)
+  METHOD Void showToolSwipeEffect(Farmer who)
+  METHOD Void showToolUpgradeAvailability()
+  METHOD Void SortSeatExitPositions(List`1 list, Vector2 a, Vector2 b, Vector2 c)
+  METHOD Void startToPassOut()
+  METHOD Void stopJittering()
+  METHOD Void stopShowingFrame()
+  METHOD Void StopSitting(Boolean animate)
+  METHOD Void synchronizedJump(Single velocity)
+  METHOD Void takeDamage(Int32 damage, Boolean overrideParry, Monster damager)
+  METHOD Void talkToFriend(NPC n, Int32 friendshipPointChange)
+  METHOD Void toolPowerIncrease()
+  METHOD Nullable`1 tryGetFriendshipLevelForNPC(String name)
+  METHOD Void UnapplyAllTrinketEffects()
+  METHOD Void unload()
+  METHOD Void Update(GameTime time, GameLocation location)
+  METHOD Void UpdateClothing()
+  METHOD Void updateCommon(GameTime time, GameLocation location)
+  METHOD Void updateFriendshipGifts(WorldDate date)
+  METHOD Void UpdateIfOtherPlayer(GameTime time)
+  METHOD Void UpdateItemStow()
+  METHOD Void updateMovementAnimation(GameTime time)
+  METHOD Void useTool(Farmer who)
+  METHOD Void warpFarmer(Warp w, Int32 warp_collide_direction)
+  METHOD Void warpFarmer(Warp w)
+  METHOD Void wipeExMemories()
+
+### Buffs: NOT FOUND
+
+### StardewValley.Buff  (base: Object)
+  FIELD String[] actionsOnApply
+  FIELD String adrenalineRush
+  FIELD Boolean alreadyUpdatedIconAlpha
+  FIELD Int32 attack
+  FIELD String avoidMonsters
+  FIELD Dictionary`2 customFields
+  FIELD String darkness
+  FIELD Int32 defense
+  FIELD String description
+  FIELD Single displayAlphaTimer
+  FIELD String displayName
+  FIELD String displaySource
+  FIELD BuffEffects effects
+  FIELD Int32 ENDLESS
+  FIELD String evilEye
+  FIELD Int32 farming
+  FIELD String fear
+  FIELD Int32 fishing
+  FIELD Int32 foraging
+  FIELD String frozen
+  FIELD String full
+  FIELD Int32 fullnessLength
+  FIELD Color glow
+  FIELD Single glowRate
+  FIELD String goblinsCurse
+  FIELD Int32 iconSheetIndex
+  FIELD Texture2D iconTexture
+  FIELD String id
+  FIELD Int32 luck
+  FIELD Int32 magneticRadius
+  FIELD Int32 maxStamina
+  FIELD Int32 millisecondsDuration
+  FIELD Int32 mining
+  FIELD String nauseous
+  FIELD String quenched
+  FIELD Int32 quenchedLength
+  FIELD String slimed
+  FIELD String source
+  FIELD String spawnMonsters
+  FIELD Int32 speed
+  FIELD String squidInkRavioli
+  FIELD String tipsy
+  FIELD Int32 totalMillisecondsDuration
+  FIELD Boolean visible
+  FIELD String warriorEnergy
+  FIELD String weakness
+  FIELD String yobaBlessing
+  METHOD String getTimeLeft()
+  METHOD Boolean HasAnyEffects()
+  METHOD Void OnAdded()
+  METHOD Void OnRemoved()
+  METHOD Boolean update(GameTime time)
+
+### StardewValley.NPC  (base: Character)
+  PROP Int32 Age { get; set; }
+  PROP Boolean AllowDynamicAppearance { get; set; }
+  PROP Int32 Birthday_Day { get; set; }
+  PROP String Birthday_Season { get; set; }
+  PROP Boolean Breather { get; set; }
+  PROP Boolean CanSocialize { get; }
+  PROP Stack`1 CurrentDialogue { get; set; }
+  PROP Int32 DefaultFacingDirection { get; set; }
+  PROP String DefaultMap { get; set; }
+  PROP Vector2 DefaultPosition { get; set; }
+  PROP Dictionary`2 Dialogue { get; }
+  PROP SchedulePathDescription DirectionsToNewLocation { get; set; }
+  PROP Gender Gender { get; set; }
+  PROP Boolean HasPartnerForDance { get; }
+  PROP Boolean HideShadow { get; set; }
+  PROP Boolean IsInvisible { get; set; }
+  PROP Boolean IsVillager { get; }
+  PROP Boolean IsWalkingInSquare { get; set; }
+  PROP Boolean IsWalkingTowardPlayer { get; set; }
+  PROP String LoadedDialogueKey { get; set; }
+  PROP Int32 Manners { get; set; }
+  PROP Int32 Optimism { get; set; }
+  PROP Texture2D Portrait { get; set; }
+  PROP Dictionary`2 Schedule { get; set; }
+  PROP String ScheduleKey { get; }
+  PROP Int32 SocialAnxiety { get; set; }
+  FIELD Int32 _beforeEndOfRouteAnimationFrame
+  FIELD Stack`1 _EmptyDialogue
+  FIELD String _finishingEndOfRouteBehavior
+  FIELD Boolean _hasLoadedMasterScheduleData
+  FIELD Dictionary`2 _masterScheduleData
+  FIELD Boolean _skipRouteEndIntro
+  FIELD String _startedEndOfRouteBehavior
+  FIELD Boolean <AllowDynamicAppearance>k__BackingField
+  FIELD String <LoadedDialogueKey>k__BackingField
+  FIELD Dictionary`2 <Schedule>k__BackingField
+  FIELD Int32 adult
+  FIELD NetInt age
+  FIELD Vector2 appliedRouteAnimationOffset
+  FIELD NetInt birthday_Day
+  FIELD NetString birthday_Season
+  FIELD NetBool breather
+  FIELD Int32 child
+  FIELD Boolean currentlyDoingEndOfRouteAnimation
+  FIELD NetList`2 currentMarriageDialogue
+  FIELD Single currentScheduleDelay
+  FIELD NetBool datable
+  FIELD Nullable`1 datingFarmer
+  FIELD Int32 daysAfterLastBirth
+  FIELD NetString dayScheduleName
+  FIELD Int32 daysUntilNotInvisible
+  FIELD Int32 defaultFacingDirection
+  FIELD NetString defaultMap
+  FIELD NetVector2 defaultPosition
+  FIELD Int32 defaultSpeed
+  FIELD Int32 defaultSpriteHeight
+  FIELD Int32 defaultSpriteWidth
+  FIELD Dictionary`2 dialogue
+  FIELD SchedulePathDescription directionsToNewLocation
+  FIELD Nullable`1 divorcedFromFarmer
+  FIELD NetBool doingEndOfRouteAnimation
+  FIELD NetString endOfRouteBehaviorName
+  FIELD NetString endOfRouteMessage
+  FIELD Dialogue extraDialogueMessageToAddThisMorning
+  FIELD Boolean followSchedule
+  FIELD Int32 friendshipPointsPerHeartLevel
+  FIELD NetEnum`1 gender
+  FIELD Int32 gift_taste_dislike
+  FIELD Int32 gift_taste_hate
+  FIELD Int32 gift_taste_like
+  FIELD Int32 gift_taste_love
+  FIELD Int32 gift_taste_neutral
+  FIELD Int32 gift_taste_stardroptea
+  FIELD NetBool goingToDoEndOfRouteAnimation
+  FIELD NetBool hasBeenKissedToday
+  FIELD NetBool hasSaidAfternoonDialogue
+  FIELD Boolean hasSomeoneFedTheAnimals
+  FIELD Boolean hasSomeoneFedThePet
+  FIELD Boolean hasSomeoneRepairedTheFences
+  FIELD Boolean hasSomeoneWateredCrops
+  FIELD NetBool hideShadow
+  FIELD Int32 id
+  FIELD Boolean ignoreScheduleToday
+  FIELD Boolean immediateSpeak
+  FIELD HashSet`1 invalidDialogueFiles
+  FIELD NetBool isInvisible
+  FIELD NetString islandScheduleName
+  FIELD NetBool isMovingOnPathFindPath
+  FIELD Boolean isPlayingRobinHammerAnimation
+  FIELD Boolean isPlayingSleepingAnimation
+  FIELD Boolean isPlayingSpousePatioAnimation
+  FIELD NetBool isSleeping
+  FIELD Boolean isWalkingInSquare
+  FIELD NetBool isWalkingTowardPlayer
+  FIELD Boolean isWearingIslandAttire
+  FIELD String LastAppearanceId
+  FIELD Int32 lastAttemptedSchedule
+  FIELD Rectangle lastCrossroad
+  FIELD String LastLocationNameForAppearance
+  FIELD Vector2 lastPosition
+  FIELD NetInt lastSeenMovieWeek
+  FIELD Boolean layingDown
+  FIELD Int32 lengthOfWalkingSquareX
+  FIELD Int32 lengthOfWalkingSquareY
+  FIELD String loadedEndOfRouteBehavior
+  FIELD String loveInterest
+  FIELD NetInt manners
+  FIELD String mapBeforeEvent
+  FIELD NetRef`1 marriageDefaultDialogue
+  FIELD Int32 maxFriendshipPoints
+  FIELD Int32 maxGiftsPerWeek
+  FIELD Int32 maximum_square_pause
+  FIELD Int32 minimum_square_pause
+  FIELD NetInt moveTowardPlayerThreshold
+  FIELD Int32 negative
+  FIELD Int32 neutral
+  FIELD String nextEndOfRouteMessage
+  FIELD Vector2 nextSquarePosition
+  FIELD NetInt optimism
+  FIELD Int32 outgoing
+  FIELD Int32 polite
+  FIELD Texture2D portrait
+  FIELD Int32 portrait_angry_index
+  FIELD Int32 portrait_blush_index
+  FIELD Int32 portrait_custom_index
+  FIELD Int32 portrait_happy_index
+  FIELD Int32 portrait_height
+  FIELD Int32 portrait_neutral_index
+  FIELD Int32 portrait_sad_index
+  FIELD Int32 portrait_width
+  FIELD Boolean portraitOverridden
+  FIELD Vector2 positionBeforeEvent
+  FIELD Int32 positive
+  FIELD Point previousEndPoint
+  FIELD List`1 queuedSchedulePaths
+  FIELD String region_desert
+  FIELD String region_other
+  FIELD String region_town
+  FIELD NetEvent0 removeHenchmanEvent
+  FIELD Boolean returningToEndPoint
+  FIELD Single rotation
+  FIELD String[] routeAnimationMetadata
+  FIELD Int32[] routeEndAnimation
+  FIELD Int32[] routeEndIntro
+  FIELD Int32[] routeEndOutro
+  FIELD Int32 rude
+  FIELD Single scheduleDelaySeconds
+  FIELD Int32 shakeTimer
+  FIELD NetBool shouldPlayRobinHammerAnimation
+  FIELD NetBool shouldPlaySpousePatioAnimation
+  FIELD NetBool shouldSayMarriageDialogue
+  FIELD NetBool shouldWearIslandAttire
+  FIELD Int32 shy
+  FIELD NetBool sleptInBed
+  FIELD NetInt socialAnxiety
+  FIELD Boolean spriteOverridden
+  FIELD Int32 squareMovementFacingPreference
+  FIELD Int32 squarePauseAccumulation
+  FIELD Int32 squarePauseOffset
+  FIELD Int32 squarePauseTotal
+  FIELD Int32 startingFriendship
+  FIELD Single swimTimer
+  FIELD Int32 teen
+  FIELD PathFindController temporaryController
+  FIELD Stack`1 TemporaryDialogue
+  FIELD String textAboveHead
+  FIELD Single textAboveHeadAlpha
+  FIELD Nullable`1 textAboveHeadColor
+  FIELD Int32 textAboveHeadPreTimer
+  FIELD Int32 textAboveHeadStyle
+  FIELD Int32 textAboveHeadTimer
+  FIELD Int32 textStyle_none
+  FIELD Int32 textStyle_shake
+  FIELD Single timerSinceLastMovement
+  FIELD Boolean updatedDialogueYet
+  FIELD Boolean wasKissedYesterday
+  FIELD Single yOffset
+  METHOD Void _PushTemporaryDialogue(String translationKey)
+  METHOD Boolean <grantConversationFriendship>b__237_0(Quest quest)
+  METHOD Void addExtraDialogue(Dialogue dialogue)
+  METHOD Void addMarriageDialogue(String dialogue_file, String dialogue_key, Boolean gendered, String[] substitutions)
+  METHOD Stack`1 addToStackForSchedule(Stack`1 original, Stack`1 toAdd)
+  METHOD Void arriveAt(GameLocation l)
+  METHOD Void arriveAtFarmHouse(FarmHouse farmHouse)
+  METHOD Void AskLeoMemoryPrompt()
+  METHOD Void behaviorOnFarmerLocationEntry(GameLocation location, Farmer who)
+  METHOD Void behaviorOnFarmerPushing()
+  METHOD Void behaviorOnLocalFarmerLocationEntry(GameLocation location)
+  METHOD Boolean canGetPregnant()
+  METHOD Boolean canPassThroughActionTiles()
+  METHOD Boolean CanReceiveGifts()
+  METHOD Boolean CanRevisitLeoMemory(Nullable`1 event_data)
+  METHOD Boolean CanSocializePerData(String name, GameLocation location)
+  METHOD Boolean canTalk()
+  METHOD Boolean changeScheduleForLocationAccessibility(String& locationName, Int32& tileX, Int32& tileY, Int32& facingDirection)
+  METHOD Boolean checkAction(Farmer who, GameLocation l)
+  METHOD Void checkForMarriageDialogue(Int32 timeOfDay, GameLocation location)
+  METHOD Boolean checkForNewCurrentDialogue(Int32 heartLevel, Boolean noPreface)
+  METHOD Void checkSchedule(Int32 timeOfDay)
+  METHOD Boolean CheckTaste(IEnumerable`1 list, Item item)
+  METHOD Boolean CheckTasteContextTags(Item item, String[] list)
+  METHOD Boolean checkTileOccupancyForSpouse(GameLocation location, Vector2 point, String characterToIgnore)
+  METHOD Void ChooseAppearance(LocalizedContentManager content)
+  METHOD Void ClearSchedule()
+  METHOD Void clearTextAboveHead()
+  METHOD Void clintHammerSound(Farmer who)
+  METHOD Int32 CompareTo(Object obj)
+  METHOD Void dayUpdate(Int32 dayOfMonth)
+  METHOD Void doAnimationAtEndOfScheduleRoute(Character c, GameLocation l)
+  METHOD Void doMiddleAnimation(Farmer who)
+  METHOD Void doneFacingPlayer(Farmer who)
+  METHOD Void doPlayRobinHammerAnimation()
+  METHOD Void doPlaySpousePatioAnimation()
+  METHOD Void draw(SpriteBatch b, Single alpha)
+  METHOD Void drawAboveAlwaysFrontLayer(SpriteBatch b)
+  METHOD Void DrawBreathing(SpriteBatch b, Single alpha)
+  METHOD Void DrawEmote(SpriteBatch b)
+  METHOD Void DrawGlow(SpriteBatch b)
+  METHOD Void EndActivityRouteEndBehavior()
+  METHOD Void engagementResponse(Farmer who, Boolean asRoommate)
+  METHOD Void facePlayer(Farmer who)
+  METHOD Farmer findPlayer()
+  METHOD Void finishEndOfRouteAnimation()
+  METHOD Void finishRouteBehavior(String behaviorName)
+  METHOD CharacterData GetData()
+  METHOD String GetDialogueSheetName()
+  METHOD String GetDisplayName(String name)
+  METHOD String GetDispositionModifiedString(String path, Object[] substitutions)
+  METHOD Item getFavoriteItem()
+  METHOD Dialogue GetGiftReaction(Farmer giver, Object gift, Int32 taste)
+  METHOD Int32 getGiftTasteForThisItem(Item item)
+  METHOD String getHi(String nameToGreet)
+  METHOD Void getHitByPlayer(Farmer who, GameLocation location)
+  METHOD GameLocation getHome()
+  METHOD String[] getLocationRoute(String startingLocation, String endingLocation)
+  METHOD String getMasterScheduleEntry(String schedule_key)
+  METHOD Dictionary`2 getMasterScheduleRawData()
+  METHOD Rectangle getMugShotSourceRect()
+  METHOD String getName()
+  METHOD endBehavior getRouteEndBehaviorFunction(String behaviorName, String endMessage)
+  METHOD Farmer getSpouse()
+  METHOD Vector2 GetSpousePatioPosition()
+  METHOD String getTermOfSpousalEndearment(Boolean happy)
+  METHOD String getTextureName()
+  METHOD String getTextureNameForCharacter(String character_name)
+  METHOD Int32 getTimeFarmerMustPushBeforePassingThrough()
+  METHOD Int32 getTimeFarmerMustPushBeforeStartShaking()
+  METHOD String GetTokenizedDisplayName()
+  METHOD Nullable`1 GetUnseenLeoEvent()
+  METHOD Void goblinDoorEndBehavior(Character c, GameLocation l)
+  METHOD Void grantConversationFriendship(Farmer who, Int32 amount)
+  METHOD Void Halt()
+  METHOD Void haltMe(Farmer who)
+  METHOD Void handleMasterScheduleFileLoadError(Exception e)
+  METHOD Boolean hasDarkSkin()
+  METHOD Boolean hasMasterScheduleEntry(String key)
+  METHOD Boolean hasTemporaryMessageAvailable()
+  METHOD Boolean hitWithTool(Tool t)
+  METHOD Void initNetFields()
+  METHOD Void InvalidateMasterSchedule()
+  METHOD Boolean isAdoptionSpouse()
+  METHOD Boolean isBirthday()
+  METHOD Boolean isDivorcedFrom(Farmer who)
+  METHOD Boolean IsDivorcedFrom(Farmer player, String npcName)
+  METHOD Boolean isFacingToward(Vector2 tileLocation)
+  METHOD Boolean isMarried()
+  METHOD Boolean isMarriedOrEngaged()
+  METHOD Boolean isOnSilentTemporaryMessage()
+  METHOD Boolean IsReturningToEndPoint()
+  METHOD Boolean isRoommate()
+  METHOD Boolean isVillager()
+  METHOD Stack`1 loadCurrentDialogue()
+  METHOD Void loadEndOfRouteBehavior(String name)
+  METHOD Void marriageDuties()
+  METHOD Void MovePosition(GameTime time, Rectangle viewport, GameLocation currentLocation)
+  METHOD Void moveTowardPlayer(Int32 threshold)
+  METHOD Boolean NeedsBirdieEmoteHack()
+  METHOD Void OnDayStarted()
+  METHOD Void OnLeoMemoryResponse(Farmer who, String whichAnswer)
+  METHOD Dictionary`2 parseMasterSchedule(String scheduleKey, String rawData)
+  METHOD Dictionary`2 parseMasterScheduleImpl(String scheduleKey, String rawData, List`1 visited)
+  METHOD SchedulePathDescription pathfindToNextScheduleLocation(String scheduleKey, String startingLocation, Int32 startingX, Int32 startingY, String endingLocation, Int32 endingX, Int32 endingY, Int32 finalFacingDirection, String endBehavior, String endMessage)
+  METHOD Void PerformDivorce()
+  METHOD Void performRemoveHenchman()
+  METHOD Void performSpecialScheduleChanges()
+  METHOD Void performTenMinuteUpdate(Int32 timeOfDay, GameLocation location)
+  METHOD Void playSleepingAnimation()
+  METHOD Void popOffAnyNonEssentialItems()
+  METHOD Void prepareToDisembarkOnNewSchedulePath()
+  METHOD Void randomSquareMovement(GameTime time)
+  METHOD Boolean ReadNpcHomeData(CharacterData data, GameLocation currentLocation, String& locationName, Point& tile, Int32& direction)
+  METHOD Void reallyDoAnimationAtEndOfScheduleRoute()
+  METHOD Void receiveGift(Object o, Farmer giver, Boolean updateGiftLimitInfo, Single friendshipChangeMultiplier, Boolean showResponse)
+  METHOD Void reloadData()
+  METHOD Void reloadDefaultLocation()
+  METHOD Void reloadSprite(Boolean onlyAppearance)
+  METHOD Void Removed()
+  METHOD Void resetCurrentDialogue()
+  METHOD Void resetForNewDay(Int32 dayOfMonth)
+  METHOD Void resetSeasonalDialogue()
+  METHOD Void returnHomeFromFarmPosition(Farm farm)
+  METHOD Void returnToEndPoint()
+  METHOD Void robinHammerSound(Farmer who)
+  METHOD Void robinVariablePause(Farmer who)
+  METHOD Void routeEndAnimationFinished(Farmer who)
+  METHOD Void sayHiTo(Character c)
+  METHOD Void SetMovingOnlyDown()
+  METHOD Void SetMovingOnlyLeft()
+  METHOD Void SetMovingOnlyRight()
+  METHOD Void SetMovingOnlyUp()
+  METHOD Void setNewDialogue(String translationKey, Boolean add, Boolean clearOnMovement)
+  METHOD Void setNewDialogue(Dialogue dialogue, Boolean add, Boolean clearOnMovement)
+  METHOD Void setNewDialogue(String dialogueSheetName, String dialogueSheetKey, Boolean clearOnMovement)
+  METHOD Void setRandomAfternoonMarriageDialogue(Int32 time, GameLocation location, Boolean countAsDailyAfternoon)
+  METHOD Void setSpouseRoomMarriageDialogue()
+  METHOD Boolean setTemporaryMessages(Farmer who)
+  METHOD Void setTilePosition(Point p)
+  METHOD Void setTilePosition(Int32 x, Int32 y)
+  METHOD Void setUpForOutdoorPatioActivity()
+  METHOD Void shake(Int32 duration)
+  METHOD Boolean shouldCollideWithBuildingLayer(GameLocation location)
+  METHOD Void showTextAboveHead(String text, Nullable`1 spriteTextColor, Int32 style, Int32 duration, Int32 preTimer)
+  METHOD Boolean SpeaksDwarvish()
+  METHOD String[] SplitScheduleCommands(String rawScript)
+  METHOD Boolean spouseObstacleCheck(MarriageDialogueReference backToBedMessage, GameLocation currentLocation, Boolean force)
+  METHOD Void StartActivityRouteEndBehavior(String behavior_name, String end_message)
+  METHOD Void StartActivityWalkInSquare(Int32 square_width, Int32 square_height, Int32 pause_offset)
+  METHOD Void startRouteBehavior(String behaviorName)
+  METHOD String translateName()
+  METHOD Boolean TryGetData(String name, CharacterData& data)
+  METHOD Dialogue TryGetDialogue(String key)
+  METHOD Dialogue TryGetDialogue(String key, Object[] substitutions)
+  METHOD Dialogue TryGetDialogueByGiftTaste(Int32 giftTaste, Func`2 getKey)
+  METHOD Boolean TryLoadPortraits(String assetName, String& error, LocalizedContentManager content)
+  METHOD Boolean TryLoadSchedule()
+  METHOD Boolean TryLoadSchedule(String key)
+  METHOD Boolean TryLoadSchedule(String key, String rawSchedule)
+  METHOD Boolean TryLoadSchedule(String key, Dictionary`2 schedule)
+  METHOD Boolean TryLoadSprites(String assetName, String& error, LocalizedContentManager content)
+  METHOD Dialogue tryToGetMarriageSpecificDialogue(String dialogueKey)
+  METHOD Boolean tryToReceiveActiveObject(Farmer who, Boolean probe)
+  METHOD Dialogue tryToRetrieveDialogue(String preface, Int32 heartLevel, String appendToEnd)
+  METHOD Void update(GameTime time, GameLocation location)
+  METHOD Void updateConstructionAnimation()
+  METHOD Void UpdateInvisibilityOnNewDay()
+  METHOD Void updateMovement(GameLocation location, GameTime time)
+  METHOD Void walkInSquare(Int32 squareWidth, Int32 squareHeight, Int32 squarePauseOffset)
+  METHOD Void walkInSquareAtEndOfRoute(Character c, GameLocation l)
+  METHOD Void warpToPathControllerDestination()
+  METHOD Void wearIslandAttire()
+  METHOD Void wearNormalClothes()
+  METHOD Boolean withinPlayerThreshold()
+  METHOD Boolean withinPlayerThreshold(Int32 threshold)
+
+### StardewValley.Quests.Quest  (base: Object)
+  PROP String currentObjective { get; set; }
+  PROP ModDataDictionary modData { get; }
+  PROP ModDataDictionary modDataForSerialization { get; set; }
+  PROP NetFields NetFields { get; }
+  PROP String questDescription { get; set; }
+  PROP String questTitle { get; set; }
+  FIELD String _currentObjective
+  FIELD Boolean _loadedDescription
+  FIELD Boolean _loadedTitle
+  FIELD String _questDescription
+  FIELD String _questTitle
+  FIELD ModDataDictionary <modData>k__BackingField
+  FIELD NetFields <NetFields>k__BackingField
+  FIELD NetBool accepted
+  FIELD NetBool canBeCancelled
+  FIELD NetBool completed
+  FIELD NetBool dailyQuest
+  FIELD NetInt dayQuestAccepted
+  FIELD NetInt daysLeft
+  FIELD NetBool destroy
+  FIELD NetString id
+  FIELD NetInt moneyReward
+  FIELD NetStringList nextQuests
+  FIELD String obsolete_completionString
+  FIELD NetInt questType
+  FIELD NetString rewardDescription
+  FIELD NetBool showNew
+  FIELD Int32 type_basic
+  FIELD Int32 type_building
+  FIELD Int32 type_crafting
+  FIELD Int32 type_fishing
+  FIELD Int32 type_harvest
+  FIELD Int32 type_itemDelivery
+  FIELD Int32 type_location
+  FIELD Int32 type_monster
+  FIELD Int32 type_resource
+  FIELD Int32 type_socialize
+  FIELD Int32 type_weeding
+  METHOD Void accept()
+  METHOD Boolean CanBeCancelled()
+  METHOD Random CreateInitializationRandom()
+  METHOD Int32 GetDaysLeft()
+  METHOD String GetDescription()
+  METHOD Int32 GetMoneyReward()
+  METHOD String GetName()
+  METHOD List`1 GetObjectiveDescriptions()
+  METHOD Quest getQuestFromId(String id)
+  METHOD String[] GetRawQuestFields(String id)
+  METHOD Boolean HasId()
+  METHOD Boolean HasMoneyReward()
+  METHOD Boolean hasReward()
+  METHOD Boolean HasReward()
+  METHOD Void initNetFields()
+  METHOD Boolean IsHidden()
+  METHOD Boolean isSecretQuest()
+  METHOD Boolean IsTimedQuest()
+  METHOD Boolean IsValidId(String id)
+  METHOD Quest LogConditionsParseError(String id, String error)
+  METHOD Quest LogParseError(String id, String error)
+  METHOD Void MarkAsViewed()
+  METHOD Boolean OnBuildingExists(String buildingType, Boolean probe)
+  METHOD Boolean OnFishCaught(String fishId, Int32 numberCaught, Int32 size, Boolean probe)
+  METHOD Boolean OnItemOfferedToNpc(NPC npc, Item item, Boolean probe)
+  METHOD Boolean OnItemReceived(Item item, Int32 numberAdded, Boolean probe)
+  METHOD Boolean OnLeaveQuestPage()
+  METHOD Void OnMoneyRewardClaimed()
+  METHOD Boolean OnMonsterSlain(GameLocation location, Monster monster, Boolean killedByBomb, Boolean isTameMonster, Boolean probe)
+  METHOD Boolean OnNpcSocialized(NPC npc, Boolean probe)
+  METHOD Boolean OnRecipeCrafted(CraftingRecipe recipe, Item item, Boolean probe)
+  METHOD Boolean OnWarped(GameLocation location, Boolean probe)
+  METHOD Void questComplete()
+  METHOD Void reloadDescription()
+  METHOD Void reloadObjective()
+  METHOD Boolean ShouldDisplayAsComplete()
+  METHOD Boolean ShouldDisplayAsNew()
+  METHOD Boolean TryParseConditions(String[] questFields, String[]& conditions, String& error, Boolean allowBlank)
+
+### StardewValley.CraftingRecipe  (base: Object)
+  FIELD Boolean bigCraftable
+  FIELD Dictionary`2 cookingRecipes
+  FIELD Dictionary`2 craftingRecipes
+  FIELD String description
+  FIELD String DisplayName
+  FIELD Int32 index_cookingDisplayName
+  FIELD Int32 index_cookingUnlockConditions
+  FIELD Int32 index_craftingBigCraftable
+  FIELD Int32 index_craftingDisplayName
+  FIELD Int32 index_craftingUnlockConditions
+  FIELD Int32 index_ingredients
+  FIELD Int32 index_output
+  FIELD Boolean isCookingRecipe
+  FIELD List`1 itemToProduce
+  FIELD String name
+  FIELD Int32 numberProducedPerCraft
+  FIELD Dictionary`2 recipeList
+  FIELD Int32 timesCrafted
+  FIELD Int32 wild_seed_special_category
+  METHOD Void <TryParseLevelRequirement>g__LogFormatWarning|27_0(String error, <>c__DisplayClass27_0& )
+  METHOD Void ConsumeAdditionalIngredients(List`1 additionalRecipeItems, List`1 additionalMaterials)
+  METHOD Void consumeIngredients(List`1 additionalMaterials)
+  METHOD Item createItem()
+  METHOD Boolean DoesFarmerHaveAdditionalIngredientsInInventory(List`1 additional_recipe_items, IList`1 extraToCheck)
+  METHOD Boolean doesFarmerHaveIngredientsInInventory(IList`1 extraToCheck)
+  METHOD Void drawMenuView(SpriteBatch b, Int32 x, Int32 y, Single layerDepth, Boolean shadow)
+  METHOD Void drawRecipeDescription(SpriteBatch b, Vector2 position, Int32 width, IList`1 additional_crafting_items)
+  METHOD Int32 getCraftableCount(IList`1 additional_material_chests)
+  METHOD Int32 getCraftableCount(IList`1 additional_materials)
+  METHOD String getCraftCountText()
+  METHOD Int32 getDescriptionHeight(Int32 width)
+  METHOD String getIndexOfMenuView()
+  METHOD ParsedItemData GetItemData(Boolean useFirst)
+  METHOD String getNameFromIndex(String item_id)
+  METHOD Int32 getNumberOfIngredients()
+  METHOD String getSpriteIndexFromRawIndex(String item_id)
+  METHOD Void InitShared()
+  METHOD Boolean isThereSpecialIngredientRule(Item potentialIngredient, String requiredIngredient)
+  METHOD Boolean ItemMatchesForCrafting(Item item, String item_id)
+  METHOD Void LogParseError(String rawData, String message)
+  METHOD Boolean TryParseLevelRequirement(String id, String rawData, Boolean isCooking, Int32& skillNumber, Int32& minLevel, Boolean logErrors)
+
+### CookingRecipe: NOT FOUND
+
+### StardewValley.ItemRegistry  (base: Object)
+  FIELD Dictionary`2 CachedItems
+  FIELD Dictionary`2 IdentifierLookup
+  FIELD List`1 ItemTypes
+  FIELD String type_bigCraftable
+  FIELD String type_boots
+  FIELD String type_floorpaper
+  FIELD String type_furniture
+  FIELD String type_hat
+  FIELD String type_mannequin
+  FIELD String type_object
+  FIELD String type_pants
+  FIELD String type_shirt
+  FIELD String type_tool
+  FIELD String type_trinket
+  FIELD String type_wallpaper
+  FIELD String type_weapon
+  METHOD InvalidOperationException <AddTypeDefinition>g__GetException|17_0(String reason, <>c__DisplayClass17_0& )
+  METHOD Void AddTypeDefinition(IItemDataDefinition definition)
+  METHOD Item Create(String itemId, Int32 amount, Int32 quality, Boolean allowNull)
+  METHOD TItem Create(String itemId, Int32 amount, Int32 quality, Boolean allowNull)
+  METHOD Boolean Exists(String itemId)
+  METHOD ParsedItemData GetData(String itemId)
+  METHOD ParsedItemData GetDataOrErrorItem(String itemId)
+  METHOD String GetErrorItemName()
+  METHOD String GetErrorItemName(String itemId)
+  METHOD ItemMetadata GetMetadata(String itemId)
+  METHOD ObjectDataDefinition GetObjectTypeDefinition()
+  METHOD IItemDataDefinition GetTypeDefinition(String identifier)
+  METHOD IItemDataDefinition GetTypeDefinitionFor(ItemMetadata metadata)
+  METHOD String GetUnnamedItemName()
+  METHOD String GetUnnamedItemName(String itemId)
+  METHOD Boolean HasItemId(Item item, String itemId)
+  METHOD Boolean IsQualifiedItemId(String itemId)
+  METHOD String ManuallyQualifyItemId(String itemId, String typeDefinitionId, Boolean overrideIfQualified)
+  METHOD String QualifyItemId(String itemId)
+  METHOD Void RebuildCache()
+  METHOD Void RegisterItemTypes()
+  METHOD IItemDataDefinition RequireTypeDefinition(String identifier)
+  METHOD TItemDataDefinition RequireTypeDefinition(String identifier)
+  METHOD Void ResetCache()
+  METHOD ItemMetadata ResolveMetadata(String itemId)

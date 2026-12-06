@@ -10,8 +10,6 @@
 <p>
   <a href="https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0."><b>服务端发行版</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=launcher"><b>启动器发行版</b></a>
-  &nbsp;·&nbsp;
   <a href="docs/v0.6/README_zh.md">使用文档</a>
   &nbsp;·&nbsp;
   <a href="docs/plugin-api.md">插件 API</a>

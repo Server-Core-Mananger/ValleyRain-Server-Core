@@ -6,6 +6,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Inventories;
+using StardewValley.Objects;
 
 namespace ValleyRain
 {
@@ -27,6 +28,64 @@ namespace ValleyRain
             $"插件 '{PluginName}' 缺少权限 '{permission}'（请在 plugin.json 的 permissions 中声明）。";
     }
 
+    /// <summary>One backpack slot as seen by a plugin.</summary>
+    public sealed class InventoryItemInfo
+    {
+        /// <summary>Zero-based slot index in the farmer's backpack.</summary>
+        public int Slot { get; init; }
+
+        /// <summary>Item id without the qualifier, e.g. <c>388</c>.</summary>
+        public string ItemId { get; init; } = "";
+
+        /// <summary>Qualified item id, e.g. <c>(O)388</c>.</summary>
+        public string QualifiedId { get; init; } = "";
+
+        public string Name { get; init; } = "";
+        public int Stack { get; init; }
+
+        /// <summary>0-4 (0 = normal quality).</summary>
+        public int Quality { get; init; }
+    }
+
+    /// <summary>One active buff on a player.</summary>
+    public sealed class BuffInfo
+    {
+        public string Id { get; init; } = "";
+        public string Name { get; init; } = "";
+        public string Description { get; init; } = "";
+        public string Source { get; init; } = "";
+        public int MillisecondsRemaining { get; init; }
+        public int TotalMilliseconds { get; init; }
+
+        /// <summary>Localized remaining-time text, e.g. <c>1h 20m</c>.</summary>
+        public string TimeLeft { get; init; } = "";
+    }
+
+    /// <summary>One equipped item slot.</summary>
+    public sealed class EquipmentInfo
+    {
+        public string Slot { get; init; } = "";
+        public string ItemId { get; init; } = "";
+        public string QualifiedId { get; init; } = "";
+        public string Name { get; init; } = "";
+    }
+
+    /// <summary>Snapshot of the vanilla player statistics counters.</summary>
+    public sealed class PlayerStatsInfo
+    {
+        public uint GiftsGiven { get; init; }
+        public uint ItemsCrafted { get; init; }
+        public uint ItemsCooked { get; init; }
+        public uint ItemsShipped { get; init; }
+        public uint ItemsForaged { get; init; }
+        public uint MonstersKilled { get; init; }
+        public uint QuestsCompleted { get; init; }
+        public uint IndividualMoneyEarned { get; init; }
+
+        /// <summary>All raw <c>stats</c> keys and values (includes monster-specific counters).</summary>
+        public IReadOnlyDictionary<string, uint> All { get; init; } = new Dictionary<string, uint>();
+    }
+
     /// <summary>A single farmhand as seen by a plugin.</summary>
     public interface IPlayer
     {
@@ -43,6 +102,11 @@ namespace ValleyRain
         int Money { get; set; }
         int Stamina { get; set; }
         int MaxStamina { get; }
+        int Health { get; set; }
+        int MaxHealth { get; }
+        bool IsExhausted { get; }
+        bool IsInBed { get; }
+        bool HasPassedOut { get; }
         int Level { get; }
 
         /// <summary>farming / mining / foraging / fishing / combat / luck (0 when unknown).</summary>
@@ -50,6 +114,31 @@ namespace ValleyRain
 
         /// <summary>Snapshots the backpack as <c>(O)388 x5</c> style entries.</summary>
         IReadOnlyList<string> Inventory { get; }
+
+        /// <summary>Structured backpack snapshot, including empty-slot indices and quality.</summary>
+        IReadOnlyList<InventoryItemInfo> InventoryItems { get; }
+
+        /// <summary>Restores stamina and health and clears exhaustion. Requires <c>players</c>.</summary>
+        string? Heal();
+
+        // ---------------------------------------------------------------- deep state
+
+        IReadOnlyList<BuffInfo> Buffs { get; }
+        string? AddBuff(string buffId);
+        string? RemoveBuff(string buffId);
+        string? ClearBuffs();
+
+        IReadOnlyList<EquipmentInfo> Equipment { get; }
+        string? Equip(string slot, string itemId);
+
+        IReadOnlyList<int> Professions { get; }
+        bool HasProfession(int professionId);
+        int SkillExperience(string skill);
+
+        PlayerStatsInfo Stats { get; }
+
+        IReadOnlyList<string> MailReceived { get; }
+        IReadOnlyList<string> Mailbox { get; }
 
         string? Message(string text);
         string? Kick(string reason = "");
@@ -140,6 +229,9 @@ namespace ValleyRain
             }
 
             // Fall back to a case-insensitive prefix scan over every online farmer.
+            if (Game1.otherFarmers == null)
+                return null;
+
             Farmer? match = null;
             long matchId = 0;
             foreach (var pair in Game1.otherFarmers)
@@ -242,7 +334,9 @@ namespace ValleyRain
             get
             {
                 Farmer? farmer = Resolve();
-                return farmer == null ? 0 : Game1.player.team.GetIndividualMoney(farmer);
+                return farmer == null || Game1.player?.team == null
+                    ? 0
+                    : Game1.player.team.GetIndividualMoney(farmer);
             }
             set
             {
@@ -250,7 +344,7 @@ namespace ValleyRain
                     return;
 
                 Farmer? farmer = Resolve();
-                if (farmer == null)
+                if (farmer == null || Game1.player?.team == null)
                     return;
                 Game1.player.team.SetIndividualMoney(farmer, Math.Max(0, value));
                 GameInternals.Multiplayer.UpdateLate(forceSync: true);
@@ -275,6 +369,304 @@ namespace ValleyRain
 
         public int MaxStamina => Resolve()?.MaxStamina ?? 0;
         public int Level => Resolve()?.Level ?? 0;
+
+        public int Health
+        {
+            get => Resolve()?.health ?? 0;
+            set
+            {
+                if (!_access.Has(PluginPermissions.Players))
+                    return;
+
+                Farmer? farmer = Resolve();
+                if (farmer == null)
+                    return;
+                farmer.health = Math.Clamp(value, 0, farmer.maxHealth);
+                GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            }
+        }
+
+        public int MaxHealth => Resolve()?.maxHealth ?? 0;
+
+        public bool IsExhausted => Resolve()?.exhausted.Value ?? false;
+
+        public string? Heal()
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+
+            Farmer? farmer = Resolve();
+            if (farmer == null)
+                return $"找不到在线玩家 '{Name}'。";
+
+            farmer.stamina = farmer.MaxStamina;
+            farmer.health = farmer.maxHealth;
+            farmer.exhausted.Value = false;
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            return null;
+        }
+
+        public bool IsInBed => Resolve()?.isInBed.Value ?? false;
+        public bool HasPassedOut => Resolve()?.passedOut ?? false;
+
+        public IReadOnlyList<BuffInfo> Buffs
+        {
+            get
+            {
+                Farmer? farmer = Resolve();
+                if (farmer?.buffs?.AppliedBuffs == null)
+                    return Array.Empty<BuffInfo>();
+
+                var entries = new List<BuffInfo>();
+                foreach (Buff buff in farmer.buffs.AppliedBuffs.Values)
+                {
+                    if (buff == null)
+                        continue;
+                    entries.Add(new BuffInfo
+                    {
+                        Id = buff.id ?? "",
+                        Name = buff.displayName ?? "",
+                        Description = buff.description ?? "",
+                        Source = buff.displaySource ?? "",
+                        MillisecondsRemaining = buff.millisecondsDuration,
+                        TotalMilliseconds = buff.totalMillisecondsDuration,
+                        TimeLeft = buff.getTimeLeft() ?? ""
+                    });
+                }
+                return entries;
+            }
+        }
+
+        public string? AddBuff(string buffId)
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+
+            Farmer? farmer = Resolve();
+            if (farmer == null)
+                return $"找不到在线玩家 '{Name}'。";
+            if (string.IsNullOrWhiteSpace(buffId))
+                return "需要 buff id。";
+
+            try
+            {
+                farmer.applyBuff(buffId.Trim());
+                if (!farmer.hasBuff(buffId.Trim()))
+                    return $"未知 buff id：{buffId}。";
+                GameInternals.Multiplayer.UpdateLate(forceSync: true);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return $"添加 buff 失败：{ex.Message}";
+            }
+        }
+
+        public string? RemoveBuff(string buffId)
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+
+            Farmer? farmer = Resolve();
+            if (farmer == null)
+                return $"找不到在线玩家 '{Name}'。";
+            if (string.IsNullOrWhiteSpace(buffId))
+                return "需要 buff id。";
+
+            farmer.buffs?.Remove(buffId.Trim());
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            return null;
+        }
+
+        public string? ClearBuffs()
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+
+            Farmer? farmer = Resolve();
+            if (farmer == null)
+                return $"找不到在线玩家 '{Name}'。";
+
+            farmer.ClearBuffs();
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            return null;
+        }
+
+        public IReadOnlyList<EquipmentInfo> Equipment
+        {
+            get
+            {
+                Farmer? farmer = Resolve();
+                if (farmer == null)
+                    return Array.Empty<EquipmentInfo>();
+
+                var entries = new List<EquipmentInfo>();
+                AddEquipment(entries, "hat", farmer.hat.Value);
+                AddEquipment(entries, "shirt", farmer.shirtItem.Value);
+                AddEquipment(entries, "pants", farmer.pantsItem.Value);
+                AddEquipment(entries, "boots", farmer.boots.Value);
+                AddEquipment(entries, "ring1", farmer.leftRing.Value);
+                AddEquipment(entries, "ring2", farmer.rightRing.Value);
+                for (int i = 0; i < farmer.trinketItems.Count; i++)
+                    AddEquipment(entries, $"trinket{i + 1}", farmer.trinketItems[i]);
+                return entries;
+            }
+        }
+
+        private static void AddEquipment(List<EquipmentInfo> entries, string slot, Item? item)
+        {
+            if (item == null)
+                return;
+            entries.Add(new EquipmentInfo
+            {
+                Slot = slot,
+                ItemId = item.ItemId,
+                QualifiedId = item.QualifiedItemId,
+                Name = item.DisplayName
+            });
+        }
+
+        public string? Equip(string slot, string itemId)
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+
+            Farmer? farmer = Resolve();
+            if (farmer == null)
+                return $"找不到在线玩家 '{Name}'。";
+
+            string qualified = PluginGameActions.NormalizeItemId(itemId);
+            Item? item = ItemRegistry.Create(qualified, 1, 0, true);
+            if (item == null)
+                return $"未知物品 ID：{itemId}。";
+
+            switch ((slot ?? "").Trim().ToLowerInvariant())
+            {
+                case "hat":
+                    if (item is not Hat hat)
+                        return $"'{itemId}' 不是帽子。";
+                    farmer.hat.Value = hat;
+                    break;
+                case "shirt":
+                    if (item is not Clothing shirt)
+                        return $"'{itemId}' 不是上衣。";
+                    farmer.shirtItem.Value = shirt;
+                    break;
+                case "pants":
+                    if (item is not Clothing pants)
+                        return $"'{itemId}' 不是裤子。";
+                    farmer.pantsItem.Value = pants;
+                    break;
+                case "boots":
+                    if (item is not Boots boots)
+                        return $"'{itemId}' 不是靴子。";
+                    farmer.boots.Value = boots;
+                    break;
+                case "ring1" or "leftring":
+                    if (item is not Ring leftRing)
+                        return $"'{itemId}' 不是戒指。";
+                    farmer.leftRing.Value = leftRing;
+                    break;
+                case "ring2" or "rightring":
+                    if (item is not Ring rightRing)
+                        return $"'{itemId}' 不是戒指。";
+                    farmer.rightRing.Value = rightRing;
+                    break;
+                default:
+                    return "槽位需为 hat / shirt / pants / boots / ring1 / ring2。";
+            }
+
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            return null;
+        }
+
+        public IReadOnlyList<int> Professions
+        {
+            get
+            {
+                Farmer? farmer = Resolve();
+                if (farmer?.professions == null)
+                    return Array.Empty<int>();
+                return farmer.professions.ToArray();
+            }
+        }
+
+        public bool HasProfession(int professionId) => Resolve()?.professions?.Contains(professionId) ?? false;
+
+        public int SkillExperience(string skill)
+        {
+            Farmer? farmer = Resolve();
+            if (farmer?.experiencePoints == null)
+                return 0;
+
+            int index = (skill ?? "").Trim().ToLowerInvariant() switch
+            {
+                "farming" or "耕种" => 0,
+                "mining" or "采矿" => 1,
+                "foraging" or "觅食" => 2,
+                "fishing" or "钓鱼" => 3,
+                "combat" or "战斗" => 4,
+                "luck" or "幸运" => 5,
+                _ => -1
+            };
+            return index < 0 || index >= farmer.experiencePoints.Length ? 0 : farmer.experiencePoints[index];
+        }
+
+        public PlayerStatsInfo Stats
+        {
+            get
+            {
+                Farmer? farmer = Resolve();
+                if (farmer?.stats == null)
+                    return new PlayerStatsInfo();
+
+                var all = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    foreach (var pair in farmer.stats.Values)
+                        all[pair.Key] = pair.Value;
+                }
+                catch
+                {
+                    // Older saves may not expose every counter; keep the typed fields below.
+                }
+
+                return new PlayerStatsInfo
+                {
+                    GiftsGiven = farmer.stats.GiftsGiven,
+                    ItemsCrafted = farmer.stats.ItemsCrafted,
+                    ItemsCooked = farmer.stats.ItemsCooked,
+                    ItemsShipped = farmer.stats.ItemsShipped,
+                    ItemsForaged = farmer.stats.ItemsForaged,
+                    MonstersKilled = farmer.stats.MonstersKilled,
+                    QuestsCompleted = farmer.stats.QuestsCompleted,
+                    IndividualMoneyEarned = farmer.stats.IndividualMoneyEarned,
+                    All = all
+                };
+            }
+        }
+
+        public IReadOnlyList<string> MailReceived
+        {
+            get
+            {
+                Farmer? farmer = Resolve();
+                if (farmer?.mailReceived == null)
+                    return Array.Empty<string>();
+                return farmer.mailReceived.ToArray();
+            }
+        }
+
+        public IReadOnlyList<string> Mailbox
+        {
+            get
+            {
+                Farmer? farmer = Resolve();
+                if (farmer?.mailbox == null)
+                    return Array.Empty<string>();
+                return farmer.mailbox.ToArray();
+            }
+        }
 
         public int SkillLevel(string skill)
         {
@@ -307,6 +699,35 @@ namespace ValleyRain
                 {
                     if (item != null)
                         entries.Add($"{item.QualifiedItemId} x{item.Stack} ({item.DisplayName})");
+                }
+                return entries;
+            }
+        }
+
+        public IReadOnlyList<InventoryItemInfo> InventoryItems
+        {
+            get
+            {
+                Farmer? farmer = Resolve();
+                if (farmer?.Items == null)
+                    return Array.Empty<InventoryItemInfo>();
+
+                var entries = new List<InventoryItemInfo>();
+                for (int slot = 0; slot < farmer.Items.Count; slot++)
+                {
+                    Item? item = farmer.Items[slot];
+                    if (item == null)
+                        continue;
+
+                    entries.Add(new InventoryItemInfo
+                    {
+                        Slot = slot,
+                        ItemId = item.ItemId,
+                        QualifiedId = item.QualifiedItemId,
+                        Name = item.DisplayName,
+                        Stack = item.Stack,
+                        Quality = item.Quality
+                    });
                 }
                 return entries;
             }

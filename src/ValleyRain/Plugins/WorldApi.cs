@@ -23,6 +23,9 @@ namespace ValleyRain
         int AnimalCount { get; }
         int BuildingCount { get; }
 
+        /// <summary>Number of loose debris chunks (chopped wood, stones, dropped items...).</summary>
+        int DebrisCount { get; }
+
         IReadOnlyList<string> Farmers { get; }
         IReadOnlyList<string> Characters { get; }
         IReadOnlyList<string> Animals { get; }
@@ -50,9 +53,22 @@ namespace ValleyRain
     {
         IReadOnlyList<string> LocationNames { get; }
         int LocationCount { get; }
+
+        /// <summary>Live handles to every loaded location, in game order.</summary>
+        IReadOnlyList<ILocation> Locations { get; }
+
         bool Exists(string locationName);
         ILocation? Get(string locationName);
         ILocation Farm { get; }
+
+        /// <summary>Number of loose debris chunks in a location.</summary>
+        int DebrisCount(string locationName);
+
+        /// <summary>One-line descriptions of every debris chunk in a location.</summary>
+        IReadOnlyList<string> Debris(string locationName);
+
+        /// <summary>Removes every debris chunk in a location; returns the number removed. Requires <c>world</c>.</summary>
+        int ClearDebris(string locationName);
 
         /// <summary>Warps a player to a location tile. Returns null on success.</summary>
         string? Warp(string player, string locationName, int tileX, int tileY);
@@ -95,9 +111,11 @@ namespace ValleyRain
         string Id { get; }
         string QualifiedId { get; }
         string Name { get; }
+        string Description { get; }
         int Category { get; }
         string CategoryName { get; }
         int MaxStack { get; }
+        int Price { get; }
         bool IsPlaceable { get; }
     }
 
@@ -107,6 +125,12 @@ namespace ValleyRain
 
         /// <summary>Creates a throw-away instance to read name/category/stack limits.</summary>
         IItemInfo? Describe(string itemId);
+
+        /// <summary>
+        /// Searches every registered item type (objects, big craftables, weapons, tools,
+        /// hats, shirts, pants, boots, furniture...) by id or display name.
+        /// </summary>
+        IReadOnlyList<IItemInfo> Search(string? query, int limit = 50);
     }
 
     internal sealed class PluginItemInfo : IItemInfo
@@ -114,14 +138,24 @@ namespace ValleyRain
         public string Id { get; init; } = "";
         public string QualifiedId { get; init; } = "";
         public string Name { get; init; } = "";
+        public string Description { get; init; } = "";
         public int Category { get; init; }
         public string CategoryName { get; init; } = "";
         public int MaxStack { get; init; }
+        public int Price { get; init; }
         public bool IsPlaceable { get; init; }
     }
 
     internal sealed class PluginItemService : IItemService
     {
+        private static readonly string[] TypeIdentifiers =
+        {
+            "(O)", "(BC)", "(W)", "(T)", "(H)", "(S)", "(P)", "(B)", "(F)", "(TR)", "(FL)", "(WP)", "(M)"
+        };
+
+        private static readonly object CacheSync = new();
+        private static string[]? _allIds;
+
         public bool Exists(string itemId)
         {
             try
@@ -149,9 +183,11 @@ namespace ValleyRain
                     Id = item.ItemId,
                     QualifiedId = item.QualifiedItemId,
                     Name = item.DisplayName,
+                    Description = item.getDescription(),
                     Category = item.Category,
                     CategoryName = item.getCategoryName(),
                     MaxStack = item.maximumStackSize(),
+                    Price = item.salePrice(false),
                     IsPlaceable = item is StardewValley.Object
                 };
             }
@@ -159,6 +195,89 @@ namespace ValleyRain
             {
                 Log.Warn("Plugins", $"Could not describe item '{itemId}': {ex.Message}");
                 return null;
+            }
+        }
+
+        public IReadOnlyList<IItemInfo> Search(string? query, int limit = 50)
+        {
+            string needle = (query ?? "").Trim();
+            int max = Math.Clamp(limit, 1, 200);
+            var results = new List<IItemInfo>();
+
+            foreach (string qualified in AllIds())
+            {
+                try
+                {
+                    if (!ItemRegistry.Exists(qualified))
+                        continue;
+
+                    var data = ItemRegistry.GetData(qualified);
+                    if (data == null)
+                        continue;
+                    if (needle.Length > 0 &&
+                        !data.QualifiedItemId.Contains(needle, StringComparison.OrdinalIgnoreCase) &&
+                        !data.ItemId.Contains(needle, StringComparison.OrdinalIgnoreCase) &&
+                        !(data.DisplayName ?? "").Contains(needle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    results.Add(new PluginItemInfo
+                    {
+                        Id = data.ItemId,
+                        QualifiedId = data.QualifiedItemId,
+                        Name = data.DisplayName ?? "",
+                        Description = data.Description ?? "",
+                        Category = data.Category,
+                        CategoryName = "",
+                        MaxStack = 999,
+                        Price = 0,
+                        IsPlaceable = data.ItemType?.Identifier == "(O)" || data.ItemType?.Identifier == "(BC)"
+                    });
+                }
+                catch
+                {
+                    // Skip individual malformed entries instead of failing the whole search.
+                }
+
+                if (results.Count >= max)
+                    break;
+            }
+
+            return results
+                .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        private static IReadOnlyList<string> AllIds()
+        {
+            lock (CacheSync)
+            {
+                if (_allIds != null)
+                    return _allIds;
+
+                var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string identifier in TypeIdentifiers)
+                {
+                    try
+                    {
+                        var definition = ItemRegistry.GetTypeDefinition(identifier);
+                        if (definition == null)
+                            continue;
+                        foreach (string raw in definition.GetAllIds())
+                        {
+                            if (string.IsNullOrWhiteSpace(raw))
+                                continue;
+                            ids.Add(raw.StartsWith("(", StringComparison.Ordinal) ? raw : identifier + raw);
+                        }
+                    }
+                    catch
+                    {
+                        // Some item types are unavailable before content finishes loading.
+                    }
+                }
+                _allIds = ids.ToArray();
+                return _allIds;
             }
         }
     }
@@ -180,7 +299,47 @@ namespace ValleyRain
 
         public int LocationCount => Game1.locations.Count;
 
+        public IReadOnlyList<ILocation> Locations =>
+            Game1.locations.Where(location => location != null)
+                .Select(location => (ILocation)new PluginLocation(location, _access))
+                .ToArray();
+
         public bool Exists(string locationName) => Get(locationName) != null;
+
+        public int DebrisCount(string locationName) =>
+            Game1.getLocationFromName(locationName)?.debris.Count ?? 0;
+
+        public IReadOnlyList<string> Debris(string locationName)
+        {
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null || location.debris.Count == 0)
+                return Array.Empty<string>();
+
+            var entries = new List<string>();
+            foreach (Debris debris in location.debris)
+            {
+                if (debris == null)
+                    continue;
+                entries.Add($"{debris.debrisType.Value}/{debris.itemId.Value} x{Math.Max(1, debris.Chunks.Count)}");
+            }
+            return entries;
+        }
+
+        public int ClearDebris(string locationName)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return 0;
+
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null)
+                return 0;
+
+            int removed = location.debris.Count;
+            location.debris.Clear();
+            if (removed > 0)
+                Program.ActiveServer?.ResyncAlwaysActiveLocationsToAllPeers("plugin");
+            return removed;
+        }
 
         public ILocation? Get(string locationName)
         {
@@ -272,6 +431,8 @@ namespace ValleyRain
                 if (!_access.Has(PluginPermissions.World))
                     return;
                 Game1.netWorldState.Value.IsTimePaused = value;
+                Game1.netWorldState.Value.UpdateFromGame1();
+                GameInternals.Multiplayer.UpdateLate(forceSync: true);
             }
         }
 
@@ -347,6 +508,7 @@ namespace ValleyRain
                 if (!_access.Has(PluginPermissions.World))
                     return;
                 Game1.netWorldState.Value.WeatherForTomorrow = NormalizeWeather(value);
+                GameInternals.Multiplayer.UpdateLate(forceSync: true);
             }
         }
 
@@ -459,6 +621,7 @@ namespace ValleyRain
         public int ObjectCount => _location.objects.Count();
         public int AnimalCount => _location.animals.Count();
         public int BuildingCount => _location.buildings.Count;
+        public int DebrisCount => _location.debris.Count;
 
         public IReadOnlyList<string> Farmers =>
             _location.farmers.Where(farmer => farmer != null).Select(farmer => farmer.Name).ToArray();

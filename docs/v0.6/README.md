@@ -90,7 +90,7 @@ Source code lives in [`src/ValleyRain`](../../src/ValleyRain) alongside the head
 | `Program.Shutdown.cs` | Graceful shutdown and auto-save sequence |
 | `HeadlessContentManager.cs`, `HeadlessDisplayDevice.cs` | GUI-less texture / font mocks and `xTile` display device implementation |
 | `MockLidgrenMessageUtils.cs` | Network message construction helpers |
-| `../ValleyClient/` | Real-protocol-stack multi-process headless automated client and 9-stage regression test suite |
+| `../ValleyClient/` | Real-protocol-stack headless automation client: connect / join / chat / sleep / debris sync probe |
 | `deps/` | Core game assemblies and native compression libraries (`Stardew Valley.dll`, `MonoGame.Framework.dll`, `Lidgren.Network.dll`, `xTile.dll`, `liblwjgl_lz4`, etc.) |
 | `Content/` | Game data assets, **not tracked in git**; download from a `content-*` release or set via environment variable |
 
@@ -115,13 +115,22 @@ CLI flags and environment variables:
 - `VALLEY_GAME_PATH`: specifies a local Stardew Valley installation directory as a fallback for native dependencies and asset detection.
 - `--tui` / `--no-tui`: force the full-screen dashboard on or off; by default `Console.Tui` decides and it only starts on an interactive terminal.
 
-## Automated Headless Client Tests
+## Automated Headless Client
 
-The repository includes [`src/ValleyClient`](../../src/ValleyClient) to run a 9-stage multi-client end-to-end regression suite (covering concurrent lobby slot-claim protection, handshake ordering, lobby broadcast isolation, cabin furniture & indoor chest sync, public/private chat, `FarmerTeam` mutex & global inventory sync, cross-map warping, overnight shipping-bin earnings settlement, and shutdown save/reload):
+The repository includes [`src/ValleyClient`](../../src/ValleyClient), which reuses the server's GUI-less bootstrap and content manager and acts as a real-protocol-stack client for integration work:
 
 ```sh
-dotnet run --project src/ValleyClient/ValleyClient.csproj -- test
+# Connect to a local server and run the debris sync probe
+dotnet run --project src/ValleyClient/ValleyClient.csproj -- --server 127.0.0.1
+
+# Common options
+#   --server <host[:port]>   --content <path>   --item (O)388
+#   --chunks 4               --timeout 20       --no-spawn
+#   --chat <text>            --sleep <seconds>  --keep-alive <seconds>
+#   --name <name>            --spawn-client
 ```
+
+The client is a composable integration/probe tool rather than a fixed numbered regression suite; multi-client scenarios can be exercised by launching several instances from a script.
 
 ## Current Progress
 
@@ -134,7 +143,7 @@ Not yet complete: full gameplay simulation (farming, seasonal progression, NPCs,
 - Still requires `Content` assets (obtained from a `content-*` release).
 - Lacks full gameplay logic, so many in-game mechanics are not yet functional.
 - Relies heavily on reflection and mocking to bypass constructors and graphics checks, meaning **game updates can easily break compatibility**.
-- Contains hardcoded fallback paths in code (e.g., `D:\app\steam\...` in `Program.cs`); override them on other machines via `VALLEY_CONTENT_PATH` / `VALLEY_GAME_PATH`.
+- `Content` is auto-detected across the server folder, user folder, ProgramData, Steam libraries and the registry; override custom installs via `VALLEY_CONTENT_PATH` / `VALLEY_GAME_PATH`.
 
 ## FAQ
 

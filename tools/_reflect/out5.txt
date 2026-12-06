@@ -1,0 +1,3 @@
+﻿Loaded: Stardew Valley, Version=1.6.15.24356, Culture=neutral, PublicKeyToken=null
+
+### CharacterData: NOT FOUND

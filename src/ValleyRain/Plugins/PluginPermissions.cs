@@ -99,22 +99,41 @@ namespace ValleyRain
         }
     }
 
-    /// <summary>Commands a plugin may only run with <see cref="PluginPermissions.CommandsAdmin"/>.</summary>
+    /// <summary>
+    /// Permission gate for <c>RunCommand</c> / <c>Commands.Execute</c>. The required capability
+    /// is derived from the command's registered tier instead of a hardcoded name list, so
+    /// operator-only and console-only commands can never be reached with just <c>commands</c>.
+    /// </summary>
     internal static class PluginCommandGuard
     {
-        private static readonly HashSet<string> Privileged = new(StringComparer.OrdinalIgnoreCase)
+        public static string? Check(string commandLine, PluginAccess access)
         {
-            "stop", "shutdown", "quit", "plugins", "config", "settings", "kick", "ban", "unban",
-            "op", "deop", "save", "saves", "backup", "sleep", "setdate", "settime", "money",
-            "resync", "loglevel", "log"
-        };
+            if (!access.Has(PluginPermissions.Commands))
+                return "ERROR: " + access.Denied(PluginPermissions.Commands);
 
-        public static bool IsPrivileged(string commandLine)
-        {
-            string line = (commandLine ?? "").Trim().TrimStart('/');
-            int space = line.IndexOf(' ');
-            string head = space < 0 ? line : line[..space];
-            return Privileged.Contains(head);
+            string line = (commandLine ?? "")
+                .Replace("\uFEFF", "", StringComparison.Ordinal)
+                .Replace("\u200B", "", StringComparison.Ordinal)
+                .Trim()
+                .TrimStart('/')
+                .Trim();
+            if (line.Length == 0)
+                return null;
+
+            int end = 0;
+            while (end < line.Length && !char.IsWhiteSpace(line[end]))
+                end++;
+            string head = line[..end];
+
+            ServerCommand? command = Program.CommandRegistry.Find(head);
+            bool privileged = command != null &&
+                              (command.Scope == CommandScope.ConsoleOnly ||
+                               command.Permission >= CommandPermission.Operator);
+
+            if (privileged && !access.Has(PluginPermissions.CommandsAdmin))
+                return "ERROR: " + access.Denied(PluginPermissions.CommandsAdmin);
+
+            return null;
         }
     }
 }

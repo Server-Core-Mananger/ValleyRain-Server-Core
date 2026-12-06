@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="ValleyRain 命令参考：30 条命令的用法、权限、别名与示例。">
+  <meta name="description" content="ValleyRain 命令参考：32 条命令的用法、权限、别名与示例。">
   <meta name="theme-color" content="#0e1410">
   <title>命令参考 · ValleyRain Wiki</title>
   <link rel="stylesheet" href="assets/style.css">
@@ -47,7 +47,7 @@
     <main class="main" id="main">
       <h1>命令参考</h1>
       <p class="lead">
-        共 30 条命令。控制台直接输入，游戏内在聊天框加 <code>/</code>；
+        共 32 条命令。控制台直接输入，游戏内在聊天框加 <code>/</code>；
         除 <code>loglevel</code> 仅限控制台外，其余命令两端都可用。
       </p>
 
@@ -64,7 +64,7 @@
           <option value="operator">管理员</option>
           <option value="console">仅控制台</option>
         </select>
-        <span class="result-count" id="result-count">30 条</span>
+        <span class="result-count" id="result-count">32 条</span>
       </div>
 
       <section class="command-group" id="group-query">
@@ -276,6 +276,18 @@
               <tr><th>命令</th><th>权限</th><th>说明</th><th>用法与示例</th></tr>
             </thead>
             <tbody>
+              <tr data-perm="operator" data-search="plugins 插件 安装 更新 重载 启用 禁用 配置 统计 搜索 仓库 删除 vsp">
+                <td><span class="cmd-name"><code>plugins</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>列出、安装、更新、热重载、启停、配置、统计、搜索或删除 <code>.vsp</code> 插件。</td>
+                <td><code>plugins [list|install &lt;路径|URL|名字&gt;|update|reload|enable|disable|config|info|stats|search|repo|delete]</code><span class="example">例：<code>/plugins list</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="rules 规则 条件 动作 重载 执行 json">
+                <td><span class="cmd-name"><code>rules</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>查看、重载或手动执行 <code>rules/*.json</code> 中的服务器规则。</td>
+                <td><code>rules [list|reload|run &lt;名字&gt;]</code><span class="example">例：<code>/rules reload</code></span></td>
+              </tr>
               <tr data-perm="operator" data-search="config settings 配置 设置 修改 热生效 重启">
                 <td><span class="cmd-name"><code>config</code><span class="tag-new">新增</span></span><span class="alias">别名 settings</span></td>
                 <td><span class="perm perm-operator">管理员</span></td>
@@ -303,7 +315,7 @@
 
       <footer class="footer">
         <span>ValleyRain v0.6.14-alpha</span>
-        <span>共 30 条命令</span>
+        <span>共 32 条命令</span>
       </footer>
     </main>
   </div>

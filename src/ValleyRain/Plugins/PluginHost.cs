@@ -908,6 +908,9 @@ namespace ValleyRain
             private readonly PluginWorldService _world;
             private readonly PluginItemService _items;
             private readonly PluginFarmService _farm;
+            private readonly PluginNpcService _npcs;
+            private readonly PluginQuestService _quests;
+            private readonly PluginRecipeService _recipes;
             private readonly PluginServices _services;
             private readonly PluginSchedulerService _scheduler;
             private readonly PluginCommandService _commands;
@@ -924,9 +927,12 @@ namespace ValleyRain
                 _world = new PluginWorldService(_access);
                 _items = new PluginItemService();
                 _farm = new PluginFarmService(_access);
+                _npcs = new PluginNpcService();
+                _quests = new PluginQuestService(_access, _players);
+                _recipes = new PluginRecipeService(_access, _players);
                 _services = new PluginServices(plugin.Name);
-                _game = new PluginGameApi(_access, _players, _world);
                 _scheduler = new PluginSchedulerService(plugin.Name);
+                _game = new PluginGameApi(_access, _players, _world, _scheduler);
                 _commands = new PluginCommandService(plugin, _access);
                 Storage = new PluginStorage(DataDirectory, plugin.Name);
                 Messaging = new PluginMessaging(plugin.Name);
@@ -943,6 +949,9 @@ namespace ValleyRain
             public IWorldService World => _world;
             public IItemService Items => _items;
             public IFarmService Farm => _farm;
+            public INpcService Npcs => _npcs;
+            public IQuestService Quests => _quests;
+            public IRecipeService Recipes => _recipes;
             public IPluginServiceRegistry Services => _services;
             internal PluginServices ServiceRegistry => _services;
             public IPluginMetrics Metrics => PluginMetrics.SnapshotOrEmpty(_plugin.Name);
@@ -1011,7 +1020,9 @@ namespace ValleyRain
                 try
                 {
                     Directory.CreateDirectory(PluginDirectory);
-                    File.WriteAllText(path, JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
+                    string temp = path + ".tmp";
+                    File.WriteAllText(temp, JsonSerializer.Serialize(config, new JsonSerializerOptions { WriteIndented = true }));
+                    File.Move(temp, path, overwrite: true);
                     return true;
                 }
                 catch (Exception ex)
@@ -1038,6 +1049,7 @@ namespace ValleyRain
             public Guid ScheduleDaily(Action action) => PluginScheduler.ScheduleDaily(_plugin, Guard(action));
             public Guid ScheduleOnce(TimeSpan delay, Action action) => PluginScheduler.ScheduleOnce(_plugin, delay, Guard(action));
             public bool Cancel(Guid id) => PluginScheduler.Cancel(_plugin, id);
+            public void CancelAll() => PluginScheduler.CancelAll(_plugin);
             public int Count => PluginScheduler.CountFor(_plugin);
 
             private Action Guard(Action action) => () =>
@@ -1074,6 +1086,31 @@ namespace ValleyRain
                 CommandPermission permission = CommandPermission.Player,
                 params string[] aliases)
             {
+                if (!TryRegister(name, usage, description, handler, permission, aliases))
+                    Log.Warn("Plugins", $"Plugin '{_plugin.Name}' could not register command '{name}' (name or alias already in use).");
+            }
+
+            public bool TryRegister(
+                string name,
+                string usage,
+                string description,
+                Action<PluginCommandContext> handler,
+                CommandPermission permission = CommandPermission.Player,
+                params string[] aliases)
+            {
+                if (string.IsNullOrWhiteSpace(name) || handler == null)
+                    return false;
+
+                if (Program.CommandRegistry.Find(name) != null)
+                    return false;
+
+                string[] safeAliases = aliases ?? Array.Empty<string>();
+                foreach (string alias in safeAliases)
+                {
+                    if (!string.IsNullOrWhiteSpace(alias) && Program.CommandRegistry.Find(alias) != null)
+                        return false;
+                }
+
                 var command = new ServerCommand(
                     name,
                     usage,
@@ -1093,12 +1130,16 @@ namespace ValleyRain
                     },
                     permission,
                     CommandScope.All,
-                    aliases);
+                    safeAliases);
 
                 Program.CommandRegistry.Register(command);
                 _plugin._commands.Add(command);
                 Log.Debug("Plugins", $"{_plugin.Name} registered command '{name}'.");
+                return true;
             }
+
+            public bool Exists(string name) =>
+                !string.IsNullOrWhiteSpace(name) && Program.CommandRegistry.Find(name) != null;
 
             public bool Unregister(string name)
             {
@@ -1114,14 +1155,13 @@ namespace ValleyRain
 
             public string Execute(string commandLine)
             {
-                if (!_access.Has(PluginPermissions.Commands))
-                    return "ERROR: " + _access.Denied(PluginPermissions.Commands);
+                string? denied = PluginCommandGuard.Check(commandLine, _access);
+                if (denied != null)
+                    return denied;
 
                 string line = (commandLine ?? "").Trim().TrimStart('/');
                 if (line.Length == 0)
                     return "";
-                if (PluginCommandGuard.IsPrivileged(line) && !_access.Has(PluginPermissions.CommandsAdmin))
-                    return "ERROR: " + _access.Denied(PluginPermissions.CommandsAdmin);
 
                 var output = new StringCommandOutput();
                 Program.ExecuteCommand(line, CommandSource.Console, "Plugin:" + _plugin.Name, 0, output);

@@ -1,0 +1,14 @@
+﻿Loaded: Stardew Valley, Version=1.6.15.24356, Culture=neutral, PublicKeyToken=null
+
+### StardewValley.ItemTypeDefinitions.IItemDataDefinition  (base: )
+  PROP String Identifier { get; }
+  PROP String StandardDescriptor { get; }
+  METHOD Item CreateItem(ParsedItemData data)
+  METHOD Boolean Exists(String itemId)
+  METHOD IEnumerable<String> GetAllIds()
+  METHOD ParsedItemData GetData(String itemId)
+  METHOD ParsedItemData GetErrorData(String itemId)
+  METHOD Rectangle GetErrorSourceRect()
+  METHOD Texture2D GetErrorTexture()
+  METHOD String GetErrorTextureName()
+  METHOD Rectangle GetSourceRect(ParsedItemData data, Texture2D texture, Int32 spriteIndex)

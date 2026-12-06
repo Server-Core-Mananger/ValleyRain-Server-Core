@@ -217,7 +217,9 @@ namespace ExamplePlugin
             }
 
             ctx.Reply($"{player.Name} @ {player.LocationName} ({player.TileX:0},{player.TileY:0})");
-            ctx.Reply($"体力 {player.Stamina}/{player.MaxStamina}，金钱 {player.Money}，等级 {player.Level}");
+            ctx.Reply($"体力 {player.Stamina}/{player.MaxStamina}，生命 {player.Health}/{player.MaxHealth}" +
+                      $"{(player.IsExhausted ? "（力竭）" : "")}，金钱 {player.Money}，等级 {player.Level}");
+            ctx.Reply($"背包 {player.InventoryItems.Count} 格有物品");
             ctx.Reply($"耕种 {player.SkillLevel("farming")} · 采矿 {player.SkillLevel("mining")} · " +
                       $"觅食 {player.SkillLevel("foraging")} · 钓鱼 {player.SkillLevel("fishing")} · " +
                       $"战斗 {player.SkillLevel("combat")}");
