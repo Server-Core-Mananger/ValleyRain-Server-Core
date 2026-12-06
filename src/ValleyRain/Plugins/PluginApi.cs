@@ -2,10 +2,29 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace ValleyRain
 {
+    /// <summary>Plugin API version negotiated through <c>plugin.json</c>.</summary>
+    public static class PluginApiVersion
+    {
+        /// <summary>Current API generation. Plugins declaring a newer version are rejected.</summary>
+        public const int Current = 4;
+
+        /// <summary>Oldest API generation still accepted for backwards compatibility.</summary>
+        public const int MinSupported = 1;
+
+        public static bool IsCompatible(int apiVersion) =>
+            apiVersion <= 0 || (apiVersion >= MinSupported && apiVersion <= Current);
+
+        /// <summary>True for an accepted but outdated API generation; the host logs a warning.</summary>
+        public static bool IsDeprecated(int apiVersion) =>
+            apiVersion > 0 && apiVersion >= MinSupported && apiVersion < Current;
+    }
+
     /// <summary>
     /// Contract every ValleyRain plugin implements. Plugins are loaded from
     /// <c>plugins/&lt;name&gt;.vsp</c> and initialized once the server is ready
@@ -24,10 +43,31 @@ namespace ValleyRain
         void Shutdown();
     }
 
+    /// <summary>
+    /// Optional lifecycle hooks. Plugins may additionally implement this interface to receive
+    /// load/enable/disable/unload callbacks around <see cref="IValleyPlugin.Initialize"/> and
+    /// <see cref="IValleyPlugin.Shutdown"/>.
+    /// </summary>
+    public interface IPluginLifecycle
+    {
+        /// <summary>Called once after the context is created, before Initialize().</summary>
+        void OnLoad(IPluginContext context);
+
+        /// <summary>Called after Initialize() and whenever the plugin is re-enabled.</summary>
+        void OnEnable();
+
+        /// <summary>Called before Shutdown() when the plugin is disabled or unloaded.</summary>
+        void OnDisable();
+
+        /// <summary>Called after Shutdown(), before the load context is released.</summary>
+        void OnUnload();
+    }
+
     /// <summary>Services granted to a plugin by the host.</summary>
     public interface IPluginContext
     {
         string PluginName { get; }
+        int ApiVersion { get; }
         string PluginDirectory { get; }
 
         /// <summary>Writable directory for plugin data (<c>plugins/&lt;name&gt;/data</c>).</summary>
@@ -71,8 +111,23 @@ namespace ValleyRain
         /// <summary>Runtime counters for this plugin.</summary>
         IPluginMetrics Metrics { get; }
 
-        /// <summary>Plugin-scoped timers.</summary>
+        /// <summary>Plugin-scoped timers and main-thread/async helpers.</summary>
         ISchedulerService Scheduler { get; }
+
+        /// <summary>Permission nodes and per-player grants for this plugin.</summary>
+        IPermissionService PermissionService { get; }
+
+        /// <summary>Rectangular claims and access checks.</summary>
+        IClaimService Claims { get; }
+
+        /// <summary>Chest/container locks and access checks.</summary>
+        IContainerLockService ContainerLocks { get; }
+
+        /// <summary>Embedded assembly resources and plugin data files.</summary>
+        IResourceService Resources { get; }
+
+        /// <summary>JSON localization bundles from <c>lang/&lt;locale&gt;.json</c>.</summary>
+        ILocalizationService Localization { get; }
 
         /// <summary>Register, unregister and run server commands.</summary>
         ICommandService Commands { get; }
@@ -173,12 +228,38 @@ namespace ValleyRain
         /// <summary>Cancels every job owned by this plugin.</summary>
         void CancelAll();
 
+        /// <summary>Queues an action on the authoritative simulation thread.</summary>
+        void RunOnMainThread(Action action);
+
+        /// <summary>
+        /// Runs work on the thread pool. The action must not touch game state; use
+        /// <see cref="RunOnMainThread"/> for game mutations.
+        /// </summary>
+        Task RunAsync(Action action);
+
+        Task<T> RunAsync<T>(Func<T> action);
+
         int Count { get; }
+    }
+
+    /// <summary>Fluent command registration (Paper-style command builder).</summary>
+    public interface ICommandBuilder
+    {
+        ICommandBuilder Description(string description);
+        ICommandBuilder Usage(string usage);
+        ICommandBuilder Permission(string permissionNode);
+        ICommandBuilder Aliases(params string[] aliases);
+        ICommandBuilder Cooldown(TimeSpan cooldown);
+        ICommandBuilder Executor(Action<PluginCommandContext> handler);
+        bool Register();
     }
 
     /// <summary>Plugin-scoped command registration and execution.</summary>
     public interface ICommandService
     {
+        /// <summary>Creates a fluent command builder; call <see cref="ICommandBuilder.Register"/> to publish it.</summary>
+        ICommandBuilder Create(string name);
+
         void Register(
             string name,
             string usage,
@@ -303,6 +384,15 @@ namespace ValleyRain
     /// <summary>Events a plugin can subscribe to; unsubscribed automatically on unload.</summary>
     public interface IPluginEvents
     {
+        /// <summary>
+        /// Registers a priority-aware listener. Listeners run by <see cref="EventPriority"/>;
+        /// <paramref name="ignoreCancelled"/> skips events already cancelled by an earlier listener.
+        /// Dispose the returned token (or unload the plugin) to unsubscribe.
+        /// </summary>
+        IDisposable Subscribe<T>(Action<T> handler,
+            EventPriority priority = EventPriority.Normal,
+            bool ignoreCancelled = false);
+
         event Action<ServerStartedEventArgs>? ServerStarted;
         event Action<ServerStoppingEventArgs>? ServerStopping;
 
@@ -352,6 +442,13 @@ namespace ValleyRain
         event Action<BuildingCompletedEventArgs>? BuildingCompleted;
         event Action<PlayerPassedOutEventArgs>? PlayerPassedOut;
         event Action<FestivalEndedEventArgs>? FestivalEnded;
+
+        event Action<PluginLoadedEventArgs>? PluginLoaded;
+        event Action<PluginEnabledEventArgs>? PluginEnabled;
+        event Action<PluginDisabledEventArgs>? PluginDisabled;
+        event Action<PluginUnloadedEventArgs>? PluginUnloaded;
+        event Action<PlayerMovedEventArgs>? PlayerMoved;
+        event Action<ContainerOpenAttemptEventArgs>? ContainerOpenAttempt;
     }
 
     /// <summary>Context handed to a plugin-registered command.</summary>
@@ -398,11 +495,22 @@ namespace ValleyRain
     internal sealed class PluginEvents : IPluginEvents, IDisposable
     {
         private readonly List<Action> _cleanup = new();
+        private readonly Dictionary<(object? Target, System.Reflection.MethodInfo Method), Action> _legacyDetach = new();
         private readonly string _plugin;
 
         public PluginEvents(string pluginName)
         {
             _plugin = pluginName;
+        }
+
+        /// <summary>Registers a priority-aware listener through the plugin event bus.</summary>
+        public IDisposable Subscribe<T>(Action<T> handler,
+            EventPriority priority = EventPriority.Normal,
+            bool ignoreCancelled = false)
+        {
+            IDisposable subscription = PluginEventBus.Subscribe(_plugin, handler, priority, ignoreCancelled);
+            _cleanup.Add(subscription.Dispose);
+            return subscription;
         }
 
         /// <summary>Wraps a handler so metrics and exception isolation are per-plugin.</summary>
@@ -414,6 +522,7 @@ namespace ValleyRain
             Action<T> wrapped = args =>
             {
                 PluginMetrics.RecordEvent(_plugin);
+                long start = Stopwatch.GetTimestamp();
                 try
                 {
                     handler(args);
@@ -423,10 +532,25 @@ namespace ValleyRain
                     PluginMetrics.RecordEventError(_plugin, ex);
                     Log.Error("Plugins", $"'{_plugin}' handler for {typeof(T).Name} threw an exception", ex);
                 }
+                finally
+                {
+                    PluginMetrics.RecordEventDuration(_plugin, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                }
             };
 
             attach(wrapped);
             _cleanup.Add(() => detach(wrapped));
+            if (handler != null)
+                _legacyDetach[(handler.Target, handler.Method)] = () => detach(wrapped);
+        }
+
+        /// <summary>Detaches a handler added through the legacy <c>event</c> syntax.</summary>
+        private void Unsubscribe(Delegate? handler)
+        {
+            if (handler == null)
+                return;
+            if (_legacyDetach.Remove((handler.Target, handler.Method), out Action? detach))
+                detach();
         }
 
         public event Action<ServerStartedEventArgs>? ServerStarted
@@ -434,7 +558,7 @@ namespace ValleyRain
             add => Subscribe<ServerStartedEventArgs>(
                 handler => ServerEvents.ServerStarted += handler,
                 handler => ServerEvents.ServerStarted -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<ServerStoppingEventArgs>? ServerStopping
@@ -442,7 +566,7 @@ namespace ValleyRain
             add => Subscribe<ServerStoppingEventArgs>(
                 handler => ServerEvents.ServerStopping += handler,
                 handler => ServerEvents.ServerStopping -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<PlayerJoiningEventArgs>? PlayerJoining
@@ -450,7 +574,7 @@ namespace ValleyRain
             add => Subscribe<PlayerJoiningEventArgs>(
                 handler => ServerEvents.PlayerJoining += handler,
                 handler => ServerEvents.PlayerJoining -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<PlayerEventArgs>? PlayerJoined
@@ -458,7 +582,7 @@ namespace ValleyRain
             add => Subscribe<PlayerEventArgs>(
                 handler => ServerEvents.PlayerJoined += handler,
                 handler => ServerEvents.PlayerJoined -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<PlayerEventArgs>? PlayerLeft
@@ -466,7 +590,7 @@ namespace ValleyRain
             add => Subscribe<PlayerEventArgs>(
                 handler => ServerEvents.PlayerLeft += handler,
                 handler => ServerEvents.PlayerLeft -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<ChatMessageEventArgs>? ChatMessage
@@ -474,7 +598,7 @@ namespace ValleyRain
             add => Subscribe<ChatMessageEventArgs>(
                 handler => ServerEvents.ChatMessage += handler,
                 handler => ServerEvents.ChatMessage -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<DayStartedEventArgs>? DayStarted
@@ -482,7 +606,7 @@ namespace ValleyRain
             add => Subscribe<DayStartedEventArgs>(
                 handler => ServerEvents.DayStarted += handler,
                 handler => ServerEvents.DayStarted -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<DayEndingEventArgs>? DayEnding
@@ -490,7 +614,7 @@ namespace ValleyRain
             add => Subscribe<DayEndingEventArgs>(
                 handler => ServerEvents.DayEnding += handler,
                 handler => ServerEvents.DayEnding -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<SavingEventArgs>? Saving
@@ -498,7 +622,7 @@ namespace ValleyRain
             add => Subscribe<SavingEventArgs>(
                 handler => ServerEvents.Saving += handler,
                 handler => ServerEvents.Saving -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<SavedEventArgs>? Saved
@@ -506,7 +630,7 @@ namespace ValleyRain
             add => Subscribe<SavedEventArgs>(
                 handler => ServerEvents.Saved += handler,
                 handler => ServerEvents.Saved -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<TimeChangedEventArgs>? TimeChanged
@@ -514,7 +638,7 @@ namespace ValleyRain
             add => Subscribe<TimeChangedEventArgs>(
                 handler => ServerEvents.TimeChanged += handler,
                 handler => ServerEvents.TimeChanged -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<CommandEventArgs>? CommandExecuting
@@ -522,7 +646,7 @@ namespace ValleyRain
             add => Subscribe<CommandEventArgs>(
                 handler => ServerEvents.CommandExecuting += handler,
                 handler => ServerEvents.CommandExecuting -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<CommandEventArgs>? CommandExecuted
@@ -530,7 +654,7 @@ namespace ValleyRain
             add => Subscribe<CommandEventArgs>(
                 handler => ServerEvents.CommandExecuted += handler,
                 handler => ServerEvents.CommandExecuted -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<FestivalEventArgs>? FestivalStarted
@@ -538,7 +662,7 @@ namespace ValleyRain
             add => Subscribe<FestivalEventArgs>(
                 handler => ServerEvents.FestivalStarted += handler,
                 handler => ServerEvents.FestivalStarted -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<PlayerLocationChangedEventArgs>? PlayerLocationChanged
@@ -546,7 +670,7 @@ namespace ValleyRain
             add => Subscribe<PlayerLocationChangedEventArgs>(
                 handler => ServerEvents.PlayerLocationChanged += handler,
                 handler => ServerEvents.PlayerLocationChanged -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<PlayerWarpedEventArgs>? PlayerWarped
@@ -554,7 +678,7 @@ namespace ValleyRain
             add => Subscribe<PlayerWarpedEventArgs>(
                 handler => ServerEvents.PlayerWarped += handler,
                 handler => ServerEvents.PlayerWarped -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<MoneyChangedEventArgs>? MoneyChanged
@@ -562,7 +686,7 @@ namespace ValleyRain
             add => Subscribe<MoneyChangedEventArgs>(
                 handler => ServerEvents.MoneyChanged += handler,
                 handler => ServerEvents.MoneyChanged -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<PlayerHealthChangedEventArgs>? PlayerHealthChanged
@@ -570,7 +694,7 @@ namespace ValleyRain
             add => Subscribe<PlayerHealthChangedEventArgs>(
                 handler => ServerEvents.PlayerHealthChanged += handler,
                 handler => ServerEvents.PlayerHealthChanged -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<PlayerInventoryChangedEventArgs>? PlayerInventoryChanged
@@ -578,7 +702,7 @@ namespace ValleyRain
             add => Subscribe<PlayerInventoryChangedEventArgs>(
                 handler => ServerEvents.PlayerInventoryChanged += handler,
                 handler => ServerEvents.PlayerInventoryChanged -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<PlayerSkillLevelChangedEventArgs>? PlayerSkillLevelChanged
@@ -586,7 +710,7 @@ namespace ValleyRain
             add => Subscribe<PlayerSkillLevelChangedEventArgs>(
                 handler => ServerEvents.PlayerSkillLevelChanged += handler,
                 handler => ServerEvents.PlayerSkillLevelChanged -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<BuffsChangedEventArgs>? BuffsChanged
@@ -594,7 +718,7 @@ namespace ValleyRain
             add => Subscribe<BuffsChangedEventArgs>(
                 handler => ServerEvents.BuffsChanged += handler,
                 handler => ServerEvents.BuffsChanged -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<QuestCompletedEventArgs>? QuestCompleted
@@ -602,7 +726,7 @@ namespace ValleyRain
             add => Subscribe<QuestCompletedEventArgs>(
                 handler => ServerEvents.QuestCompleted += handler,
                 handler => ServerEvents.QuestCompleted -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<MachineReadyEventArgs>? MachineReady
@@ -610,7 +734,7 @@ namespace ValleyRain
             add => Subscribe<MachineReadyEventArgs>(
                 handler => ServerEvents.MachineReady += handler,
                 handler => ServerEvents.MachineReady -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<BuildingCompletedEventArgs>? BuildingCompleted
@@ -618,7 +742,7 @@ namespace ValleyRain
             add => Subscribe<BuildingCompletedEventArgs>(
                 handler => ServerEvents.BuildingCompleted += handler,
                 handler => ServerEvents.BuildingCompleted -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<PlayerPassedOutEventArgs>? PlayerPassedOut
@@ -626,7 +750,7 @@ namespace ValleyRain
             add => Subscribe<PlayerPassedOutEventArgs>(
                 handler => ServerEvents.PlayerPassedOut += handler,
                 handler => ServerEvents.PlayerPassedOut -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
         }
 
         public event Action<FestivalEndedEventArgs>? FestivalEnded
@@ -634,7 +758,55 @@ namespace ValleyRain
             add => Subscribe<FestivalEndedEventArgs>(
                 handler => ServerEvents.FestivalEnded += handler,
                 handler => ServerEvents.FestivalEnded -= handler, value);
-            remove { }
+            remove => Unsubscribe(value);
+        }
+
+        public event Action<PluginLoadedEventArgs>? PluginLoaded
+        {
+            add => Subscribe<PluginLoadedEventArgs>(
+                handler => ServerEvents.PluginLoaded += handler,
+                handler => ServerEvents.PluginLoaded -= handler, value);
+            remove => Unsubscribe(value);
+        }
+
+        public event Action<PluginEnabledEventArgs>? PluginEnabled
+        {
+            add => Subscribe<PluginEnabledEventArgs>(
+                handler => ServerEvents.PluginEnabled += handler,
+                handler => ServerEvents.PluginEnabled -= handler, value);
+            remove => Unsubscribe(value);
+        }
+
+        public event Action<PluginDisabledEventArgs>? PluginDisabled
+        {
+            add => Subscribe<PluginDisabledEventArgs>(
+                handler => ServerEvents.PluginDisabled += handler,
+                handler => ServerEvents.PluginDisabled -= handler, value);
+            remove => Unsubscribe(value);
+        }
+
+        public event Action<PluginUnloadedEventArgs>? PluginUnloaded
+        {
+            add => Subscribe<PluginUnloadedEventArgs>(
+                handler => ServerEvents.PluginUnloaded += handler,
+                handler => ServerEvents.PluginUnloaded -= handler, value);
+            remove => Unsubscribe(value);
+        }
+
+        public event Action<PlayerMovedEventArgs>? PlayerMoved
+        {
+            add => Subscribe<PlayerMovedEventArgs>(
+                handler => ServerEvents.PlayerMoved += handler,
+                handler => ServerEvents.PlayerMoved -= handler, value);
+            remove => Unsubscribe(value);
+        }
+
+        public event Action<ContainerOpenAttemptEventArgs>? ContainerOpenAttempt
+        {
+            add => Subscribe<ContainerOpenAttemptEventArgs>(
+                handler => ServerEvents.ContainerOpenAttempt += handler,
+                handler => ServerEvents.ContainerOpenAttempt -= handler, value);
+            remove => Unsubscribe(value);
         }
 
         public void Dispose()

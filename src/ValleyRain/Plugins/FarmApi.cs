@@ -368,6 +368,10 @@ namespace ValleyRain
                     quality = 2;
                 else if (random.NextDouble() < doubleChance)
                     quality = 1;
+
+                // Deluxe fertilizer guarantees at least silver quality in vanilla.
+                if (boost >= 3 && quality < 2)
+                    quality = 2;
             }
             catch (Exception ex)
             {

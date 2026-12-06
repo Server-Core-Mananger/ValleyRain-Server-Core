@@ -38,6 +38,32 @@ namespace ValleyRain
         private readonly Dictionary<NetConnection, long> _farmersByPeer = new();
         private readonly HashSet<NetConnection> _waitingForAvailabilityLobby = new();
 
+        private long _packetsSent;
+        private long _packetsReceived;
+        private long _bytesSent;
+        private long _bytesReceived;
+        private long _sampleMs;
+        private long _sampleSent;
+        private long _sampleReceived;
+
+        /// <summary>Cumulative Lidgren packets/messages sent to clients.</summary>
+        public long PacketsSent => _packetsSent;
+
+        /// <summary>Cumulative inbound Lidgren messages received.</summary>
+        public long PacketsReceived => _packetsReceived;
+
+        /// <summary>Approximate bytes sent to clients.</summary>
+        public long BytesSent => _bytesSent;
+
+        /// <summary>Approximate bytes received from clients.</summary>
+        public long BytesReceived => _bytesReceived;
+
+        /// <summary>Most recent outbound bandwidth sample in KB/s.</summary>
+        public double LastSentKBps { get; private set; }
+
+        /// <summary>Most recent inbound bandwidth sample in KB/s.</summary>
+        public double LastReceivedKBps { get; private set; }
+
         public HeadlessGameServer(NetServer netServer)
         {
             _netServer = netServer;
@@ -115,6 +141,8 @@ namespace ValleyRain
             NetIncomingMessage? inc;
             while ((inc = _netServer.ReadMessage()) != null)
             {
+                _packetsReceived++;
+                _bytesReceived += inc.LengthBytes;
                 try
                 {
                     switch (inc.MessageType)
@@ -165,6 +193,8 @@ namespace ValleyRain
         /// </summary>
         public void sendMessages()
         {
+            var perConnection = new Dictionary<NetConnection, List<OutgoingMessage>>();
+
             foreach (Farmer farmer in Game1.otherFarmers.Values)
             {
                 if (farmer.messageQueue.Count == 0)
@@ -173,23 +203,101 @@ namespace ValleyRain
                 if (_peersByFarmer.TryGetValue(farmer.UniqueMultiplayerID, out NetConnection? conn) &&
                     conn.Status == NetConnectionStatus.Connected)
                 {
-                    foreach (OutgoingMessage outMsg in farmer.messageQueue)
-                        SendRaw(conn, outMsg);
+                    AddQueued(perConnection, conn, farmer.messageQueue);
                 }
                 farmer.messageQueue.Clear();
             }
 
             if (Game1.player != null && Game1.player.messageQueue.Count > 0)
             {
-                foreach (OutgoingMessage outMsg in Game1.player.messageQueue)
+                foreach (var kvp in _peersByFarmer)
                 {
-                    foreach (var kvp in _peersByFarmer)
-                    {
-                        if (kvp.Value.Status == NetConnectionStatus.Connected)
-                            SendRaw(kvp.Value, outMsg);
-                    }
+                    if (kvp.Value.Status == NetConnectionStatus.Connected)
+                        AddQueued(perConnection, kvp.Value, Game1.player.messageQueue);
                 }
                 Game1.player.messageQueue.Clear();
+            }
+
+            foreach (var kvp in perConnection)
+                SendBatched(kvp.Key, kvp.Value);
+        }
+
+        private static void AddQueued(
+            Dictionary<NetConnection, List<OutgoingMessage>> map,
+            NetConnection conn,
+            IEnumerable<OutgoingMessage> messages)
+        {
+            if (!map.TryGetValue(conn, out List<OutgoingMessage>? list))
+            {
+                list = new List<OutgoingMessage>();
+                map[conn] = list;
+            }
+            list.AddRange(messages);
+        }
+
+        /// <summary>
+        /// Packs several protocol messages into one Lidgren datagram. Stardew's receive loop reads
+        /// multiple messages per packet, so this is wire-compatible and lowers per-packet overhead.
+        /// Large messages still fragment at the transport layer when they exceed the batch size.
+        /// </summary>
+        private void SendBatched(NetConnection conn, List<OutgoingMessage> messages)
+        {
+            if (messages.Count == 0)
+                return;
+
+            int maxBatchBytes = Math.Max(600, ServerConfig.Current.Network.MaximumTransmissionUnit - 200);
+            NetOutgoingMessage? batch = null;
+
+            foreach (OutgoingMessage message in messages)
+            {
+                batch ??= _netServer.CreateMessage();
+                MockLidgrenMessageUtils.WriteMessage(message, batch);
+
+                if (batch.LengthBytes >= maxBatchBytes)
+                {
+                    _packetsSent++;
+                    _bytesSent += batch.LengthBytes;
+                    _netServer.SendMessage(batch, conn, NetDeliveryMethod.ReliableOrdered);
+                    batch = null;
+                }
+            }
+
+            if (batch != null)
+            {
+                _packetsSent++;
+                _bytesSent += batch.LengthBytes;
+                _netServer.SendMessage(batch, conn, NetDeliveryMethod.ReliableOrdered);
+            }
+        }
+
+        /// <summary>Samples bytes/second and logs a warning above <c>Network.BandwidthWarnKBps</c>.</summary>
+        public void SampleBandwidth(long nowMs)
+        {
+            if (_sampleMs == 0)
+            {
+                _sampleMs = nowMs;
+                _sampleSent = _bytesSent;
+                _sampleReceived = _bytesReceived;
+                return;
+            }
+
+            long deltaMs = nowMs - _sampleMs;
+            if (deltaMs <= 0)
+                return;
+
+            double sentKbps = (_bytesSent - _sampleSent) * 1000.0 / deltaMs / 1024.0;
+            double receivedKbps = (_bytesReceived - _sampleReceived) * 1000.0 / deltaMs / 1024.0;
+            _sampleMs = nowMs;
+            _sampleSent = _bytesSent;
+            _sampleReceived = _bytesReceived;
+            LastSentKBps = sentKbps;
+            LastReceivedKBps = receivedKbps;
+
+            int warn = ServerConfig.Current.Network.BandwidthWarnKBps;
+            if (warn > 0 && sentKbps + receivedKbps >= warn)
+            {
+                Log.Warn("Net",
+                    $"带宽告警：发送 {sentKbps:F1} KB/s，接收 {receivedKbps:F1} KB/s（阈值 {warn} KB/s，在线 {ActivePeerCount}）。");
             }
         }
 
@@ -498,9 +606,38 @@ namespace ValleyRain
                 return;
             }
 
-            if (!Game1.netWorldState.Value.farmhandData.ContainsKey(id))
+            if (!Game1.netWorldState.Value.farmhandData.FieldDict.TryGetValue(id, out NetRef<Farmer>? storedFarmhand) ||
+                storedFarmhand.Value == null)
             {
                 Log.Warn("Join", $"Rejecting unknown farmhand ID {id} (not in world farmhandData).");
+                SendAvailableFarmhandsToConnection(sender);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(joiningFarmer.Name))
+            {
+                Log.Warn("Join", $"Rejecting farmhand {id}: the client did not supply a farmer name.");
+                SendAvailableFarmhandsToConnection(sender);
+                return;
+            }
+
+            // An unclaimed cabin slot starts with an empty name; the client is allowed to create
+            // its character there. A slot that already has a name is an existing identity, so a
+            // mismatched client name must be rejected instead of being trusted.
+            bool storedNameWasPresent = !string.IsNullOrWhiteSpace(storedFarmhand.Value.Name);
+            if (storedNameWasPresent &&
+                !string.Equals(storedFarmhand.Value.Name, joiningFarmer.Name, StringComparison.Ordinal))
+            {
+                Log.Warn("Join", $"Rejecting farmhand {id}: client name '{joiningFarmer.Name}' does not match " +
+                                 $"the saved farmer '{storedFarmhand.Value.Name}'.");
+                SendAvailableFarmhandsToConnection(sender);
+                return;
+            }
+
+            if (!AccessControl.IsWhitelisted(id, joiningFarmer.Name))
+            {
+                Log.Warn("Join", $"Rejecting farmhand '{joiningFarmer.Name}' ({id}): not on the whitelist.");
+                ServerChat.SendTo(id, "你不在服务器白名单中，无法加入。");
                 SendAvailableFarmhandsToConnection(sender);
                 return;
             }
@@ -536,6 +673,7 @@ namespace ValleyRain
             _peersByFarmer[id] = sender;
             _farmersByPeer[sender] = id;
             _waitingForAvailabilityLobby.Remove(sender);
+            AccessControl.OnJoin(id);
 
             Game1.updateCellarAssignments();
             mp.addPlayer(farmerRoot);
@@ -582,13 +720,15 @@ namespace ValleyRain
             Log.Info("Join", $"Approved farmhand '{joiningFarmer.Name}' ({id}) at home='{joiningFarmer.homeLocation.Value}' (active={_peersByFarmer.Count}).");
 
             OnPlayerJoined(joiningFarmer, id);
+            // Only bind a pre-authorized name-only operator when the slot already carried that
+            // exact name. A freshly named slot must never bind a client-supplied name.
+            if (storedNameWasPresent)
+                OpStore.BindId(joiningFarmer.Name, id);
         }
 
         /// <summary>Announces a join, applies the configured welcome/MOTD, and notifies plugins.</summary>
         private void OnPlayerJoined(Farmer farmer, long farmerId)
         {
-            OpStore.BindId(farmer.Name, farmerId);
-
             ServerEvents.RaisePlayerJoined(new PlayerEventArgs
             {
                 PlayerName = farmer.Name,
@@ -613,6 +753,7 @@ namespace ValleyRain
         private void ProcessAuthenticatedClientMessage(IncomingMessage message)
         {
             Multiplayer mp = GameInternals.Multiplayer;
+            AccessControl.NotifyActivity(message.FarmerID);
 
             if (Log.IsEnabled(LogLevel.Debug))
                 Log.Debug("Net", $"<- type={message.MessageType} farmer={message.FarmerID} bytes={(message.Data?.Length ?? 0)}");
@@ -804,6 +945,13 @@ namespace ValleyRain
                 return;
             }
 
+            if (AccessControl.IsMuted(message.FarmerID, senderName))
+            {
+                Log.Info("Chat", $"<{senderName}> {chatText} (muted, dropped)");
+                ServerChat.SendTo(message.FarmerID, "你已被禁言，无法发送聊天消息。");
+                return;
+            }
+
             var chatEvent = new ChatMessageEventArgs
             {
                 PlayerName = senderName,
@@ -906,6 +1054,7 @@ namespace ValleyRain
 
             _farmersByPeer.Remove(conn);
             _peersByFarmer.Remove(farmerId);
+            AccessControl.OnLeave(farmerId);
 
             Game1.otherFarmers.TryGetValue(farmerId, out Farmer? disconnectedFarmer);
 
@@ -988,6 +1137,8 @@ namespace ValleyRain
         {
             NetOutgoingMessage lidgrenMsg = _netServer.CreateMessage();
             MockLidgrenMessageUtils.WriteMessage(message, lidgrenMsg);
+            _packetsSent++;
+            _bytesSent += lidgrenMsg.LengthBytes;
             _netServer.SendMessage(lidgrenMsg, conn, NetDeliveryMethod.ReliableOrdered);
         }
 

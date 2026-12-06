@@ -20,6 +20,7 @@ namespace ValleyRain
             public long IntervalMs;
             public long NextRunMs;
             public bool RunOnce;
+            public bool Cancelled;
             public Action Action = () => { };
         }
 
@@ -30,12 +31,22 @@ namespace ValleyRain
             public Action Action = () => { };
         }
 
-        private static readonly List<Job> _jobs = new();
+        private static readonly object Sync = new();
+        private static readonly Dictionary<Guid, Job> _jobs = new();
+        private static readonly PriorityQueue<Job, long> _queue = new();
         private static readonly List<DailyJob> _daily = new();
         private static bool _hooked;
 
-        public static int CountFor(string plugin) =>
-            _jobs.Count(job => job.Plugin == plugin) + _daily.Count(job => job.Plugin == plugin);
+        public static int CountFor(string plugin)
+        {
+            lock (Sync)
+            {
+                return _jobs.Values.Count(job =>
+                           string.Equals(job.Plugin, plugin, StringComparison.OrdinalIgnoreCase)) +
+                       _daily.Count(job =>
+                           string.Equals(job.Plugin, plugin, StringComparison.OrdinalIgnoreCase));
+            }
+        }
 
         public static Guid Schedule(string plugin, TimeSpan interval, Action action)
         {
@@ -51,7 +62,11 @@ namespace ValleyRain
                 NextRunMs = Environment.TickCount64 + ms,
                 Action = action
             };
-            _jobs.Add(job);
+            lock (Sync)
+            {
+                _jobs[job.Id] = job;
+                _queue.Enqueue(job, job.NextRunMs);
+            }
             return job.Id;
         }
 
@@ -60,10 +75,13 @@ namespace ValleyRain
             if (action == null)
                 throw new ArgumentNullException(nameof(action));
 
-            HookDayStarted();
-            var job = new DailyJob { Id = Guid.NewGuid(), Plugin = plugin, Action = action };
-            _daily.Add(job);
-            return job.Id;
+            lock (Sync)
+            {
+                HookDayStarted();
+                var job = new DailyJob { Id = Guid.NewGuid(), Plugin = plugin, Action = action };
+                _daily.Add(job);
+                return job.Id;
+            }
         }
 
         /// <summary>Schedules an action that runs once after the given delay.</summary>
@@ -82,44 +100,83 @@ namespace ValleyRain
                 RunOnce = true,
                 Action = action
             };
-            _jobs.Add(job);
+            lock (Sync)
+            {
+                _jobs[job.Id] = job;
+                _queue.Enqueue(job, job.NextRunMs);
+            }
             return job.Id;
         }
 
         public static bool Cancel(string plugin, Guid id)
         {
-            int removed = _jobs.RemoveAll(job => job.Id == id && job.Plugin == plugin);
-            removed += _daily.RemoveAll(job => job.Id == id && job.Plugin == plugin);
-            return removed > 0;
+            lock (Sync)
+            {
+                if (!_jobs.TryGetValue(id, out Job? job) ||
+                    !string.Equals(job.Plugin, plugin, StringComparison.OrdinalIgnoreCase))
+                {
+                    return _daily.RemoveAll(item =>
+                        item.Id == id && string.Equals(item.Plugin, plugin, StringComparison.OrdinalIgnoreCase)) > 0;
+                }
+
+                job.Cancelled = true;
+                _jobs.Remove(id);
+                return true;
+            }
         }
 
         public static void CancelAll(string plugin)
         {
-            _jobs.RemoveAll(job => job.Plugin == plugin);
-            _daily.RemoveAll(job => job.Plugin == plugin);
+            lock (Sync)
+            {
+                foreach (Guid id in _jobs.Values
+                             .Where(job => string.Equals(job.Plugin, plugin, StringComparison.OrdinalIgnoreCase))
+                             .Select(job => job.Id)
+                             .ToArray())
+                {
+                    if (_jobs.Remove(id, out Job? job))
+                        job.Cancelled = true;
+                }
+                _daily.RemoveAll(job => string.Equals(job.Plugin, plugin, StringComparison.OrdinalIgnoreCase));
+            }
         }
 
         /// <summary>Runs due interval jobs; called once per simulation tick.</summary>
         public static void Tick()
         {
-            if (_jobs.Count == 0)
-                return;
-
-            long now = Environment.TickCount64;
-            foreach (Job job in _jobs.ToArray())
+            var dueJobs = new List<Job>();
+            lock (Sync)
             {
-                if (now < job.NextRunMs)
-                    continue;
+                if (_queue.Count == 0)
+                    return;
 
-                if (job.RunOnce)
+                long now = Environment.TickCount64;
+                while (_queue.TryPeek(out Job? job, out long due) && due <= now)
                 {
-                    _jobs.Remove(job);
-                }
-                else
-                {
-                    job.NextRunMs = now + job.IntervalMs;
-                }
+                    _queue.Dequeue();
+                    if (job.Cancelled)
+                        continue;
 
+                    if (!_jobs.TryGetValue(job.Id, out Job? current) || !ReferenceEquals(current, job))
+                        continue;
+
+                    if (job.RunOnce)
+                    {
+                        _jobs.Remove(job.Id);
+                    }
+                    else
+                    {
+                        job.NextRunMs = now + job.IntervalMs;
+                        _queue.Enqueue(job, job.NextRunMs);
+                    }
+
+                    dueJobs.Add(job);
+                }
+            }
+
+            // Run actions outside the lock: a plugin may schedule/cancel jobs from its callback.
+            foreach (Job job in dueJobs)
+            {
                 try
                 {
                     job.Action();
@@ -141,7 +198,13 @@ namespace ValleyRain
 
         private static void RunDaily()
         {
-            foreach (DailyJob job in _daily.ToArray())
+            DailyJob[] jobs;
+            lock (Sync)
+            {
+                jobs = _daily.ToArray();
+            }
+
+            foreach (DailyJob job in jobs)
             {
                 try
                 {

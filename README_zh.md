@@ -14,6 +14,12 @@
   &nbsp;·&nbsp;
   <a href="docs/plugin-api.md">插件 API</a>
   &nbsp;·&nbsp;
+  <a href="docs/plugin-capabilities.md">插件能力</a>
+  &nbsp;·&nbsp;
+  <a href="docs/plugin-development-guide.md">开发规范</a>
+  &nbsp;·&nbsp;
+  <a href="docs/wiki/plugins.html">插件 Wiki</a>
+  &nbsp;·&nbsp;
   <a href="NOTICE">版权说明</a>
 </p>
 

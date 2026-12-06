@@ -1,6 +1,6 @@
 # ValleyRain 项目概览
 
-> 本文档基于当前工作区代码（`v0.6.14-alpha`，插件 API v3）整理，面向后续开发、调试与优化。
+> 本文档基于当前工作区代码（`v0.6.14-alpha`，插件 API v4）整理，面向后续开发、调试与优化。
 > 最后核对：2026-12-06；`dotnet build ValleyRain.slnx -c Release` 与 4 个示例插件的 Release 构建均通过（0 警告 / 0 错误）。
 
 ---
@@ -19,7 +19,7 @@
 | 存档管理 | 直接读写游戏标准 XML 存档到服务端 `saves/`，支持世界选择、原子保存、zip 备份回滚 |
 | 运维终端 | 全屏 TUI 仪表盘（状态栏 / 玩家列表 / 日志 / 命令输入）与纯滚动日志双模式 |
 | 命令与权限 | 32 条内置命令，Player / Operator / Console 三层权限，`ops.json` 持久化管理员 |
-| 插件系统 | 自有 `.vsp` 插件包、隔离加载、热重载、17 个事件、定时任务、权限、存储、仓库与在线更新 |
+| 插件系统 | 自有 `.vsp` 插件包、隔离加载、热重载、32 个事件、优先级监听器、生命周期钩子、权限节点、资源/本地化、异步调度、圈地与锁箱、仓库与在线更新 |
 | 规则引擎 | `rules/*.json` 条件 + 动作，无需编译即可扩展服务端行为 |
 | 自动化客户端 | `src/ValleyClient` 无头协议客户端，用于端到端联调与掉落物/同步验证 |
 
@@ -175,7 +175,7 @@ ValleyRain/
 | :--- | :--- |
 | 服务端版本 | `0.6.14` |
 | 展示版本 | `0.6.14-alpha` |
-| 插件 API | v3 |
+| 插件 API | v4 |
 | 目标框架 | `net8.0` |
 | 游戏资源版本 | Content `G1.6.15` |
 
@@ -227,20 +227,32 @@ ValleyRain/
 | `PluginHost.cs` | 扫描/加载/卸载/热重载 `.vsp`，依赖排序、状态与统计 |
 | `PluginManifest.cs` | `plugin.json` 清单解析与校验 |
 | `PluginPackage.cs` | ZIP 包读取、程序集与私有依赖、`AssemblyLoadContext` 引用计数 |
-| `PluginInstaller.cs` / `PluginRepository.cs` | 本地/URL/仓库安装、更新检查与原子替换 |
-| `PluginPermissions.cs` | `chat` / `players` / `world` / `commands` / `commands.admin` / `*` 运行时校验 |
+| `PluginInstaller.cs` / `PluginRepository.cs` | 本地/URL/仓库安装、`sha256` 校验、更新检查与原子替换 |
+| `PluginPermissions.cs` | `chat` / `players` / `world` / `commands` / `commands.admin` / `*` 运行时校验；命令权限按注册表判定 |
 | `PluginStorage.cs` | `data/storage.json` 键值持久化（原子写） |
-| `PluginScheduler.cs` | 间隔 / 一次性 / 每日任务 |
-| `PluginMetrics.cs` | 加载耗时、事件/命令/任务次数与异常、最后错误 |
+| `PluginScheduler.cs` | 间隔 / 一次性 / 每日任务，最小堆调度 |
+| `PluginMetrics.cs` | 加载耗时、事件/命令/任务次数、耗时与异常、最后错误 |
 | `PluginBus.cs` | 插件间发布订阅（同步派发、异常隔离） |
-| `ServerEvents.cs` | 17 个服务端事件（开服/关服、加入/离开、聊天、昼夜、存档、节日、传送、金币等） |
-| `GameApi.cs` / `PlayerApi.cs` / `WorldApi.cs` / `FarmApi.cs` | 扁平门面与玩家/世界/农场（作物、树木、动物、机器、建筑、邮件）API |
+| `ServerEvents.cs` | 32 个服务端事件（开服/关服、加入/离开、聊天、昼夜、存档、节日、传送、金币、生命/背包/技能/Buff/任务/机器/建筑/昏倒、玩家移动、开箱、插件生命周期等） |
+| `PluginGameWatcher.cs` | 1 秒状态观察器，派生生命/背包/技能/Buff/任务/机器/建筑/节日/移动/开箱事件 |
+| `PluginEventBus.cs` | 优先级监听器（Lowest…Monitor）、取消感知、异常隔离 |
+| `PluginPackageWatcher.cs` | `plugins/*.vsp` 文件监视、防抖自动热重载 |
+| `PluginRateLimiter.cs` | 插件命令/聊天每分钟限流 |
+| `PermissionApi.cs` | 权限节点注册、玩家授权/撤销、OP 放行 |
+| `ResourceApi.cs` | 内嵌资源、数据文件、本地化语言包 |
+| `ProtectionApi.cs` | 圈地、箱子锁、成员与访问检查 |
+| `PluginResult.cs` | 结构化结果与错误码 |
+| `GameApi.cs` / `PlayerApi.cs` / `WorldApi.cs` / `FarmApi.cs` / `NpcApi.cs` / `QuestApi.cs` / `RecipeApi.cs` | 扁平门面与玩家/世界/农场/NPC/任务/配方 API |
 | `PluginGameActions.cs` | 插件动作适配（踢人、传送、给物品、天气、时间等） |
 | `RulesEngine.cs` | `rules/*.json` 事件 + 条件 + 动作，热重载，无编译扩展 |
 
-插件能力要点：`.vsp` ZIP 容器、多插件包、依赖 `Name>=1.2.0`、最低服务端版本、隔离加载、`plugins reload/install/update/enable/disable/config/info/stats/search/repo/delete`、示例工程与 `tools/pack-plugin.ps1`。
+插件能力要点：`.vsp` ZIP 容器、多插件包、依赖 `Name>=1.2.0`、最低服务端版本、隔离加载、`plugins reload/install/update/enable/disable/config/info/stats/doctor/search/repo/delete`、自动热重载、更新回滚、示例工程、`tools/pack-plugin.ps1` 与 `docs/plugin.schema.json`。
 
-API 细节（v3 修订）：玩家生命/力竭/恢复与结构化背包、地点列表与掉落物观察/清理、真实时钟状态、`IGameApi` 名字/联机 ID 双重重载、调度器 `CancelAll`、命令 `TryRegister/Exists` 与基于注册表的权限判定、存储 `Clear`、插件配置原子写。
+API 细节（v4 扩展）：玩家生命/力竭/恢复、结构化背包、Buff/装备/职业/技能经验/原版统计/邮件、地点列表与掉落物观察/清理、真实时钟状态、`IGameApi` 名字/联机 ID 双重重载、NPC 资料/生日/日程/礼物喜好、任务查询与增删完成、制作/烹饪配方与全物品类型搜索、调度器 `CancelAll`、命令 `TryRegister/Exists` 与基于注册表的权限判定、存储 `Clear`、插件配置原子写。
+
+事件扩展：`PlayerHealthChanged`、`PlayerInventoryChanged`、`PlayerSkillLevelChanged`、`BuffsChanged`、`QuestCompleted`、`MachineReady`、`BuildingCompleted`、`PlayerPassedOut`、`FestivalEnded`，由 1 秒轮询观察器在模拟线程派发。
+
+插件系统优化：`Plugins.AutoReload` 文件监视热重载、更新失败自动回滚、仓库 `sha256` 下载校验、`RequireExplicitPermissions` 显式权限模式、命令/聊天限流、`PluginAudit` 命令审计、调度器最小堆、事件/命令/任务耗时统计、`plugins doctor` 诊断、`plugin.schema.json` 与打包脚本校验。
 
 ### 6.5 无头自动化客户端
 
@@ -266,7 +278,7 @@ API 细节（v3 修订）：玩家生命/力竭/恢复与结构化背包、地�
 | `Paths` | `ContentPath=""`（自动探测）、`SavesDirectory="saves"`、`WorldSave=""`（最新存档）、`AskForWorldOnStartup=true` |
 | `Logging` | `MinimumLevel="Info"` |
 | `Host` | `AutoSleep="players"`、`SleepTime=2400`、`WelcomeMessage`、`Motd`、`AnnounceJoinLeave=true` |
-| `Plugins` | `Enabled=true`、`Directory="plugins"`、`Disabled=[]` |
+| `Plugins` | `Enabled=true`、`Directory="plugins"`、`Disabled=[]`、`RequireExplicitPermissions=false`、`AutoReload=false`、`CommandsPerMinute=0`、`ChatsPerMinute=0` |
 | `Console` | `Tui=true` |
 | `Backup` | `Enabled=false`、`OnStartup=true`、`IntervalMinutes=0`、`Keep=7`、`Directory="backups"` |
 
@@ -417,4 +429,4 @@ netsh advfirewall firewall add rule name="ValleyRain" dir=in action=allow protoc
 | 规则引擎 | [RulesEngine.cs](../src/ValleyRain/Plugins/RulesEngine.cs)、[示例](../samples/rules/example.json) |
 | 无头客户端 | [ValleyClient/Program.cs](../src/ValleyClient/Program.cs) |
 | 构建发布 | [ValleyRain.csproj](../src/ValleyRain/ValleyRain.csproj)、[build-server.yml](../.github/workflows/build-server.yml)、[release.yml](../.github/workflows/release.yml) |
-| 文档 | [v0.6 使用与构建](v0.6/README_zh.md)、[命令 Wiki](wiki/commands.html)、[权限 Wiki](wiki/permissions.html) |
+| 文档 | [v0.6 使用与构建](v0.6/README_zh.md)、[插件能力](plugin-capabilities.md)、[插件开发规范](plugin-development-guide.md)、[命令 Wiki](wiki/commands.html)、[权限 Wiki](wiki/permissions.html)、[插件 API Wiki](wiki/plugins.html) |

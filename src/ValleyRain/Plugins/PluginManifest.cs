@@ -22,6 +22,12 @@ namespace ValleyRain
         /// <summary>Full type name to instantiate when a folder contains several plugin classes.</summary>
         public string? EntryType { get; set; }
 
+        /// <summary>
+        /// Plugin API generation this plugin was written for. New plugins should use
+        /// <see cref="PluginApiVersion.Current"/>; 0/3 is treated as legacy.
+        /// </summary>
+        public int ApiVersion { get; set; } = 3;
+
         /// <summary>Minimum ValleyRain version, e.g. <c>0.6.14</c>.</summary>
         public string? MinimumServerVersion { get; set; }
 
@@ -44,6 +50,12 @@ namespace ValleyRain
         /// HTTP and HTTPS only.
         /// </summary>
         public string? UpdateUrl { get; set; }
+
+        /// <summary>
+        /// Optional SHA-256 of the package downloaded from <see cref="UpdateUrl"/>.
+        /// <c>plugins update</c> refuses a package whose hash does not match.
+        /// </summary>
+        public string? UpdateSha256 { get; set; }
 
         /// <summary>
         /// Optional list of plugins packed inside this single <c>.vsp</c>. When empty the
@@ -71,10 +83,12 @@ namespace ValleyRain
                 Author = string.IsNullOrWhiteSpace(entry.Author) ? Author : entry.Author,
                 Description = string.IsNullOrWhiteSpace(entry.Description) ? Description : entry.Description,
                 EntryType = entry.EntryType,
+                ApiVersion = ApiVersion,
                 MinimumServerVersion = MinimumServerVersion,
                 Dependencies = Dependencies,
                 Permissions = entry.Permissions.Count > 0 ? entry.Permissions : Permissions,
-                UpdateUrl = UpdateUrl
+                UpdateUrl = UpdateUrl,
+                UpdateSha256 = UpdateSha256
             };
         }
 

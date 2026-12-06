@@ -112,6 +112,8 @@ namespace ValleyClient
             // Keep GameLocation.farmers in sync: Debris.updateChunks bails out when the current
             // location has no farmers, which is the precondition for client-side magnet movement.
             farmhand.currentLocation = Game1.currentLocation;
+            // GameLocation.farmers is a filtered view over farmers' currentLocation, not a
+            // mutable list: assigning currentLocation above is the actual sync step.
         }
     }
 }

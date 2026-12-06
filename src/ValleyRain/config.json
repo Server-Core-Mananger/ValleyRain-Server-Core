@@ -38,7 +38,11 @@
   "Plugins": {
     "Enabled": true,
     "Directory": "plugins",
-    "Disabled": []
+    "Disabled": [],
+    "RequireExplicitPermissions": false,
+    "AutoReload": false,
+    "CommandsPerMinute": 0,
+    "ChatsPerMinute": 0
   },
   "Console": {
     "Tui": true

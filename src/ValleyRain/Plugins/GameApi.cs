@@ -87,8 +87,8 @@ namespace ValleyRain
             if (!_access.Has(PluginPermissions.Players))
                 return _access.Denied(PluginPermissions.Players);
 
-            IPlayer? target = _players.Find(player);
-            return target?.GiveItem(itemId, count, quality) ?? $"找不到在线玩家 '{player}'。";
+            return WithPlayer(_players.Find(player), $"找不到在线玩家 '{player}'。",
+                target => target.GiveItem(itemId, count, quality));
         }
 
         public string? GiveItem(long playerId, string itemId, int count = 1) =>
@@ -99,8 +99,8 @@ namespace ValleyRain
             if (!_access.Has(PluginPermissions.Players))
                 return _access.Denied(PluginPermissions.Players);
 
-            IPlayer? target = _players.Find(playerId);
-            return target?.GiveItem(itemId, count, quality) ?? $"找不到在线玩家（ID {playerId}）。";
+            return WithPlayer(_players.Find(playerId), $"找不到在线玩家（ID {playerId}）。",
+                target => target.GiveItem(itemId, count, quality));
         }
 
         public int GetItemCount(string player, string itemId) =>
@@ -118,16 +118,20 @@ namespace ValleyRain
         // ---------------------------------------------------------------- movement
 
         public string? Teleport(string player, float tileX, float tileY) =>
-            _players.Find(player)?.Teleport(tileX, tileY) ?? $"找不到在线玩家 '{player}'。";
+            WithPlayer(_players.Find(player), $"找不到在线玩家 '{player}'。",
+                target => target.Teleport(tileX, tileY));
 
         public string? Teleport(long playerId, float tileX, float tileY) =>
-            _players.Find(playerId)?.Teleport(tileX, tileY) ?? $"找不到在线玩家（ID {playerId}）。";
+            WithPlayer(_players.Find(playerId), $"找不到在线玩家（ID {playerId}）。",
+                target => target.Teleport(tileX, tileY));
 
         public string? TeleportTo(string player, string locationName, float tileX, float tileY) =>
-            _players.Find(player)?.TeleportTo(locationName, tileX, tileY) ?? $"找不到在线玩家 '{player}'。";
+            WithPlayer(_players.Find(player), $"找不到在线玩家 '{player}'。",
+                target => target.TeleportTo(locationName, tileX, tileY));
 
         public string? TeleportTo(long playerId, string locationName, float tileX, float tileY) =>
-            _players.Find(playerId)?.TeleportTo(locationName, tileX, tileY) ?? $"找不到在线玩家（ID {playerId}）。";
+            WithPlayer(_players.Find(playerId), $"找不到在线玩家（ID {playerId}）。",
+                target => target.TeleportTo(locationName, tileX, tileY));
 
         // ---------------------------------------------------------------- chat
 
@@ -136,8 +140,8 @@ namespace ValleyRain
             if (!_access.Has(PluginPermissions.Chat))
                 return _access.Denied(PluginPermissions.Chat);
 
-            IPlayer? target = _players.Find(player);
-            return target?.Message(text) ?? $"找不到在线玩家 '{player}'。";
+            return WithPlayer(_players.Find(player), $"找不到在线玩家 '{player}'。",
+                target => target.Message(text));
         }
 
         public string? Message(long playerId, string text)
@@ -145,7 +149,8 @@ namespace ValleyRain
             if (!_access.Has(PluginPermissions.Chat))
                 return _access.Denied(PluginPermissions.Chat);
 
-            return _players.Find(playerId)?.Message(text) ?? $"找不到在线玩家（ID {playerId}）。";
+            return WithPlayer(_players.Find(playerId), $"找不到在线玩家（ID {playerId}）。",
+                target => target.Message(text));
         }
 
         public void Broadcast(string text)
@@ -153,6 +158,11 @@ namespace ValleyRain
             if (!_access.Has(PluginPermissions.Chat))
             {
                 Log.Warn("Plugins", _access.Denied(PluginPermissions.Chat));
+                return;
+            }
+            if (!PluginRateLimiter.Allow(_access.PluginName, "chat", ServerConfig.Current.Plugins.ChatsPerMinute))
+            {
+                Log.Warn("Plugins", $"插件 '{_access.PluginName}' 聊天频率超限，已丢弃广播。");
                 return;
             }
             ServerChat.Broadcast(text);
@@ -171,8 +181,16 @@ namespace ValleyRain
         {
             if (!_access.Has(PluginPermissions.Players))
                 return _access.Denied(PluginPermissions.Players);
-            return _players.Find(playerId)?.Kick(reason) ?? $"找不到在线玩家（ID {playerId}）。";
+            return WithPlayer(_players.Find(playerId), $"找不到在线玩家（ID {playerId}）。",
+                target => target.Kick(reason));
         }
+
+        /// <summary>
+        /// Runs an action that returns null on success. A null target yields the supplied
+        /// "missing player" message instead of being confused with the action's success value.
+        /// </summary>
+        private static string? WithPlayer(IPlayer? target, string missing, Func<IPlayer, string?> action) =>
+            target == null ? missing : action(target);
 
         public bool IsOnline(string player) => _players.IsOnline(player);
 
@@ -205,11 +223,14 @@ namespace ValleyRain
             string? denied = PluginCommandGuard.Check(commandLine, _access);
             if (denied != null)
                 return denied;
+            if (!PluginRateLimiter.Allow(_access.PluginName, "command", ServerConfig.Current.Plugins.CommandsPerMinute))
+                return "ERROR: 插件命令调用频率超限。";
 
             string line = (commandLine ?? "").Trim().TrimStart('/');
             if (line.Length == 0)
                 return "";
 
+            Log.Info("PluginAudit", $"'{_access.PluginName}' RunCommand: {line}");
             var output = new StringCommandOutput();
             Program.ExecuteCommand(line, CommandSource.Console, "Plugin:" + _access.PluginName, 0, output);
             return output.ToString();

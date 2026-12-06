@@ -1,0 +1,10 @@
+{
+  "Name": "ProtectionPlugin",
+  "Version": "1.0.0",
+  "Author": "ValleyRain",
+  "Description": "示例保护插件：锁箱子、圈地、成员与区域标志。",
+  "ApiVersion": 4,
+  "MinimumServerVersion": "0.6.14",
+  "EntryType": "ProtectionPlugin.ProtectionPlugin",
+  "Permissions": [ "players", "world", "chat" ]
+}

@@ -17,8 +17,24 @@ namespace ValleyRain
         public string Reason { get; init; } = "";
     }
 
+    public class PluginLifecycleEventArgs
+    {
+        public string PluginName { get; init; } = "";
+        public string Version { get; init; } = "";
+        public string PackageName { get; init; } = "";
+    }
+
+    public sealed class PluginLoadedEventArgs : PluginLifecycleEventArgs { }
+    public sealed class PluginEnabledEventArgs : PluginLifecycleEventArgs { }
+    public sealed class PluginUnloadedEventArgs : PluginLifecycleEventArgs { }
+
+    public sealed class PluginDisabledEventArgs : PluginLifecycleEventArgs
+    {
+        public string Reason { get; init; } = "";
+    }
+
     /// <summary>Raised after a farmhand is approved but before it enters the world.</summary>
-    public sealed class PlayerJoiningEventArgs
+    public sealed class PlayerJoiningEventArgs : ICancellableEvent
     {
         public string PlayerName { get; init; } = "";
         public long PlayerId { get; init; }
@@ -36,7 +52,7 @@ namespace ValleyRain
         public long PlayerId { get; init; }
     }
 
-    public sealed class ChatMessageEventArgs
+    public sealed class ChatMessageEventArgs : ICancellableEvent
     {
         public string PlayerName { get; init; } = "";
         public long PlayerId { get; init; }
@@ -123,7 +139,7 @@ namespace ValleyRain
     }
 
     /// <summary>Raised before an in-game <c>/</c> command runs; set <see cref="Cancel"/> to block it.</summary>
-    public sealed class CommandEventArgs
+    public sealed class CommandEventArgs : ICancellableEvent
     {
         public string PlayerName { get; init; } = "";
         public long PlayerId { get; init; }
@@ -212,6 +228,30 @@ namespace ValleyRain
         public int TileY { get; init; }
     }
 
+    public sealed class PlayerMovedEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public string FromLocation { get; init; } = "";
+        public string ToLocation { get; init; } = "";
+        public int FromTileX { get; init; }
+        public int FromTileY { get; init; }
+        public int ToTileX { get; init; }
+        public int ToTileY { get; init; }
+    }
+
+    /// <summary>Raised when a client opens a chest; cancellable for best-effort lock enforcement.</summary>
+    public sealed class ContainerOpenAttemptEventArgs : ICancellableEvent
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public string Location { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+        public bool Cancel { get; set; }
+        public string? CancelMessage { get; set; }
+    }
+
     public sealed class PlayerPassedOutEventArgs
     {
         public string PlayerName { get; init; } = "";
@@ -260,6 +300,12 @@ namespace ValleyRain
         public static event Action<BuildingCompletedEventArgs>? BuildingCompleted;
         public static event Action<PlayerPassedOutEventArgs>? PlayerPassedOut;
         public static event Action<FestivalEndedEventArgs>? FestivalEnded;
+        public static event Action<PluginLoadedEventArgs>? PluginLoaded;
+        public static event Action<PluginEnabledEventArgs>? PluginEnabled;
+        public static event Action<PluginDisabledEventArgs>? PluginDisabled;
+        public static event Action<PluginUnloadedEventArgs>? PluginUnloaded;
+        public static event Action<PlayerMovedEventArgs>? PlayerMoved;
+        public static event Action<ContainerOpenAttemptEventArgs>? ContainerOpenAttempt;
 
         internal static void RaiseServerStarted(ServerStartedEventArgs args) => Invoke(ServerStarted, args, nameof(ServerStarted));
         internal static void RaiseServerStopping(ServerStoppingEventArgs args) => Invoke(ServerStopping, args, nameof(ServerStopping));
@@ -287,9 +333,17 @@ namespace ValleyRain
         internal static void RaiseBuildingCompleted(BuildingCompletedEventArgs args) => Invoke(BuildingCompleted, args, nameof(BuildingCompleted));
         internal static void RaisePlayerPassedOut(PlayerPassedOutEventArgs args) => Invoke(PlayerPassedOut, args, nameof(PlayerPassedOut));
         internal static void RaiseFestivalEnded(FestivalEndedEventArgs args) => Invoke(FestivalEnded, args, nameof(FestivalEnded));
+        internal static void RaisePluginLoaded(PluginLoadedEventArgs args) => Invoke(PluginLoaded, args, nameof(PluginLoaded));
+        internal static void RaisePluginEnabled(PluginEnabledEventArgs args) => Invoke(PluginEnabled, args, nameof(PluginEnabled));
+        internal static void RaisePluginDisabled(PluginDisabledEventArgs args) => Invoke(PluginDisabled, args, nameof(PluginDisabled));
+        internal static void RaisePluginUnloaded(PluginUnloadedEventArgs args) => Invoke(PluginUnloaded, args, nameof(PluginUnloaded));
+        internal static void RaisePlayerMoved(PlayerMovedEventArgs args) => Invoke(PlayerMoved, args, nameof(PlayerMoved));
+        internal static void RaiseContainerOpenAttempt(ContainerOpenAttemptEventArgs args) => Invoke(ContainerOpenAttempt, args, nameof(ContainerOpenAttempt));
 
         private static void Invoke<T>(Delegate? handlers, T args, string eventName) where T : class
         {
+            // Priority-aware plugin listeners run before the plain C# event handlers.
+            PluginEventBus.Dispatch(args);
             if (handlers == null)
                 return;
 

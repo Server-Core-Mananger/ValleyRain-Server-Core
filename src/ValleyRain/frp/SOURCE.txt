@@ -1,0 +1,4 @@
+﻿Downloaded from Sakura FRP official client endpoint: https://api.natfrp.com/v4/system/clients
+frpc 0.51.0-sakura-15.1
+windows MD5 3b2ff550e885821f241a59340f81739d
+linux MD5 a3d443de501d0f8af520219c3ed07f83

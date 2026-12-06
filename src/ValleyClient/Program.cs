@@ -9,6 +9,7 @@ using ValleyRain.Cli;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Menus;
+using StardewValley.Objects;
 
 namespace ValleyClient
 {
@@ -17,7 +18,8 @@ namespace ValleyClient
     ///
     /// Usage:
     ///   ValleyClient [--server 127.0.0.1[:24642]] [--content &lt;path&gt;] [--item (O)388]
-    ///               [--chunks 4] [--timeout 20] [--no-spawn] [--keep-alive &lt;seconds&gt;]
+    ///               [--chunks 4] [--timeout 20] [--no-spawn] [--server-spawn] [--keep-alive &lt;seconds&gt;]
+    ///               [--slot &lt;index&gt;] [--name &lt;name&gt;] [--wait &lt;seconds&gt;] [--open-chest] [--chat &lt;line&gt;]...
     /// </summary>
     internal static class Program
     {
@@ -25,7 +27,21 @@ namespace ValleyClient
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-            var options = new ClientArgs(args);
+            ClientArgs options;
+            try
+            {
+                options = new ClientArgs(args);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("ValleyClient 参数错误：" + ex.Message);
+                Console.Error.WriteLine(
+                    "用法：ValleyClient [--server host:port] [--content 路径] [--slot 序号] [--name 名字] " +
+                    "[--wait 秒] [--open-chest] [--chat 文本] [--chunks 数量] [--timeout 秒] " +
+                    "[--sleep 秒] [--keep-alive 秒] [--no-spawn] [--server-spawn]");
+                return 2;
+            }
+
             Log.Info("Client", $"ValleyClient starting (server={options.Server}, content='{options.ContentPath ?? "<auto>"}').");
 
             try
@@ -63,14 +79,23 @@ namespace ValleyClient
                 return 3;
             }
 
-            Farmer farmhand = farmhands.FirstOrDefault(f => !string.IsNullOrWhiteSpace(f.Name)) ?? farmhands[0];
+            Farmer farmhand;
+            if (options.Slot >= 0 && options.Slot < farmhands.Count)
+            {
+                farmhand = farmhands[options.Slot];
+            }
+            else
+            {
+                farmhand = farmhands.FirstOrDefault(f => !string.IsNullOrWhiteSpace(f.Name)) ?? farmhands[0];
+            }
             if (!string.IsNullOrWhiteSpace(options.Name))
             {
                 Log.Info("Client", $"Renaming farmhand '{farmhand.Name}' to '{options.Name}'.");
                 farmhand.Name = options.Name!;
             }
             Log.Info("Client", $"Farmhand list: {string.Join(", ", farmhands.Select(f => $"{f.Name}#{f.UniqueMultiplayerID}"))}. " +
-                               $"Joining as '{farmhand.Name}' ({farmhand.UniqueMultiplayerID}).");
+                               $"Joining as '{farmhand.Name}' ({farmhand.UniqueMultiplayerID})" +
+                               (options.Slot >= 0 ? $" [slot {options.Slot}]" : "") + ".");
 
             ClientBootstrap.UseFarmhand(farmhand);
             client.sendPlayerIntroduction();
@@ -91,6 +116,12 @@ namespace ValleyClient
             client.WarpTo("Farm", tile);
             RunIdle(client, TimeSpan.FromSeconds(1));
 
+            if (options.WaitSeconds > 0)
+            {
+                Log.Info("Client", $"--wait: idling {options.WaitSeconds}s before sending chats.");
+                RunIdle(client, TimeSpan.FromSeconds(options.WaitSeconds));
+            }
+
             foreach (string chatLine in options.Chats)
             {
                 Log.Info("Client", $"Sending chat: {chatLine}");
@@ -100,6 +131,16 @@ namespace ValleyClient
 
             if (options.Chats.Count > 0)
                 RunIdle(client, TimeSpan.FromSeconds(1));
+
+            if (options.OpenChest)
+            {
+                if (!TryOpenNearestChest())
+                {
+                    Log.Error("Client", "--open-chest: no chest found within 3 tiles.");
+                    return 5;
+                }
+                RunIdle(client, TimeSpan.FromSeconds(2));
+            }
 
             if (options.SleepSeconds > 0)
             {
@@ -134,6 +175,62 @@ namespace ValleyClient
             return passed ? 0 : 1;
         }
 
+        private static bool TryOpenNearestChest()
+        {
+            GameLocation? location = Game1.currentLocation;
+            if (location?.objects == null || Game1.player == null)
+                return false;
+
+            Chest? nearest = null;
+            int bestDistance = int.MaxValue;
+            var playerTile = Game1.player.TilePoint;
+            foreach (Chest chest in location.objects.Values.OfType<Chest>())
+            {
+                if (chest == null)
+                    continue;
+                int dx = Math.Abs((int)chest.TileLocation.X - playerTile.X);
+                int dy = Math.Abs((int)chest.TileLocation.Y - playerTile.Y);
+                int distance = dx + dy;
+                if (distance <= 3 && distance < bestDistance)
+                {
+                    nearest = chest;
+                    bestDistance = distance;
+                }
+            }
+
+            if (nearest == null)
+                return false;
+
+            Log.Info("Client", $"--open-chest: {nearest.QualifiedItemId} at {location.NameOrUniqueName} " +
+                               $"({nearest.TileLocation.X},{nearest.TileLocation.Y})");
+            long counterBefore = nearest.openChestEvent.Counter.Value;
+            try
+            {
+                nearest.resetLidFrame();
+                nearest.frameCounter.Value = -1;
+                nearest.checkForAction(Game1.player);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Client", $"--open-chest: checkForAction failed ({ex.Message}); firing the lid counter directly.");
+            }
+
+            // Ordinary chests animate frameCounter instead of firing openChestEvent; synchronized
+            // chests use the event. Whether the server observes either depends on the client's
+            // location-delta sync (a real client or a client mod is required to validate).
+            if (nearest.synchronized.Value)
+            {
+                if (nearest.openChestEvent.Counter.Value == counterBefore)
+                    nearest.openChestEvent.Fire();
+                Log.Info("Client", $"--open-chest: synchronized counter={nearest.openChestEvent.Counter.Value}");
+            }
+            else if (nearest.frameCounter.Value <= -1)
+            {
+                nearest.frameCounter.Value = 5;
+            }
+            return true;
+        }
+
         private static bool WaitFor(HeadlessClient client, Func<bool> condition, TimeSpan timeout)
         {
             var stopwatch = Stopwatch.StartNew();
@@ -157,7 +254,14 @@ namespace ValleyClient
             while (stopwatch.Elapsed < duration)
             {
                 var time = new GameTime(stopwatch.Elapsed, TimeSpan.FromMilliseconds(16));
-                client.Tick(time);
+                try
+                {
+                    client.Tick(time);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Client", "Client tick failed; continuing", ex);
+                }
 
                 if (stopwatch.ElapsedMilliseconds - lastLogMs >= 2000)
                 {
@@ -179,10 +283,20 @@ namespace ValleyClient
             public int Chunks { get; private set; } = 4;
             public int TimeoutSeconds { get; private set; } = 20;
             public bool NoSpawn { get; private set; }
-            public bool SpawnLocally { get; private set; }
+            public bool SpawnLocally { get; private set; } = true;
             public int KeepAliveSeconds { get; private set; }
             public int SleepSeconds { get; private set; }
             public string? Name { get; private set; }
+
+            /// <summary>Farmhand slot index from the server's list; -1 keeps the automatic choice.</summary>
+            public int Slot { get; private set; } = -1;
+
+            /// <summary>Idle time after joining before the first chat line is sent.</summary>
+            public int WaitSeconds { get; private set; }
+
+            /// <summary>Open the nearest chest within 3 tiles to exercise server-side container locks.</summary>
+            public bool OpenChest { get; private set; }
+
             public List<string> Chats { get; } = new();
 
             public ClientArgs(string[] args)
@@ -217,6 +331,9 @@ namespace ValleyClient
                         case "--spawn-client":
                             SpawnLocally = true;
                             break;
+                        case "--server-spawn":
+                            SpawnLocally = false;
+                            break;
                         case "--keep-alive" when i + 1 < args.Length:
                             KeepAliveSeconds = Math.Max(0, int.Parse(args[++i]));
                             break;
@@ -225,6 +342,15 @@ namespace ValleyClient
                             break;
                         case "--name" when i + 1 < args.Length:
                             Name = args[++i];
+                            break;
+                        case "--slot" when i + 1 < args.Length:
+                            Slot = int.Parse(args[++i]);
+                            break;
+                        case "--wait" when i + 1 < args.Length:
+                            WaitSeconds = Math.Max(0, int.Parse(args[++i]));
+                            break;
+                        case "--open-chest":
+                            OpenChest = true;
                             break;
                         default:
                             Log.Warn("Client", $"Ignoring unknown argument '{args[i]}'.");

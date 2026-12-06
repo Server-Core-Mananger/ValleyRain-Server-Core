@@ -89,6 +89,13 @@ namespace ValleyRain
                 handler: ctx => ctx.Output.Write($"ValleyRain v{Banner.Version}（协议 {HeadlessRuntime.ProtocolVersion}）")));
 
             CommandRegistry.Register(new ServerCommand(
+                name: "update",
+                usage: "update",
+                description: "检查是否有新版本（仅提示，不会自动下载或替换）。",
+                handler: UpdateCommand,
+                permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
                 name: "sleep",
                 usage: "sleep",
                 description: "立即结束今天并进入第二天（需 OP）。",
@@ -119,16 +126,18 @@ namespace ValleyRain
 
             CommandRegistry.Register(new ServerCommand(
                 name: "backup",
-                usage: "backup",
-                description: "立即把当前世界打包成 zip 备份。",
-                handler: ctx =>
-                {
-                    if (BackupManager.BackupNow("手动"))
-                        ctx.Output.Write($"备份完成：{BackupManager.ResolveBackupRoot()}");
-                    else
-                        ctx.Output.WriteError("备份失败，详情见日志（确认世界已加载）。");
-                },
+                usage: "backup [now|list|verify <文件名>|restore <文件名>]",
+                description: "备份当前世界、列出/校验备份，或把备份恢复到新的世界目录。",
+                handler: BackupCommand,
                 permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "frp",
+                usage: "frp [status|start|stop|restart|sakura <访问密钥> <隧道ID>|config [save]|download [--force]|doctor]",
+                description: "樱花FRP：直连模式、查看状态、启停本地 frpc、生成配置模板、下载 frpc 与自检。",
+                handler: FrpCommand,
+                permission: CommandPermission.Operator,
+                aliases: new[] { "sakura" }));
 
             CommandRegistry.Register(new ServerCommand(
                 name: "world",
@@ -202,6 +211,28 @@ namespace ValleyRain
                 permission: CommandPermission.Operator));
 
             CommandRegistry.Register(new ServerCommand(
+                name: "whitelist",
+                usage: "whitelist [list|add <名字|ID>|remove <名字|ID>|on|off]",
+                description: "查看或维护加入白名单；开启后只有名单内的玩家能加入。",
+                handler: WhitelistCommand,
+                permission: CommandPermission.Operator,
+                aliases: new[] { "wl" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "mute",
+                usage: "mute <player> | mute list",
+                description: "禁言玩家（其聊天会被丢弃），或列出已禁言名单。",
+                handler: MuteCommand,
+                permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "unmute",
+                usage: "unmute <player>",
+                description: "解除玩家禁言。",
+                handler: UnmuteCommand,
+                permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
                 name: "op",
                 usage: "op <player>",
                 description: "给予玩家管理员权限（写入 ops.json）。",
@@ -251,7 +282,7 @@ namespace ValleyRain
 
             CommandRegistry.Register(new ServerCommand(
                 name: "plugins",
-                usage: "plugins [list|install <包路径|URL|名字>|update <名字|all>|check-updates|reload <名字|all>|enable/disable <名字>|config <名字>|info <名字>|stats|search [关键词]|repo ...|delete <名字> confirm]",
+                usage: "plugins [list|install <包路径|URL|名字>|update <名字|all>|check-updates|reload <名字|all>|enable/disable <名字>|config <名字>|info <名字>|stats|perm [list|check <玩家>|grant <玩家> <节点>|revoke <玩家> <节点>]|doctor|search [关键词]|repo ...|delete <名字> confirm]",
                 description: "查看 / 在线安装 / 更新 / 热重载 / 启用 / 禁用 / 配置 / 统计 / 搜索 / 删除插件。",
                 handler: PluginsCommand,
                 permission: CommandPermission.Operator));
@@ -270,6 +301,14 @@ namespace ValleyRain
                 handler: ConfigCommand,
                 permission: CommandPermission.Operator,
                 aliases: new[] { "settings" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "web",
+                usage: "web [status|on [port]|off|token <令牌>]",
+                description: "查看、启停 WebUI（HTTP 控制台），或设置访问令牌。",
+                handler: WebCommand,
+                permission: CommandPermission.Operator,
+                aliases: new[] { "webui" }));
 
             CommandRegistry.Register(new ServerCommand(
                 name: "loglevel",
@@ -426,6 +465,17 @@ namespace ValleyRain
 
         private static void WhoCommand(CommandContext context)
         {
+            if (context.Arguments.Length == 0 && context.SenderId == 0)
+            {
+                string[] online = Game1.otherFarmers.Values
+                    .Where(candidate => candidate != null)
+                    .Select(candidate => candidate.Name)
+                    .ToArray();
+                context.Output.Write("控制台无法定位“自己”。用法：who <玩家名>" +
+                    (online.Length == 0 ? "（当前没有在线玩家）" : "；在线：" + string.Join(", ", online)));
+                return;
+            }
+
             bool resolved = context.Arguments.Length > 0
                 ? TryFindOnlineFarmer(context.Server, context.Arguments[0], context.SenderId, out long id, out Farmer? farmer)
                 : TryFindFarmerById(context.SenderId, out id, out farmer);
@@ -481,10 +531,14 @@ namespace ValleyRain
 
         private static void SaveCommand(CommandContext context)
         {
+            bool asyncSave = ServerConfig.Current.Simulation.AsyncSave;
             Log.Info("Commands", $"Saving world (requested by {context.SenderName})...");
-            if (SaveManager.WriteWorldSave())
+            bool saved = asyncSave ? SaveManager.WriteWorldSaveAsync() : SaveManager.WriteWorldSave();
+            if (saved)
             {
-                context.Output.Write($"保存完成：{SaveManager.CurrentSaveFilePath}");
+                context.Output.Write(asyncSave
+                    ? $"已生成存档快照，正在后台写入：{SaveManager.CurrentSaveFilePath}"
+                    : $"保存完成：{SaveManager.CurrentSaveFilePath}");
             }
             else
             {
@@ -514,6 +568,17 @@ namespace ValleyRain
                     return;
                 }
 
+                // A running server keeps writing Paths.WorldSave on every save, so queue the
+                // switch for the next start instead of losing it to the next autosave.
+                if (!string.IsNullOrWhiteSpace(SaveManager.ActiveWorldFolder))
+                {
+                    ServerConfig.Current.Paths.NextWorldSave = match.FolderName;
+                    ConfigLoader.MarkEdited("Paths.NextWorldSave");
+                    ConfigLoader.Save();
+                    context.Output.Write($"已排队：下次启动将载入 '{match.FolderName}'（当前世界不受影响）。");
+                    return;
+                }
+
                 ServerConfig.Current.Paths.WorldSave = match.FolderName;
                 ConfigLoader.MarkEdited("Paths.WorldSave");
                 ConfigLoader.Save();
@@ -537,10 +602,24 @@ namespace ValleyRain
                     return;
                 }
 
-                string directory = Path.Combine(ServerConfig.Current.Paths.ResolveSavesRoot(), name);
-                if (!Directory.Exists(directory))
+                // Only allow deleting a world that is actually present in the saves list.
+                // Without this an absolute path or '..' would let a console command delete an
+                // arbitrary directory on the machine.
+                SaveSelection.SaveInfo? save = saves.FirstOrDefault(candidate =>
+                    string.Equals(candidate.FolderName, name, StringComparison.OrdinalIgnoreCase));
+                if (save == null)
                 {
                     context.Output.WriteError($"找不到世界 '{name}'。");
+                    return;
+                }
+
+                string root = Path.GetFullPath(ServerConfig.Current.Paths.ResolveSavesRoot());
+                string directory = Path.GetFullPath(Path.Combine(root, save.FolderName));
+                string rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                                    + Path.DirectorySeparatorChar;
+                if (!directory.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Output.WriteError($"世界路径无效：{save.FolderName}。");
                     return;
                 }
 
@@ -569,6 +648,7 @@ namespace ValleyRain
         {
             if (context.Arguments.Length < 2 ||
                 !Enum.TryParse(context.Arguments[0], ignoreCase: true, out Season season) ||
+                !Enum.IsDefined(season) ||
                 !int.TryParse(context.Arguments[1], out int day) ||
                 day < 1 || day > 28)
             {
@@ -577,10 +657,9 @@ namespace ValleyRain
             }
 
             int time = Game1.timeOfDay;
-            if (context.Arguments.Length >= 3 &&
-                (!int.TryParse(context.Arguments[2], out time) || time < 600 || time > 2500))
+            if (context.Arguments.Length >= 3 && !TryParseTimeOfDay(context.Arguments[2], out time))
             {
-                context.Output.WriteError("时间需在 600-2500 之间（例如 900 表示 09:00）。");
+                context.Output.WriteError("时间需为 600-2500 之间的 HHMM（例如 900 表示 09:00，分钟需小于 60）。");
                 return;
             }
 
@@ -591,10 +670,9 @@ namespace ValleyRain
 
         private static void SetTimeCommand(CommandContext context)
         {
-            if (context.Arguments.Length == 0 ||
-                !int.TryParse(context.Arguments[0], out int time) || time < 600 || time > 2500)
+            if (context.Arguments.Length == 0 || !TryParseTimeOfDay(context.Arguments[0], out int time))
             {
-                context.Output.WriteError("用法：settime <600-2500>");
+                context.Output.WriteError("用法：settime <600-2500>（HHMM，分钟需小于 60）");
                 return;
             }
 
@@ -602,6 +680,19 @@ namespace ValleyRain
             Game1.netWorldState.Value.UpdateFromGame1();
             GameInternals.Multiplayer.UpdateLate(forceSync: true);
             context.Output.Write($"时间已设置为 {time / 100:00}:{time % 100:00}。");
+        }
+
+        private static bool TryParseTimeOfDay(string? text, out int time)
+        {
+            time = 0;
+            if (!int.TryParse(text, out int value))
+                return false;
+            if (value < 600 || value > 2500)
+                return false;
+            if (value % 100 >= 60)
+                return false;
+            time = value;
+            return true;
         }
 
         internal static void ApplyDate(Season season, int day, int time)
@@ -699,6 +790,457 @@ namespace ValleyRain
             context.Output.Write($"已封禁 {Game1.bannedUsers.Count} 个 IP：");
             foreach (var kvp in Game1.bannedUsers)
                 context.Output.Write($"  {kvp.Key}（{kvp.Value}）");
+        }
+
+        private static void WebCommand(CommandContext context)
+        {
+            ServerConfig.RemoteSection remote = ServerConfig.Current.Remote;
+            string sub = context.Arguments.Length == 0 ? "status" : context.Arguments[0].ToLowerInvariant();
+
+            switch (sub)
+            {
+                case "status":
+                    context.Output.Write($"WebUI：{(remote.Enabled ? "已启用" : "未启用")}｜" +
+                        $"地址 http://{remote.BindAddress}:{remote.Port}/｜" +
+                        $"令牌{(string.IsNullOrWhiteSpace(remote.Token) ? "未设置（仅本机可访问，/command 对远程禁用）" : "已设置")}");
+                    return;
+
+                case "on":
+                case "start":
+                    if (context.Arguments.Length > 1)
+                    {
+                        if (int.TryParse(context.Arguments[1], out int port) && port is >= 1024 and <= 65535)
+                            remote.Port = port;
+                        else
+                        {
+                            context.Output.WriteError($"端口无效：{context.Arguments[1]}（需 1024-65535）");
+                            return;
+                        }
+                    }
+                    remote.Enabled = true;
+                    ConfigLoader.Save();
+                    RemoteApi.Stop();
+                    RemoteApi.Start();
+                    context.Output.Write($"WebUI 已启动：http://{remote.BindAddress}:{remote.Port}/");
+                    if (string.IsNullOrWhiteSpace(remote.Token))
+                        context.Output.WriteError("未设置 Remote.Token：仅本机可访问；如需远程访问请先 web token <令牌>。");
+                    return;
+
+                case "off":
+                case "stop":
+                    remote.Enabled = false;
+                    ConfigLoader.Save();
+                    RemoteApi.Stop();
+                    context.Output.Write("WebUI 已停止。");
+                    return;
+
+                case "token":
+                    if (context.Arguments.Length < 2)
+                    {
+                        context.Output.WriteError("用法：web token <令牌>");
+                        return;
+                    }
+                    remote.Token = context.Arguments[1];
+                    ConfigLoader.MarkEdited("Remote.Token");
+                    ConfigLoader.Save();
+                    context.Output.Write("WebUI 令牌已更新（已运行的接口立即使用新令牌）。");
+                    return;
+
+                default:
+                    context.Output.WriteError("用法：web [status|on [port]|off|token <令牌>]");
+                    return;
+            }
+        }
+
+        private static void FrpCommand(CommandContext context)
+        {
+            string sub = context.Arguments.Length == 0 ? "status" : context.Arguments[0].ToLowerInvariant();
+
+            switch (sub)
+            {
+                case "status":
+                case "":
+                    FrpManager.RefreshState();
+                    foreach (string line in FrpManager.StatusText(context.Server).Split('\n'))
+                        context.Output.Write(line.TrimEnd());
+                    return;
+
+                case "start":
+                    if (FrpManager.Start(out string startMessage))
+                        context.Output.Write(startMessage);
+                    else
+                        context.Output.WriteError(startMessage);
+                    return;
+
+                case "stop":
+                    if (FrpManager.Stop(out string stopMessage))
+                        context.Output.Write(stopMessage);
+                    else
+                        context.Output.WriteError(stopMessage);
+                    return;
+
+                case "restart":
+                    if (FrpManager.Restart(out string restartMessage))
+                        context.Output.Write(restartMessage);
+                    else
+                        context.Output.WriteError(restartMessage);
+                    return;
+
+                case "sakura":
+                case "direct":
+                    if (context.Arguments.Length < 3)
+                    {
+                        context.Output.WriteError("用法：frp sakura <访问密钥> <隧道ID>");
+                        return;
+                    }
+                    if (!int.TryParse(context.Arguments[2], out int sakuraTunnel) || sakuraTunnel <= 0)
+                    {
+                        context.Output.WriteError("隧道 ID 必须是正整数。");
+                        return;
+                    }
+                    ServerConfig.FrpSection sakuraConfig = ServerConfig.Current.Frp;
+                    sakuraConfig.SakuraAccessKey = context.Arguments[1].Trim();
+                    sakuraConfig.SakuraTunnelId = sakuraTunnel;
+                    sakuraConfig.Enabled = true;
+                    ConfigLoader.MarkEdited("Frp.SakuraAccessKey");
+                    ConfigLoader.Save();
+                    context.Output.Write($"已保存樱花直连设置（隧道 {sakuraTunnel}），可运行 frp start 启动。");
+                    return;
+
+                case "config":
+                case "template":
+                    string template = FrpManager.BuildTemplate();
+                    bool save = context.Arguments.Length > 1 &&
+                                context.Arguments[1].Equals("save", StringComparison.OrdinalIgnoreCase);
+                    if (!save)
+                    {
+                        context.Output.Write("以下是 frpc 配置模板（frp config save 可写入配置文件）：");
+                        foreach (string line in template.Split('\n'))
+                            context.Output.Write("  " + line.TrimEnd());
+                        return;
+                    }
+
+                    string path = FrpManager.ResolveConfigPath();
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
+                        if (File.Exists(path))
+                        {
+                            context.Output.WriteError($"配置文件已存在，未覆盖：{path}");
+                            return;
+                        }
+                        File.WriteAllText(path, template);
+                        context.Output.Write($"已生成模板：{path}。请按樱花面板填入节点地址/Token 后再运行 frp start。");
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Output.WriteError($"写入模板失败：{ex.Message}");
+                    }
+                    return;
+
+                case "download":
+                    bool force = context.Arguments.Length > 1 &&
+                                 context.Arguments[1].Equals("--force", StringComparison.OrdinalIgnoreCase);
+                    ICommandOutput downloadOutput = context.Output;
+                    downloadOutput.Write("正在从樱花 FRP 官方源下载 frpc…");
+                    System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        string? path = FrpDownloader.Download(force, out string downloadMessage);
+                        Program.RunOnMainThread(() =>
+                        {
+                            if (path != null)
+                                downloadOutput.Write(downloadMessage);
+                            else
+                            {
+                                downloadOutput.WriteError(downloadMessage);
+                            }
+                        });
+                    });
+                    return;
+
+                case "doctor":
+                case "check":
+                    FrpManager.RefreshState();
+                    foreach (string line in FrpManager.DoctorText(context.Server).Split('\n'))
+                        context.Output.Write(line.TrimEnd());
+                    return;
+
+                default:
+                    context.Output.WriteError("用法：frp [status|start|stop|restart|config [save]|download [--force]|doctor]");
+                    return;
+            }
+        }
+
+        private static void UpdateCommand(CommandContext context)
+        {
+            ServerConfig.UpdateSection config = ServerConfig.Current.Update;
+            if (string.IsNullOrWhiteSpace(config.Repository))
+            {
+                context.Output.WriteError("未配置 Update.Repository（owner/repo），无法检查更新。请在 config.json 的 Update 段设置后重试。");
+                return;
+            }
+
+            ICommandOutput output = context.Output;
+            output.Write("正在检查更新...");
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                UpdateChecker.UpdateResult result = UpdateChecker.Check();
+                Program.RunOnMainThread(() =>
+                {
+                    if (result.Error != null)
+                    {
+                        output.WriteError($"更新检查失败：{result.Error}");
+                        return;
+                    }
+
+                    if (result.UpdateAvailable)
+                    {
+                        output.Write($"发现新版本 {result.LatestVersion}（当前 {result.CurrentVersion}，来源 {result.Source}）。");
+                        if (!string.IsNullOrWhiteSpace(result.Url))
+                            output.Write($"下载地址：{result.Url}");
+                        output.Write("仅为提示：请手动下载替换，服务器不会自动更新。");
+                    }
+                    else
+                    {
+                        output.Write($"已是最新版本 {result.CurrentVersion}。");
+                    }
+                });
+            });
+        }
+
+        private static void BackupCommand(CommandContext context)
+        {
+            string sub = context.Arguments.Length == 0 ? "now" : context.Arguments[0].ToLowerInvariant();
+
+            switch (sub)
+            {
+                case "now":
+                case "":
+                {
+                    ICommandOutput backupOutput = context.Output;
+                    string root = BackupManager.ResolveBackupRoot();
+                    backupOutput.Write("正在保存世界并在后台压缩备份...");
+                    System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        bool ok = false;
+                        string message;
+                        try
+                        {
+                            bool saved = RemoteApi.RunOnMainThread(() => SaveManager.WriteWorldSave(), 120000);
+                            ok = saved && BackupManager.BackupNow("手动");
+                            message = ok ? $"备份完成：{root}" : "备份失败，详情见服务端日志。";
+                        }
+                        catch (Exception ex)
+                        {
+                            message = $"备份失败：{ex.Message}";
+                        }
+
+                        Program.RunOnMainThread(() =>
+                        {
+                            if (ok) backupOutput.Write(message);
+                            else backupOutput.WriteError(message);
+                        });
+                    });
+                    return;
+                }
+
+                case "list":
+                case "ls":
+                    IReadOnlyList<BackupEntry> backups = BackupManager.ListBackups();
+                    if (backups.Count == 0)
+                    {
+                        context.Output.Write("没有找到备份文件。");
+                        return;
+                    }
+                    context.Output.Write($"备份文件（{backups.Count}）：{BackupManager.ResolveBackupRoot()}");
+                    foreach (BackupEntry entry in backups)
+                        context.Output.Write($"  {entry.FileName}（{entry.SizeBytes / 1024.0 / 1024.0:F1} MB，{entry.ModifiedLocal:yyyy-MM-dd HH:mm:ss}）");
+                    return;
+
+                case "verify":
+                case "check":
+                    if (context.Arguments.Length < 2)
+                    {
+                        context.Output.WriteError("用法：backup verify <文件名>");
+                        return;
+                    }
+                    if (BackupManager.Verify(context.Arguments[1], out string verifyMessage))
+                        context.Output.Write(verifyMessage);
+                    else
+                        context.Output.WriteError(verifyMessage);
+                    return;
+
+                case "restore":
+                    if (context.Arguments.Length < 2)
+                    {
+                        context.Output.WriteError("用法：backup restore <文件名>");
+                        return;
+                    }
+                    if (context.Server.ActivePeerCount > 0)
+                    {
+                        context.Output.WriteError("有玩家在线时不能恢复备份；请先让玩家离开。");
+                        return;
+                    }
+                    string? restored = BackupManager.RestoreToNewWorld(context.Arguments[1], out string restoreMessage);
+                    if (restored == null)
+                    {
+                        context.Output.WriteError(restoreMessage);
+                        return;
+                    }
+                    string restoredFolder = Path.GetFileName(restored);
+                    ServerConfig.Current.Paths.NextWorldSave = restoredFolder;
+                    ConfigLoader.MarkEdited("Paths.NextWorldSave");
+                    ConfigLoader.Save();
+                    context.Output.Write($"已恢复到新世界目录：{restoredFolder}");
+                    context.Output.Write("已排队为下次启动世界：重启服务器后自动载入。");
+                    return;
+
+                default:
+                    context.Output.WriteError("用法：backup [now|list|verify <文件名>|restore <文件名>]");
+                    return;
+            }
+        }
+
+        private static void WhitelistCommand(CommandContext context)
+        {
+            ServerConfig.AccessSection access = ServerConfig.Current.Access;
+            string sub = context.Arguments.Length == 0 ? "list" : context.Arguments[0].ToLowerInvariant();
+
+            switch (sub)
+            {
+                case "list":
+                case "":
+                    context.Output.Write($"白名单：{(access.WhitelistEnabled ? "已开启" : "已关闭")}，共 {access.Whitelist.Count} 项。");
+                    if (access.Whitelist.Count == 0)
+                        context.Output.Write("  （空）用法：whitelist add <名字|ID>");
+                    else
+                        foreach (string entry in access.Whitelist)
+                            context.Output.Write("  " + entry);
+                    return;
+
+                case "on":
+                case "enable":
+                    access.WhitelistEnabled = true;
+                    ConfigLoader.Save();
+                    context.Output.Write("白名单已开启：只有名单内的玩家可以加入。");
+                    if (access.Whitelist.Count == 0)
+                        context.Output.WriteError("注意：白名单为空，所有玩家都会被拒绝；请先 whitelist add <名字>。");
+                    return;
+
+                case "off":
+                case "disable":
+                    access.WhitelistEnabled = false;
+                    ConfigLoader.Save();
+                    context.Output.Write("白名单已关闭：所有玩家都可以加入。");
+                    return;
+
+                case "add":
+                    if (context.Arguments.Length < 2)
+                    {
+                        context.Output.WriteError("用法：whitelist add <名字|ID>");
+                        return;
+                    }
+                    string addName = context.Arguments[1];
+                    if (TryFindOnlineFarmer(context.Server, addName, context.SenderId, out _, out Farmer? addFarmer) && addFarmer != null)
+                        addName = addFarmer.Name;
+                    if (access.Whitelist.Any(value => value.Equals(addName, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        context.Output.Write($"{addName} 已经在白名单中。");
+                        return;
+                    }
+                    access.Whitelist.Add(addName);
+                    ConfigLoader.Save();
+                    context.Output.Write($"已加入白名单：{addName}。");
+                    return;
+
+                case "remove":
+                case "del":
+                case "delete":
+                    if (context.Arguments.Length < 2)
+                    {
+                        context.Output.WriteError("用法：whitelist remove <名字|ID>");
+                        return;
+                    }
+                    string removeName = context.Arguments[1];
+                    if (TryFindOnlineFarmer(context.Server, removeName, context.SenderId, out _, out Farmer? removeFarmer) && removeFarmer != null)
+                        removeName = removeFarmer.Name;
+                    if (access.Whitelist.RemoveAll(value => value.Equals(removeName, StringComparison.OrdinalIgnoreCase)) > 0)
+                    {
+                        ConfigLoader.Save();
+                        context.Output.Write($"已从白名单移除：{removeName}。");
+                    }
+                    else
+                    {
+                        context.Output.WriteError($"{removeName} 不在白名单中。");
+                    }
+                    return;
+
+                default:
+                    context.Output.WriteError("用法：whitelist [list|add <名字|ID>|remove <名字|ID>|on|off]");
+                    return;
+            }
+        }
+
+        private static void MuteCommand(CommandContext context)
+        {
+            if (context.Arguments.Length == 1 &&
+                (context.Arguments[0].Equals("list", StringComparison.OrdinalIgnoreCase) ||
+                 context.Arguments[0].Equals("ls", StringComparison.OrdinalIgnoreCase)))
+            {
+                IReadOnlyList<string> muted = AccessControl.MutedEntries;
+                if (muted.Count == 0)
+                {
+                    context.Output.Write("当前没有被禁言的玩家。");
+                    return;
+                }
+                context.Output.Write($"已禁言 {muted.Count} 项：");
+                foreach (string entry in muted)
+                    context.Output.Write("  " + entry);
+                return;
+            }
+
+            if (context.Arguments.Length == 0)
+            {
+                context.Output.WriteError("用法：mute <player> | mute list");
+                return;
+            }
+
+            string target = context.Arguments[0];
+            if (TryFindOnlineFarmer(context.Server, target, context.SenderId, out _, out Farmer? mutedFarmer) && mutedFarmer != null)
+                target = mutedFarmer.Name;
+
+            if (AccessControl.Mute(target))
+            {
+                context.Output.Write($"已禁言：{target}。");
+                Log.Info("Access", $"{context.SenderName} muted {target}.");
+            }
+            else
+            {
+                context.Output.Write($"{target} 已经在禁言名单中。");
+            }
+        }
+
+        private static void UnmuteCommand(CommandContext context)
+        {
+            if (context.Arguments.Length == 0)
+            {
+                context.Output.WriteError("用法：unmute <player>");
+                return;
+            }
+
+            string target = context.Arguments[0];
+            if (TryFindOnlineFarmer(context.Server, target, context.SenderId, out _, out Farmer? mutedFarmer) && mutedFarmer != null)
+                target = mutedFarmer.Name;
+
+            if (AccessControl.Unmute(target))
+            {
+                context.Output.Write($"已解除禁言：{target}。");
+                Log.Info("Access", $"{context.SenderName} unmuted {target}.");
+            }
+            else
+            {
+                context.Output.WriteError($"{target} 不在禁言名单中。");
+            }
         }
 
         private static void OpCommand(CommandContext context)
@@ -948,6 +1490,11 @@ namespace ValleyRain
                     PluginStats(context, name);
                     return;
 
+                case "doctor":
+                case "diagnostics":
+                    PluginDoctor(context);
+                    return;
+
                 case "search":
                 case "find":
                     PluginSearch(context, name);
@@ -975,6 +1522,12 @@ namespace ValleyRain
                     ShowPluginInfo(context, name);
                     return;
 
+                case "perm":
+                case "permission":
+                case "permissions":
+                    PluginPermissionsCommand(context, name);
+                    return;
+
                 case "delete":
                 case "remove":
                     if (string.IsNullOrWhiteSpace(name))
@@ -996,13 +1549,13 @@ namespace ValleyRain
                     return;
 
                 default:
-                    context.Output.WriteError("用法：plugins [list | install <包路径|URL|名字> | update <名字|all> | check-updates | reload <名字|all> | enable/disable <名字> | config <名字> [get|set|unset] | info <名字> | stats [名字] | search [关键词] | repo list|add|remove | delete <名字> confirm]");
+                    context.Output.WriteError("用法：plugins [list | install <包路径|URL|名字> | update <名字|all> | check-updates | reload <名字|all> | enable/disable <名字> | config <名字> [get|set|unset] | info <名字> | stats [名字] | doctor | search [关键词] | repo list|add|remove | delete <名字> confirm]");
                     return;
             }
         }
 
         /// <summary>Installs a local package, downloads one from an http(s) URL, or resolves a repository name.</summary>
-        private static void InstallPlugin(CommandContext context, string? source)
+        private static void InstallPlugin(CommandContext context, string? source, string? expectedSha256 = null)
         {
             if (string.IsNullOrWhiteSpace(source))
             {
@@ -1012,15 +1565,26 @@ namespace ValleyRain
 
             if (!PluginInstaller.IsUrl(source) && !File.Exists(source))
             {
-                string? resolveError = PluginRepository.Resolve(source, out PluginRepositoryEntry? entry);
-                if (resolveError != null)
+                // Repository indexes are remote: resolve them off the simulation thread so a slow
+                // or unreachable index cannot freeze every connected player.
+                context.Output.Write($"正在仓库中查找 {source}…");
+                ICommandOutput repoOutput = context.Output;
+                string query = source;
+                Task.Run(() =>
                 {
-                    context.Output.WriteError(resolveError);
-                    return;
-                }
+                    string? resolveError = PluginRepository.Resolve(query, out PluginRepositoryEntry? entry);
+                    Program.RunOnMainThread(() =>
+                    {
+                        if (resolveError != null)
+                        {
+                            repoOutput.WriteError(resolveError);
+                            return;
+                        }
 
-                context.Output.Write($"从仓库 {entry!.Repository} 安装 {entry.Name} v{entry.Version}…");
-                InstallPlugin(context, entry.Url);
+                        repoOutput.Write($"从仓库 {entry!.Repository} 安装 {entry.Name} v{entry.Version}…");
+                        InstallPlugin(context, entry.Url, entry.Sha256);
+                    });
+                });
                 return;
             }
 
@@ -1034,7 +1598,13 @@ namespace ValleyRain
                 }
 
                 string? loadError = PluginHost.LoadInstalled(ServerConfig.Current, stem!);
-                context.Output.Write(loadError ?? $"插件包 '{stem}' 已安装并加载。");
+                if (loadError != null)
+                {
+                    PluginHost.Delete(ServerConfig.Current, stem!);
+                    context.Output.WriteError($"{loadError}（已移除安装失败的包）");
+                    return;
+                }
+                context.Output.Write($"插件包 '{stem}' 已安装并加载。");
                 return;
             }
 
@@ -1046,7 +1616,7 @@ namespace ValleyRain
             {
                 try
                 {
-                    string? error = PluginInstaller.Download(url, out string? temp);
+                    string? error = PluginInstaller.Download(url, out string? temp, expectedSha256);
                     Log.Info("Plugins", error == null
                         ? "Plugin package downloaded; installing on the simulation thread."
                         : $"Plugin download failed: {error}");
@@ -1067,7 +1637,13 @@ namespace ValleyRain
                         }
 
                         string? loadError = PluginHost.LoadInstalled(ServerConfig.Current, stem!);
-                        output.Write(loadError ?? $"插件包 '{stem}' 已下载、安装并加载。");
+                        if (loadError != null)
+                        {
+                            PluginHost.Delete(ServerConfig.Current, stem!);
+                            output.WriteError($"{loadError}（已移除安装失败的包）");
+                            return;
+                        }
+                        output.Write($"插件包 '{stem}' 已下载、安装并加载。");
                     });
                 }
                 catch (Exception ex)
@@ -1103,7 +1679,8 @@ namespace ValleyRain
                 Name = plugin.PackageName,
                 plugin.PackageName,
                 plugin.Version,
-                plugin.UpdateUrl
+                plugin.UpdateUrl,
+                plugin.UpdateSha256
             }).ToArray();
 
             ICommandOutput output = context.Output;
@@ -1114,7 +1691,7 @@ namespace ValleyRain
 
                 foreach (var target in snapshot)
                 {
-                    string? error = PluginInstaller.Download(target.UpdateUrl!, out string? temp);
+                    string? error = PluginInstaller.Download(target.UpdateUrl!, out string? temp, target.UpdateSha256);
                     if (error != null)
                     {
                         lines.Add($"{target.Name}: {error}");
@@ -1137,7 +1714,7 @@ namespace ValleyRain
                 {
                     foreach ((string stem, string temp, string version) in pending)
                     {
-                        string? replaceError = PluginHost.ReplacePackage(ServerConfig.Current, stem, temp);
+                        string? replaceError = PluginHost.ReplacePackage(ServerConfig.Current, stem, temp, out string? backup);
                         PluginInstaller.TryDelete(temp);
                         if (replaceError != null)
                         {
@@ -1146,8 +1723,24 @@ namespace ValleyRain
                         }
 
                         string? loadError = PluginHost.LoadInstalled(ServerConfig.Current, stem);
-                        if (loadError != null)
+                        if (loadError == null)
+                        {
+                            if (backup != null)
+                                PluginInstaller.TryDelete(backup);
+                            continue;
+                        }
+
+                        if (PluginHost.RestorePackage(stem, backup))
+                        {
+                            string? rollbackError = PluginHost.LoadInstalled(ServerConfig.Current, stem);
+                            lines.Add(rollbackError == null
+                                ? $"{stem}: v{version} 加载失败，已回滚到旧版本。"
+                                : $"{stem}: v{version} 加载失败，回滚后旧版本仍加载失败：{rollbackError}");
+                        }
+                        else
+                        {
                             lines.Add($"{stem}: 已下载 v{version} 但加载失败：{loadError}");
+                        }
                     }
 
                     foreach (string line in lines)
@@ -1462,7 +2055,7 @@ namespace ValleyRain
             }
 
             context.Output.Write("提示：plugins install <路径|URL> 安装；plugins update <名字|all> 更新；plugins check-updates 检查更新；" +
-                "plugins config <名字> 查看配置；plugins info <名字> 查看详情；plugins delete <名字> confirm 删除插件包。");
+                "plugins config <名字> 查看配置；plugins info <名字> 查看详情；plugins perm 管理玩家权限节点；plugins delete <名字> confirm 删除插件包。");
         }
 
         private static void ShowPluginInfo(CommandContext context, string? name)
@@ -1553,6 +2146,177 @@ namespace ValleyRain
             }
         }
 
+        /// <summary>
+        /// Lists plugin-declared permission nodes and edits per-player grants. Each node is owned
+        /// by the plugin that registered it, so grants are written to that plugin's data folder.
+        /// </summary>
+        private static void PluginPermissionsCommand(CommandContext context, string? action)
+        {
+            string verb = (action ?? "").Trim().ToLowerInvariant();
+            string[] args = context.Arguments.Length > 2
+                ? context.Arguments.Skip(2).ToArray()
+                : Array.Empty<string>();
+
+            if (verb.Length == 0 || verb == "list")
+            {
+                var rows = new List<string>();
+                foreach (LoadedPlugin plugin in PluginHost.Loaded)
+                {
+                    IPermissionService? permissions = plugin.Context?.PermissionService;
+                    if (permissions == null)
+                        continue;
+
+                    foreach (PluginPermissionInfo info in permissions.All)
+                    {
+                        string description = string.IsNullOrWhiteSpace(info.Description)
+                            ? ""
+                            : $" - {info.Description}";
+                        rows.Add($"  {info.Node}｜{(info.DefaultValue ? "默认允许" : "默认拒绝")}｜{plugin.Name}{description}");
+                    }
+                }
+
+                if (rows.Count == 0)
+                {
+                    context.Output.Write("没有插件声明权限节点。");
+                    return;
+                }
+
+                context.Output.Write($"插件权限节点（{rows.Count}）：");
+                foreach (string row in rows)
+                    context.Output.Write(row);
+                context.Output.Write("用法：plugins perm grant|revoke <玩家> <节点>；plugins perm check <玩家>");
+                return;
+            }
+
+            if (verb == "check")
+            {
+                string player = args.Length > 0 ? args[0] : "";
+                if (player.Length == 0)
+                {
+                    context.Output.WriteError("用法：plugins perm check <玩家>");
+                    return;
+                }
+
+                var rows = new List<string>();
+                foreach (LoadedPlugin plugin in PluginHost.Loaded)
+                {
+                    IPermissionService? permissions = plugin.Context?.PermissionService;
+                    if (permissions == null)
+                        continue;
+
+                    foreach (string grantedNode in permissions.Granted(player))
+                        rows.Add($"  {grantedNode}｜{plugin.Name}");
+                }
+
+                if (rows.Count == 0)
+                {
+                    context.Output.Write($"{player} 没有被单独授权的插件权限节点。");
+                    return;
+                }
+
+                context.Output.Write($"{player} 的插件权限：");
+                foreach (string row in rows)
+                    context.Output.Write(row);
+                return;
+            }
+
+            if (verb != "grant" && verb != "revoke")
+            {
+                context.Output.WriteError("用法：plugins perm [list|check <玩家>|grant <玩家> <节点>|revoke <玩家> <节点>]");
+                return;
+            }
+
+            if (args.Length < 2)
+            {
+                context.Output.WriteError($"用法：plugins perm {verb} <玩家> <节点>");
+                return;
+            }
+
+            string target = args[0];
+            string node = args[1];
+            int matched = 0;
+            var failures = new List<string>();
+            foreach (LoadedPlugin plugin in PluginHost.Loaded)
+            {
+                IPermissionService? permissions = plugin.Context?.PermissionService;
+                if (permissions == null)
+                    continue;
+                if (!permissions.All.Any(info => string.Equals(info.Node, node, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                matched++;
+                bool changed = verb == "grant"
+                    ? permissions.Grant(target, node)
+                    : permissions.Revoke(target, node);
+                if (!changed)
+                    failures.Add(plugin.Name);
+            }
+
+            if (matched == 0)
+            {
+                context.Output.WriteError($"没有插件注册权限节点 '{node}'。用 plugins perm 查看可用节点。");
+                return;
+            }
+
+            if (failures.Count > 0)
+            {
+                string hint = verb == "revoke" ? "（可能本来就没有该授权）" : "";
+                context.Output.WriteError($"部分插件未更新{hint}：{string.Join(", ", failures)}");
+                return;
+            }
+
+            context.Output.Write(verb == "grant"
+                ? $"已授予 {target} 权限节点 '{node}'。"
+                : $"已撤销 {target} 的权限节点 '{node}'。");
+        }
+
+        /// <summary>Prints a consolidated health report for the plugin subsystem.</summary>
+        private static void PluginDoctor(CommandContext context)
+        {
+            ServerConfig.PluginSection config = ServerConfig.Current.Plugins;
+            IReadOnlyList<LoadedPlugin> loaded = PluginHost.Loaded;
+            IReadOnlyList<DiscoveredPlugin> discovered = PluginHost.Discovered;
+
+            context.Output.Write("插件系统诊断：");
+            context.Output.Write($"  目录：{PluginHost.RootDirectory}");
+            context.Output.Write($"  启用：{config.Enabled} · 自动重载：{config.AutoReload} · 强制显式权限：{config.RequireExplicitPermissions}");
+            context.Output.Write($"  已发现 {discovered.Count} 个条目，已加载 {loaded.Count} 个插件，失败 {discovered.Count(p => p.Status == PluginStatus.Failed)} 个。");
+            context.Output.Write($"  插件包/加载上下文：{loaded.Select(p => p.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).Count()} · " +
+                                 $"事件订阅：{PluginBus.SubscriptionCount} · 定时任务：{loaded.Sum(p => PluginScheduler.CountFor(p.Name))}");
+
+            foreach (LoadedPlugin plugin in loaded)
+            {
+                IPluginMetrics metrics = PluginMetrics.SnapshotOrEmpty(plugin.Name);
+                int tasks = PluginScheduler.CountFor(plugin.Name);
+                string storagePath = Path.Combine(plugin.DataPath, "data", "storage.json");
+                long storageBytes = 0;
+                try { storageBytes = File.Exists(storagePath) ? new FileInfo(storagePath).Length : 0; } catch { }
+
+                context.Output.Write($"  [OK] {plugin.Name} v{plugin.Version} · 命令 {plugin.Commands.Count} · 任务 {tasks} · " +
+                                     $"存储 {storageBytes} B · {PluginMetrics.Describe(metrics)}");
+                if (!string.IsNullOrWhiteSpace(metrics.LastError))
+                    context.Output.Write($"       最后错误（{metrics.LastErrorAt:HH:mm:ss}）：{metrics.LastError}");
+            }
+
+            foreach (DiscoveredPlugin plugin in discovered.Where(p => p.Status != PluginStatus.Loaded))
+                context.Output.Write($"  [{plugin.Status}] {plugin.Name} v{plugin.Version}：{plugin.Error ?? "未加载"}");
+
+            var duplicates = loaded
+                .SelectMany(plugin => plugin.Commands.Select(command => new { Plugin = plugin.Name, Command = command.Name }))
+                .GroupBy(entry => entry.Command, StringComparer.OrdinalIgnoreCase)
+                .Where(group => group.Count() > 1)
+                .ToArray();
+            if (duplicates.Length > 0)
+            {
+                foreach (var group in duplicates)
+                    context.Output.Write($"  冲突命令 '{group.Key}'：{string.Join(", ", group.Select(entry => entry.Plugin))}");
+            }
+            else
+            {
+                context.Output.Write("  命令注册：无重复");
+            }
+        }
+
         /// <summary>Searches every configured repository index.</summary>
         private static void PluginSearch(CommandContext context, string? keyword)
         {
@@ -1564,29 +2328,37 @@ namespace ValleyRain
             }
 
             context.Output.Write($"正在查询 {sources.Count} 个仓库…");
-            IReadOnlyList<PluginRepositoryEntry> matches = PluginRepository.Search(keyword ?? "", out IReadOnlyList<string> errors);
-            foreach (string error in errors)
-                context.Output.WriteError($"仓库：{error}");
-
-            if (matches.Count == 0)
+            ICommandOutput output = context.Output;
+            string query = keyword ?? "";
+            Task.Run(() =>
             {
-                context.Output.Write(string.IsNullOrWhiteSpace(keyword)
-                    ? "仓库中没有插件。"
-                    : $"仓库中没有匹配 '{keyword}' 的插件。");
-                return;
-            }
+                IReadOnlyList<PluginRepositoryEntry> matches = PluginRepository.Search(query, out IReadOnlyList<string> errors);
+                Program.RunOnMainThread(() =>
+                {
+                    foreach (string error in errors)
+                        output.WriteError($"仓库：{error}");
 
-            context.Output.Write($"找到 {matches.Count} 个插件（安装：plugins install <名字>）：");
-            foreach (PluginRepositoryEntry entry in matches)
-            {
-                string version = string.IsNullOrWhiteSpace(entry.Version) ? "" : $" v{entry.Version}";
-                string author = string.IsNullOrWhiteSpace(entry.Author) ? "" : $"｜{entry.Author}";
-                context.Output.Write($"  {entry.Name}{version}｜{entry.Repository}{author}");
-                if (!string.IsNullOrWhiteSpace(entry.Description))
-                    context.Output.Write($"    {entry.Description}");
-                if (entry.Permissions.Count > 0)
-                    context.Output.Write($"    权限：{string.Join(", ", entry.Permissions)}");
-            }
+                    if (matches.Count == 0)
+                    {
+                        output.Write(string.IsNullOrWhiteSpace(query)
+                            ? "仓库中没有插件。"
+                            : $"仓库中没有匹配 '{query}' 的插件。");
+                        return;
+                    }
+
+                    output.Write($"找到 {matches.Count} 个插件（安装：plugins install <名字>）：");
+                    foreach (PluginRepositoryEntry entry in matches)
+                    {
+                        string version = string.IsNullOrWhiteSpace(entry.Version) ? "" : $" v{entry.Version}";
+                        string author = string.IsNullOrWhiteSpace(entry.Author) ? "" : $"｜{entry.Author}";
+                        output.Write($"  {entry.Name}{version}｜{entry.Repository}{author}");
+                        if (!string.IsNullOrWhiteSpace(entry.Description))
+                            output.Write($"    {entry.Description}");
+                        if (entry.Permissions.Count > 0)
+                            output.Write($"    权限：{string.Join(", ", entry.Permissions)}");
+                    }
+                });
+            });
         }
 
         private static void PluginRepositoryCommand(CommandContext context, string? action)

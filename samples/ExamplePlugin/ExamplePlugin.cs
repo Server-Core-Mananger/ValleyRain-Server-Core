@@ -114,6 +114,31 @@ namespace ExamplePlugin
                 MailMe,
                 CommandPermission.Operator);
 
+            // 演示 NPC / 任务 / 配方 / 物品搜索 API
+            context.RegisterCommand(
+                "npcs",
+                "npcs [名字]",
+                "插件示例：列出 NPC，或查看单个 NPC 的生日与礼物喜好。",
+                Npcs);
+
+            context.RegisterCommand(
+                "quests",
+                "quests",
+                "插件示例：列出自己的任务日志。",
+                Quests);
+
+            context.RegisterCommand(
+                "recipes",
+                "recipes [craft|cook]",
+                "插件示例：列出已学会的制作/烹饪配方。",
+                Recipes);
+
+            context.RegisterCommand(
+                "finditem",
+                "finditem <关键词>",
+                "插件示例：搜索物品元数据。",
+                FindItem);
+
             // 演示跨插件服务注册：别的插件可以 Services.Get<Func<string>>("example.greeting")
             context.Services.Register("example.greeting", new Func<string>(() => "来自 ExamplePlugin 的问候"));
 
@@ -170,6 +195,18 @@ namespace ExamplePlugin
 
             context.Events.MoneyChanged += args =>
                 context.Logger.Info($"团队金钱 {args.OldMoney} → {args.NewMoney}（{args.Delta:+0;-0;0}）。");
+
+            context.Events.QuestCompleted += args =>
+                context.Logger.Info($"{args.PlayerName} 完成任务 {args.Title}（{args.QuestId}），奖励 {args.MoneyReward}g。");
+
+            context.Events.MachineReady += args =>
+                context.Logger.Info($"{args.Location} ({args.TileX},{args.TileY}) 的机器完成：{args.ItemName}。");
+
+            context.Events.BuildingCompleted += args =>
+                context.Logger.Info($"{args.Location} 建成 {args.BuildingType} ({args.TileX},{args.TileY})。");
+
+            context.Events.FestivalEnded += args =>
+                context.Logger.Info($"节日结束：{args.FestivalName}。");
 
             // 插件间通信：监听 example.notice
             context.Messaging.Subscribe("example.notice", message =>
@@ -344,6 +381,71 @@ namespace ExamplePlugin
                 ctx.ReplyError(error);
             else
                 ctx.Reply($"已标记邮件 {ctx.ArgumentsText.Trim()}。");
+        }
+
+        private void Npcs(PluginCommandContext ctx)
+        {
+            string query = ctx.ArgumentsText.Trim();
+            if (query.Length == 0)
+            {
+                IReadOnlyList<NpcInfo> all = _context.Npcs.All;
+                ctx.Reply($"已加载 {all.Count} 个 NPC：{string.Join("、", all.Take(10).Select(npc => npc.Name))}" +
+                          (all.Count > 10 ? " …" : ""));
+                return;
+            }
+
+            NpcInfo? npc = _context.Npcs.Find(query);
+            if (npc == null)
+            {
+                ctx.ReplyError($"找不到 NPC '{query}'。");
+                return;
+            }
+
+            ctx.Reply($"{npc.DisplayName}（{npc.Name}）@ {npc.Location}，生日 {npc.BirthdaySeason} {npc.BirthdayDay} 日，" +
+                      $"村民={npc.IsVillager}，可收礼={npc.CanReceiveGifts}");
+            string taste = _context.Npcs.GetGiftTaste(npc.Name, "(O)388");
+            ctx.Reply($"对木材的礼物喜好：{taste}");
+        }
+
+        private void Quests(PluginCommandContext ctx)
+        {
+            IReadOnlyList<QuestInfo> quests = _context.Quests.ForPlayer(ctx.SenderName);
+            ctx.Reply($"任务日志：{quests.Count} 条");
+            foreach (QuestInfo quest in quests.Take(8))
+            {
+                ctx.Reply($"  {quest.Title}（{quest.Id}）{(quest.Completed ? "✓" : "")}" +
+                          $"{(quest.Timed ? $" 剩余 {quest.DaysLeft} 天" : "")}" +
+                          $"{(quest.MoneyReward > 0 ? $" 奖励 {quest.MoneyReward}g" : "")}");
+            }
+        }
+
+        private void Recipes(PluginCommandContext ctx)
+        {
+            string mode = ctx.ArgumentsText.Trim().ToLowerInvariant();
+            bool includeCooking = mode != "craft";
+            bool includeCrafting = mode != "cook";
+            IReadOnlyList<RecipeInfo> recipes = _context.Recipes.Known(ctx.SenderName, includeCooking, includeCrafting);
+            ctx.Reply($"已学会配方：{recipes.Count} 条");
+            foreach (RecipeInfo recipe in recipes.Take(8))
+            {
+                string ingredients = string.Join("、", recipe.Ingredients.Select(item => $"{item.Name} x{item.Count}"));
+                ctx.Reply($"  {recipe.DisplayName} → {recipe.OutputName} x{recipe.OutputCount}｜{ingredients}");
+            }
+        }
+
+        private void FindItem(PluginCommandContext ctx)
+        {
+            string query = ctx.ArgumentsText.Trim();
+            if (query.Length == 0)
+            {
+                ctx.ReplyError("用法：/finditem <关键词>");
+                return;
+            }
+
+            IReadOnlyList<IItemInfo> items = _context.Items.Search(query, 5);
+            ctx.Reply($"匹配 {items.Count} 个物品");
+            foreach (IItemInfo item in items)
+                ctx.Reply($"  {item.QualifiedId} {item.Name}｜{item.Description}");
         }
 
         private void Services(PluginCommandContext ctx)

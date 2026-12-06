@@ -207,14 +207,14 @@ namespace ValleyRain
                 {
                     if (!Game1.newDaySync.hasSaved())
                     {
-                        PollStageUntilReady(() => Game1.newDaySync.readyForSave(), "ready_for_save", timeoutMs: 45000);
+                        PollStageUntilReady(gameServer, () => Game1.newDaySync.readyForSave(), "ready_for_save", timeoutMs: 45000);
                         SaveManager.WriteWorldSave();
                         Game1.newDaySync.flagSaved();
                     }
 
                     if (!Game1.newDaySync.hasFinished())
                     {
-                        PollStageUntilReady(() => Game1.newDaySync.readyForFinish(), "wakeup", timeoutMs: 45000);
+                        PollStageUntilReady(gameServer, () => Game1.newDaySync.readyForFinish(), "wakeup", timeoutMs: 45000);
                         Game1.newDaySync.finish();
                     }
 
@@ -254,7 +254,8 @@ namespace ValleyRain
             }
         }
 
-        private static void PollStageUntilReady(Func<bool> poll, string stageName, int timeoutMs)
+
+        private static void PollStageUntilReady(HeadlessGameServer gameServer, Func<bool> poll, string stageName, int timeoutMs)
         {
             var sw = Stopwatch.StartNew();
             while (sw.ElapsedMilliseconds < timeoutMs)

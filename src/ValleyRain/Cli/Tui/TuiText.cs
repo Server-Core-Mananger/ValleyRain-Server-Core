@@ -16,18 +16,39 @@ namespace ValleyRain.Cli.Tui
                 return "";
 
             var sb = new StringBuilder(text.Length);
-            foreach (char c in text)
+            for (int i = 0; i < text.Length; i++)
             {
+                char c = text[i];
                 if (c == '\t')
+                {
                     sb.Append("    ");
-                else if (c == '\r')
                     continue;
-                else if (c == '\u001b')
-                    sb.Append(c);
-                else if (char.IsControl(c))
+                }
+                if (c == '\r')
                     continue;
-                else
-                    sb.Append(c);
+
+                if (c == '\u001b')
+                {
+                    // Only SGR colour sequences (ESC [ digits/; m) may reach the terminal.
+                    // Cursor movement, clear-screen, OSC and other escapes are dropped.
+                    if (i + 1 < text.Length && text[i + 1] == '[')
+                    {
+                        int j = i + 2;
+                        while (j < text.Length && (char.IsDigit(text[j]) || text[j] == ';'))
+                            j++;
+                        if (j < text.Length && text[j] == 'm')
+                        {
+                            sb.Append(text, i, j - i + 1);
+                            i = j;
+                        }
+                    }
+                    continue;
+                }
+
+                if (char.IsControl(c))
+                    continue;
+
+                sb.Append(c);
             }
             return sb.ToString();
         }

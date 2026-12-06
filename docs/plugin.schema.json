@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ValleyRain plugin manifest",
+  "description": "plugin.json inside a .vsp package (ValleyRain plugin API v4).",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "Name": {
+      "type": "string",
+      "description": "Plugin/package name; unique identifier."
+    },
+    "Version": {
+      "type": "string",
+      "default": "1.0.0",
+      "description": "Semantic version used by dependencies and update checks."
+    },
+    "Author": { "type": "string" },
+    "Description": { "type": "string" },
+    "EntryType": {
+      "type": "string",
+      "description": "Full type name of the IValleyPlugin implementation."
+    },
+    "ApiVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4,
+      "default": 3,
+      "description": "Plugin API generation; current is 4. Newer values are rejected by the server."
+    },
+    "MinimumServerVersion": {
+      "type": "string",
+      "description": "Minimum ValleyRain version, e.g. 0.6.14."
+    },
+    "Dependencies": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Plugin dependencies as Name or Name>=1.2.0."
+    },
+    "Permissions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [ "chat", "players", "world", "commands", "commands.admin", "*" ]
+      },
+      "description": "Declared capabilities. Empty means compatibility mode (all granted with a warning)."
+    },
+    "UpdateUrl": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://",
+      "description": "HTTP(S) URL of a newer .vsp for plugins update."
+    },
+    "UpdateSha256": {
+      "type": "string",
+      "description": "Expected SHA-256 of the package at UpdateUrl; plugins update refuses a mismatching download."
+    },
+    "Plugins": {
+      "type": "array",
+      "description": "Bundled plugin entries sharing one package/load context.",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [ "EntryType" ],
+        "properties": {
+          "EntryType": { "type": "string" },
+          "Name": { "type": "string" },
+          "Version": { "type": "string" },
+          "Author": { "type": "string" },
+          "Description": { "type": "string" },
+          "Permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [ "chat", "players", "world", "commands", "commands.admin", "*" ]
+            }
+          },
+          "Enabled": { "type": "boolean", "default": true }
+        }
+      }
+    }
+  }
+}

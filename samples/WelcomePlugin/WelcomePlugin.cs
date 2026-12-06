@@ -63,24 +63,32 @@ namespace WelcomePlugin
                 ? "新玩家"
                 : args.PlayerName;
 
+            bool delivered = true;
             if (!string.IsNullOrWhiteSpace(_settings.WelcomeMessage))
-                SendPrivate(args.PlayerId, Format(_settings.WelcomeMessage, displayName));
+                delivered &= SendPrivate(args.PlayerId, Format(_settings.WelcomeMessage, displayName));
 
             if (_settings.SendMotd && !string.IsNullOrWhiteSpace(_settings.Motd))
-                SendPrivate(args.PlayerId, Format(_settings.Motd, displayName));
+                delivered &= SendPrivate(args.PlayerId, Format(_settings.Motd, displayName));
 
             if (_settings.AnnounceToAll && !string.IsNullOrWhiteSpace(_settings.Announcement))
                 _context.BroadcastChat(Format(_settings.Announcement, displayName));
 
-            _context.Logger.Info($"已向 {displayName}（{args.PlayerId}）发送欢迎消息。");
+            if (delivered)
+                _context.Logger.Info($"已向 {displayName}（{args.PlayerId}）发送欢迎消息。");
+            else
+                _context.Logger.Warn($"欢迎消息未能全部送达 {displayName}（{args.PlayerId}），详见上方错误。");
         }
 
-        private void SendPrivate(long playerId, string text)
+        private bool SendPrivate(long playerId, string text)
         {
             // 按 ID 发送，避免玩家还没有名字时找不到人。
             string? error = _context.Game.Message(playerId, text);
             if (error != null)
+            {
                 _context.Logger.Warn($"发送欢迎消息失败：{error}");
+                return false;
+            }
+            return true;
         }
 
         private string Format(string template, string playerName) => template

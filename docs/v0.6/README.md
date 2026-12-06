@@ -105,6 +105,7 @@ Any omitted fields in `config.json` fall back to built-in defaults, so you only 
 | `Simulation` | `MillisecondsPerTenMinutes`: real-world milliseconds per 10 in-game minutes | `7000` |
 | `Paths` | `ContentPath`: game assets directory (auto-detected if empty); `SavesDirectory`: root directory for server world saves; `WorldSave`: save folder name to load at startup (or `new`) | empty / `saves` / empty |
 | `Console` | `Tui`: enable the full-screen dashboard on an interactive terminal; `false` is equivalent to `--no-tui` | `true` |
+| `Plugins` | `RequireExplicitPermissions` / `AutoReload` / `CommandsPerMinute` / `ChatsPerMinute` | `false` / `false` / `0` / `0` |
 
 CLI flags and environment variables:
 

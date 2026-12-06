@@ -376,7 +376,9 @@ namespace ValleyRain
 
         private static int OnlineCount()
         {
-            int count = 1;
+            // Match the welcome/server-info wording: only real farmhands count, not the
+            // invisible headless host.
+            int count = 0;
             foreach (Farmer farmer in Game1.otherFarmers.Values)
             {
                 if (farmer != null)

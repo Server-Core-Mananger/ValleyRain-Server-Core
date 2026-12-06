@@ -1,0 +1,2435 @@
+// ValleyRain WebUI — vanilla SPA built on UI Moments design tokens and interaction patterns.
+
+/* ------------------------------------------------------------------ helpers */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[ch]));
+
+const fmtNum = (value, decimals = 0) => {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '—';
+  return n.toLocaleString('zh-CN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+};
+
+const fmtBytes = (bytes) => {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+};
+
+const fmtDuration = (seconds) => {
+  let s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const d = Math.floor(s / 86400); s -= d * 86400;
+  const h = Math.floor(s / 3600); s -= h * 3600;
+  const m = Math.floor(s / 60); s -= m * 60;
+  if (d > 0) return `${d}天 ${h}时 ${m}分`;
+  if (h > 0) return `${h}时 ${m}分 ${s}秒`;
+  if (m > 0) return `${m}分 ${s}秒`;
+  return `${s}秒`;
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename || 'download';
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+class ApiError extends Error {
+  constructor(status, message, data) {
+    super(message);
+    this.status = status;
+    this.data = data;
+  }
+}
+
+const S = {
+  token: localStorage.getItem('vr.token') || '',
+  page: 'dashboard',
+  overview: null,
+  access: null,
+  frp: null,
+  frpText: '',
+  sakuraPanel: null,
+  config: null,
+  configGroup: '',
+  configQuery: '',
+  manageTab: 'players',
+  settingsTab: 'frp',
+  backups: null,
+  timer: null,
+  logSince: 0,
+  logLevel: 'debug',
+  logCategory: '',
+  logAuto: true,
+  logTimer: null,
+  logSource: '',
+  logFilePath: '',
+  busy: false
+};
+
+async function api(path, { method = 'GET', body = null, timeout = 20000 } = {}) {
+  const headers = {};
+  if (body !== null) headers['Content-Type'] = 'application/json';
+  if (S.token) headers['X-Auth-Token'] = S.token;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined,
+      signal: controller.signal
+    });
+  } catch (error) {
+    clearTimeout(timer);
+    throw new ApiError(0, error.name === 'AbortError' ? '请求超时' : '无法连接服务端', null);
+  }
+  clearTimeout(timer);
+
+  const text = await response.text();
+  let data = {};
+  if (text) {
+    try { data = JSON.parse(text); } catch { data = { raw: text }; }
+  }
+
+  if (!response.ok) {
+    throw new ApiError(response.status, data.error || data.message || `HTTP ${response.status}`, data);
+  }
+  return data;
+}
+
+function toast(message, kind = 'info', ms = 3200) {
+  const node = document.createElement('div');
+  node.className = `toast ${kind}`;
+  node.textContent = message;
+  $('#toasts').appendChild(node);
+  requestAnimationFrame(() => node.classList.add('show'));
+  setTimeout(() => {
+    node.classList.remove('show');
+    setTimeout(() => node.remove(), 250);
+  }, ms);
+}
+
+function setBusy(button, busy) {
+  if (!button) return;
+  button.disabled = busy;
+  button.classList.toggle('is-busy', busy);
+}
+
+function setText(id, text) {
+  const node = typeof id === 'string' ? $(id) : id;
+  if (node) node.textContent = text;
+}
+
+function animateNumber(id, target, decimals = 0) {
+  const node = typeof id === 'string' ? $(id) : id;
+  if (!node) return;
+  const to = Number(target) || 0;
+  const from = Number(node.dataset.value || '0');
+  node.dataset.value = String(to);
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    node.textContent = fmtNum(to, decimals);
+    return;
+  }
+
+  const start = performance.now();
+  const duration = 520;
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    node.textContent = fmtNum(from + (to - from) * eased, decimals);
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function attachHold(button, ms, done) {
+  let frame = 0;
+  let start = 0;
+  let holding = false;
+
+  const reset = () => {
+    holding = false;
+    cancelAnimationFrame(frame);
+    button.style.setProperty('--p', 0);
+  };
+
+  const tick = () => {
+    if (!holding) return;
+    const p = Math.min(1, (performance.now() - start) / ms);
+    button.style.setProperty('--p', p);
+    if (p >= 1) { reset(); done(); return; }
+    frame = requestAnimationFrame(tick);
+  };
+
+  button.addEventListener('pointerdown', (event) => {
+    if (holding) return;
+    event.preventDefault();
+    holding = true;
+    start = performance.now();
+    try { button.setPointerCapture(event.pointerId); } catch { }
+    frame = requestAnimationFrame(tick);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((name) => {
+    button.addEventListener(name, () => { if (holding) reset(); });
+  });
+  button.addEventListener('click', (event) => { if (holding) event.preventDefault(); });
+}
+
+function dialog({ title, body, confirm = '确定', cancel = '取消', danger = false, hold = 0, hideCancel = false }) {
+  return new Promise((resolve) => {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'dialog';
+
+    const inner = document.createElement('div');
+    inner.className = 'dialog-inner';
+
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+
+    const content = document.createElement('div');
+    content.className = 'dialog-body';
+    content.innerHTML = body || '';
+
+    const actions = document.createElement('div');
+    actions.className = 'dialog-actions';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.className = 'btn ghost';
+    cancelBtn.textContent = cancel;
+
+    const okBtn = document.createElement('button');
+    okBtn.className = `btn ${danger ? 'danger' : 'primary'}`;
+    okBtn.textContent = confirm;
+
+    if (!hideCancel) actions.append(cancelBtn);
+    actions.append(okBtn);
+    inner.append(heading, content, actions);
+    dlg.append(inner);
+    document.body.append(dlg);
+
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      try { dlg.close(); } catch { }
+      dlg.remove();
+      resolve(value);
+    };
+
+    cancelBtn.addEventListener('click', () => finish(false));
+    dlg.addEventListener('cancel', (event) => { event.preventDefault(); finish(false); });
+    dlg.addEventListener('click', (event) => { if (event.target === dlg) finish(false); });
+
+    if (hold > 0) {
+      okBtn.classList.add('hold');
+      okBtn.type = 'button';
+      attachHold(okBtn, hold, () => finish(true));
+    } else {
+      okBtn.addEventListener('click', () => finish(true));
+    }
+
+    dlg.showModal();
+    if (hold > 0) okBtn.focus();
+  });
+}
+
+/* ------------------------------------------------------------------ theme + shell */
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('vr.theme', theme);
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('vr.theme');
+  applyTheme(saved || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
+  $('#theme-btn')?.addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  });
+}
+
+function initRail() {
+  const app = $('#app');
+  $$('.nav-item').forEach((btn) => {
+    const label = btn.querySelector('span')?.textContent?.trim() || '';
+    btn.dataset.label = label;
+    btn.title = label;
+  });
+
+  if (localStorage.getItem('vr.rail') === '1') app.classList.add('rail');
+
+  $('#rail-btn')?.addEventListener('click', () => {
+    app.classList.toggle('rail');
+    localStorage.setItem('vr.rail', app.classList.contains('rail') ? '1' : '0');
+  });
+}
+
+function setConnection(ok) {
+  const dot = $('#conn-dot');
+  const text = $('#conn-text');
+  if (!dot || !text) return;
+  dot.classList.toggle('ok', ok);
+  dot.classList.toggle('bad', !ok);
+  text.textContent = ok ? '已连接' : '连接已断开';
+}
+
+const PAGE_LABELS = {
+  dashboard: '概览', console: '控制台', logs: '日志', plugins: '插件', manage: '服务器管理', settings: '设置'
+};
+
+function go(page) {
+  if (!PAGE_LABELS[page]) page = 'dashboard';
+  S.page = page;
+  S.configQuery = '';
+  stopLogPolling();
+
+  $$('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.page === page));
+  setText('#crumb-page', PAGE_LABELS[page]);
+  closeSidebar();
+
+  const view = $('#view');
+  view.onclick = null;
+  view.innerHTML = '';
+  VIEWS[page]?.(view);
+}
+
+function openSidebar() {
+  $('#sidebar')?.classList.add('open');
+  $('#scrim')?.classList.add('show');
+}
+
+function closeSidebar() {
+  $('#sidebar')?.classList.remove('open');
+  $('#scrim')?.classList.remove('show');
+}
+
+/* ------------------------------------------------------------------ management + settings shells */
+function sectionHeader(title, subtitle, actions, embedded) {
+  if (embedded) {
+    return `<div class="section-bar"><span class="card-title">${esc(title)}</span><div class="page-actions">${actions || ''}</div></div>`;
+  }
+  return `<div class="page-head"><div><h2>${esc(title)}</h2>${subtitle ? `<p>${esc(subtitle)}</p>` : ''}</div><div class="page-actions">${actions || ''}</div></div>`;
+}
+
+const MANAGE_TABS = [
+  ['players', '玩家'],
+  ['access', '访问控制'],
+  ['world', '世界'],
+  ['backups', '备份'],
+  ['config', '游戏配置']
+];
+
+const SETTINGS_TABS = [
+  ['frp', '樱花 FRP'],
+  ['network', '网络与远程'],
+  ['diagnostics', '诊断与更新'],
+  ['interface', '界面与日志'],
+  ['plugins', '插件系统'],
+  ['access', '访问与备份']
+];
+
+const SETTINGS_GROUPS = {
+  network: ['网络', '远程控制'],
+  diagnostics: ['诊断', '更新'],
+  interface: ['界面与日志'],
+  plugins: ['插件配置'],
+  access: ['访问控制', '备份']
+};
+
+function openManageTab(tab) {
+  S.manageTab = tab;
+  if (S.page === 'manage') renderManagePanel();
+  else go('manage');
+}
+
+function openSettingsTab(tab) {
+  S.settingsTab = tab;
+  if (S.page === 'settings') renderSettingsPanel();
+  else go('settings');
+}
+
+function renderManageTabs() {
+  const tabs = $('#manage-tabs');
+  if (!tabs) return;
+  tabs.innerHTML = MANAGE_TABS.map(([id, label]) =>
+    `<button class="tab ${id === S.manageTab ? 'active' : ''}" data-tab="${id}">${esc(label)}</button>`).join('');
+}
+
+function renderManagePanel() {
+  renderManageTabs();
+  const panel = $('#manage-panel');
+  if (!panel) return;
+  panel.onclick = null;
+  panel.innerHTML = '';
+
+  switch (S.manageTab) {
+    case 'access': viewAccess(panel, true); break;
+    case 'world': viewWorld(panel, true); break;
+    case 'backups': viewBackups(panel, true); break;
+    case 'config': viewGameConfig(panel); break;
+    default: viewPlayers(panel, true); break;
+  }
+}
+
+function viewManage(root) {
+  root.innerHTML = `
+    <div class="page-head"><div><h2>服务器管理</h2><p>玩家、访问控制、世界、备份与游戏配置</p></div></div>
+    <div class="tabs" id="manage-tabs"></div>
+    <div class="tab-panel" id="manage-panel"></div>`;
+
+  $('#manage-tabs').addEventListener('click', (event) => {
+    const tab = event.target.closest('button[data-tab]');
+    if (!tab) return;
+    S.manageTab = tab.dataset.tab;
+    renderManagePanel();
+  });
+
+  renderManagePanel();
+}
+
+function renderSettingsTabs() {
+  const tabs = $('#settings-tabs');
+  if (!tabs) return;
+  tabs.innerHTML = SETTINGS_TABS.map(([id, label]) =>
+    `<button class="tab ${id === S.settingsTab ? 'active' : ''}" data-tab="${id}">${esc(label)}</button>`).join('');
+}
+
+function renderSettingsPanel() {
+  renderSettingsTabs();
+  const panel = $('#settings-panel');
+  if (!panel) return;
+  panel.onclick = null;
+  panel.innerHTML = '';
+
+  if (S.settingsTab === 'frp') {
+    viewFrp(panel, true);
+    return;
+  }
+
+  if (S.settingsTab === 'diagnostics') {
+    viewDiagnostics(panel);
+    return;
+  }
+
+  renderConfigStack(panel, SETTINGS_GROUPS[S.settingsTab] || []);
+}
+
+function viewDiagnostics(panel) {
+  panel.innerHTML = `
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><span class="card-title">版本更新</span><span class="card-sub" id="update-current">—</span></div>
+      <div class="hint" id="update-body">载入中…</div>
+      <div class="row-inline" style="margin-top:12px">
+        <button class="btn primary" id="update-check">检查更新</button>
+        <a class="btn" id="update-link" hidden target="_blank" rel="noreferrer">下载页面</a>
+      </div>
+    </div>
+    <div id="update-config"></div>`;
+
+  $('#update-check').addEventListener('click', (event) => checkUpdate(event.currentTarget));
+  loadUpdateStatus();
+  renderConfigStack($('#update-config'), ['诊断', '更新']);
+}
+
+async function loadUpdateStatus() {
+  try {
+    renderUpdate(await api('/api/update'));
+  } catch (error) {
+    setText('#update-body', `读取失败：${error.message}`);
+  }
+}
+
+function renderUpdate(data) {
+  const version = S.overview?.version ? `当前版本 v${S.overview.version}` : '';
+  if (version) setText('#update-current', version);
+
+  const body = $('#update-body');
+  const link = $('#update-link');
+  if (!body) return;
+
+  if (data.checking) {
+    body.textContent = '正在检查更新…';
+    return;
+  }
+
+  const result = data.result;
+  if (!result) {
+    body.textContent = data.enabled
+      ? '尚未检查过版本。'
+      : '更新检查未启用（需在下方配置 Update.Enabled 与 Update.Repository）。';
+    if (link) link.hidden = true;
+    return;
+  }
+
+  if (result.error) {
+    body.textContent = `检查失败：${result.error}`;
+    if (link) link.hidden = true;
+    return;
+  }
+
+  if (result.updateAvailable) {
+    body.textContent = `发现新版本 ${result.latestVersion}（来源 ${result.source}）。`;
+    if (link && result.url) {
+      link.href = result.url;
+      link.hidden = false;
+    }
+  } else {
+    body.textContent = `已是最新版本 ${result.currentVersion}。`;
+    if (link) link.hidden = true;
+  }
+}
+
+async function checkUpdate(button) {
+  setBusy(button, true);
+  try {
+    const start = await api('/api/update', { method: 'POST', body: {} });
+    if (!start.ok) {
+      toast(start.error || '无法检查更新', 'warn', 4500);
+      return;
+    }
+
+    setText('#update-body', '正在检查更新…');
+    for (let i = 0; i < 20; i++) {
+      await sleep(1000);
+      const data = await api('/api/update');
+      if (!data.checking) {
+        renderUpdate(data);
+        toast('更新检查完成', 'success');
+        return;
+      }
+    }
+    toast('检查仍在进行，请稍后刷新', 'warn');
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+function viewSettings(root) {
+  root.innerHTML = `
+    <div class="page-head"><div><h2>设置</h2><p>樱花 FRP 与非游戏相关的系统设置</p></div></div>
+    <div class="tabs" id="settings-tabs"></div>
+    <div class="tab-panel" id="settings-panel"></div>`;
+
+  $('#settings-tabs').addEventListener('click', (event) => {
+    const tab = event.target.closest('button[data-tab]');
+    if (!tab) return;
+    S.settingsTab = tab.dataset.tab;
+    renderSettingsPanel();
+  });
+
+  renderSettingsPanel();
+}
+
+function viewGameConfig(panel) {
+  renderConfigStack(panel, ['世界与主机', '游戏模拟']);
+}
+
+async function ensureConfig() {
+  if (S.config) return S.config;
+  const data = await api('/api/config');
+  S.config = data.groups || [];
+  return S.config;
+}
+
+async function renderConfigStack(container, groupNames) {
+  container.innerHTML = '<div class="loading-block"><div class="spinner"></div></div>';
+  try {
+    const groups = await ensureConfig();
+    container.innerHTML = '';
+    let rendered = 0;
+
+    for (const name of groupNames) {
+      const group = groups.find((item) => item.group === name);
+      if (!group || !group.items.length) continue;
+
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.style.marginBottom = '14px';
+
+      const head = document.createElement('div');
+      head.className = 'card-head';
+      head.innerHTML = `<span class="card-title">${esc(name)}</span>`;
+
+      const body = document.createElement('div');
+      renderSettingItems(body, group.items);
+
+      card.append(head, body);
+      container.appendChild(card);
+      rendered++;
+    }
+
+    if (!rendered)
+      container.innerHTML = '<div class="card"><div class="empty">没有可显示的设置项</div></div>';
+  } catch (error) {
+    container.innerHTML = '';
+    toast(error.message, 'error');
+  }
+}
+
+function renderSettingItems(container, items) {
+  container.innerHTML = items.map((item) => `
+    <div class="setting" data-key="${esc(item.key)}">
+      <div class="setting-main">
+        <div class="setting-key">${esc(item.key)}</div>
+        <div class="setting-label">${esc(item.label)} ${item.needsRestart ? '<span class="badge warn">需重启</span>' : ''}</div>
+        ${item.hint ? `<div class="setting-hint">${esc(item.hint)}</div>` : ''}
+      </div>
+      <div class="setting-control">${settingValueInput(item)}</div>
+    </div>`).join('');
+
+  container.querySelectorAll('.setting').forEach((row) => {
+    const key = row.dataset.key;
+    const item = items.find((candidate) => candidate.key === key);
+    if (!item) return;
+
+    const checkbox = row.querySelector('input[type="checkbox"]');
+    if (checkbox && item.kind === 'toggle') {
+      checkbox.addEventListener('change', () => saveSetting(key, checkbox.checked ? 'true' : 'false', row, () => { checkbox.checked = !checkbox.checked; }));
+    }
+
+    const seg = row.querySelector('.seg');
+    if (seg && item.kind === 'choice') {
+      seg.addEventListener('click', (event) => {
+        const btn = event.target.closest('.seg-item');
+        if (!btn) return;
+        saveSetting(key, btn.dataset.value, row, () => renderSettingItems(container, items));
+      });
+    }
+
+    const input = row.querySelector('input.input');
+    if (input && item.kind !== 'toggle') {
+      input.addEventListener('change', () => saveSetting(key, input.value, row, () => { input.value = item.value; }));
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ polling */
+function startPolling() {
+  stopPolling();
+  S.timer = setInterval(() => {
+    if (!document.hidden) refreshOverview();
+  }, 2000);
+  refreshOverview();
+}
+
+function stopPolling() {
+  if (S.timer) clearInterval(S.timer);
+  S.timer = null;
+}
+
+async function refreshOverview() {
+  try {
+    const data = await api('/api/overview', { timeout: 8000 });
+    S.overview = data;
+    setConnection(true);
+    updateTopbar(data);
+    if (S.page === 'dashboard') updateDashboard(data);
+    if (S.page === 'manage' && S.manageTab === 'players') updatePlayersTable(data.players);
+    if (S.page === 'manage' && S.manageTab === 'world') updateWorldInfo(data);
+  } catch (error) {
+    setConnection(false);
+    if (error.status === 401) showLogin();
+  }
+}
+
+function updateTopbar(data) {
+  setText('#tb-calendar', data.calendar);
+  setText('#tb-players', `${data.playersOnline} / ${data.maxPlayers}`);
+  setText('#side-version', `ValleyRain ${data.version}`);
+}
+
+/* ------------------------------------------------------------------ dashboard */
+function statCard(label, numId, unitId, footId) {
+  return `<div class="stat">
+    <div class="stat-label">${esc(label)}</div>
+    <div class="stat-value"><span class="num" id="${numId}">0</span><span class="unit" id="${unitId}"></span></div>
+    <div class="stat-foot" id="${footId}"></div>
+  </div>`;
+}
+
+function viewDashboard(root) {
+  root.innerHTML = `
+    <div class="page-head">
+      <div>
+        <h2>概览</h2>
+        <p>实时服务器状态与快捷操作</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn" id="dash-refresh">刷新</button>
+        <button class="btn" id="dash-save">保存世界</button>
+        <button class="btn primary" id="dash-sleep">结束今天</button>
+      </div>
+    </div>
+
+    <div class="grid stat-grid">
+      ${statCard('在线玩家', 'st-online', 'st-online-u', 'st-online-f')}
+      ${statCard('平均 Tick', 'st-tick', 'st-tick-u', 'st-tick-f')}
+      ${statCard('内存占用', 'st-mem', 'st-mem-u', 'st-mem-f')}
+      ${statCard('网络吞吐', 'st-net', 'st-net-u', 'st-net-f')}
+      ${statCard('运行时长', 'st-uptime', 'st-uptime-u', 'st-uptime-f')}
+      ${statCard('版本', 'st-version', 'st-version-u', 'st-version-f')}
+    </div>
+
+    <div class="grid cols-2" style="margin-top:14px">
+      <div class="card">
+        <div class="card-head"><span class="card-title">世界</span><button class="btn sm ghost" id="dash-world">世界页</button></div>
+        <dl class="kv">
+          <dt>世界名</dt><dd id="w-world">—</dd>
+          <dt>日期</dt><dd id="w-calendar">—</dd>
+          <dt>季节 / 天数</dt><dd id="w-season">—</dd>
+          <dt>时间</dt><dd id="w-time">—</dd>
+          <dt>慢 tick</dt><dd id="w-slow">—</dd>
+        </dl>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">网络</span><span class="card-sub" id="net-speed">—</span></div>
+        <dl class="kv">
+          <dt>发送</dt><dd id="net-sent">—</dd>
+          <dt>接收</dt><dd id="net-recv">—</dd>
+          <dt>数据包（发/收）</dt><dd id="net-packets">—</dd>
+          <dt>累计流量</dt><dd id="net-bytes">—</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="grid cols-2" style="margin-top:14px">
+      <div class="card">
+        <div class="card-head"><span class="card-title">在线玩家</span><button class="btn sm ghost" id="dash-players-btn">管理</button></div>
+        <div id="dash-players" class="mini-list"><div class="empty">载入中…</div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">樱花 FRP</span><button class="btn sm ghost" id="dash-frp-btn">打开</button></div>
+        <div id="dash-frp"></div>
+      </div>
+    </div>`;
+
+  $('#dash-refresh').addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    setBusy(btn, true);
+    await refreshOverview();
+    setBusy(btn, false);
+    toast('已刷新', 'success', 1400);
+  });
+
+  $('#dash-save').addEventListener('click', (event) => worldAction('save', event.currentTarget));
+  $('#dash-sleep').addEventListener('click', async () => {
+    const ok = await dialog({
+      title: '结束今天',
+      body: '将立即让所有在线玩家进入睡眠并推进到下一天，确定继续吗？',
+      confirm: '结束今天',
+      danger: true
+    });
+    if (ok) worldAction('sleep');
+  });
+
+  $('#dash-world').addEventListener('click', () => openManageTab('world'));
+  $('#dash-players-btn').addEventListener('click', () => openManageTab('players'));
+  $('#dash-frp-btn').addEventListener('click', () => openSettingsTab('frp'));
+
+  if (S.overview) updateDashboard(S.overview);
+  else refreshOverview();
+}
+
+function updateDashboard(data) {
+  animateNumber('#st-online', data.playersOnline);
+  setText('#st-online-u', ` / ${data.maxPlayers}`);
+  setText('#st-online-f', `上限 ${data.maxPlayers}`);
+
+  animateNumber('#st-tick', data.averageTickMs, 1);
+  setText('#st-tick-u', ' ms');
+  setText('#st-tick-f', `最近 ${fmtNum(data.lastTickMs, 1)} ms · 慢 tick ${data.slowTickCount}`);
+
+  animateNumber('#st-mem', data.memory.workingSetMB, 1);
+  setText('#st-mem-u', ' MB');
+  setText('#st-mem-f', `GC ${fmtNum(data.memory.gcHeapMB, 1)} MB · ${data.memory.threads} 线程`);
+
+  animateNumber('#st-net', (data.net.sentKBps || 0) + (data.net.recvKBps || 0), 1);
+  setText('#st-net-u', ' KB/s');
+  setText('#st-net-f', `↑ ${fmtNum(data.net.sentKBps, 1)} · ↓ ${fmtNum(data.net.recvKBps, 1)}`);
+
+  setText('#st-uptime', fmtDuration(data.uptimeSeconds));
+  setText('#st-uptime-u', '');
+  setText('#st-uptime-f', '自服务端启动');
+
+  setText('#st-version', data.version);
+  setText('#st-version-u', '');
+  setText('#st-version-f', '协议版本以服务端为准');
+
+  setText('#w-world', data.world || '（尚未载入）');
+  setText('#w-calendar', data.calendar);
+  setText('#w-season', `${data.season} · 第 ${data.day} 天 · Y${data.year}`);
+  setText('#w-time', String(data.timeOfDay).padStart(4, '0'));
+  setText('#w-slow', `${data.slowTickCount} 次`);
+
+  setText('#net-speed', `${fmtNum((data.net.sentKBps || 0) + (data.net.recvKBps || 0), 1)} KB/s`);
+  setText('#net-sent', `${fmtNum(data.net.sentKBps, 1)} KB/s`);
+  setText('#net-recv', `${fmtNum(data.net.recvKBps, 1)} KB/s`);
+  setText('#net-packets', `${data.net.packetsSent} / ${data.net.packetsReceived}`);
+  setText('#net-bytes', `${fmtBytes(data.net.bytesSent)} / ${fmtBytes(data.net.bytesReceived)}`);
+
+  const players = data.players || [];
+  const list = $('#dash-players');
+  if (list) {
+    if (players.length === 0) {
+      list.innerHTML = '<div class="empty">当前没有在线玩家</div>';
+    } else {
+      list.innerHTML = players.map((p) => `
+        <div class="mini-row">
+          <span class="mini-name">${esc(p.name)}</span>
+          <span class="mini-meta">${esc(p.location)} · ${p.pingMs}ms</span>
+        </div>`).join('');
+    }
+  }
+
+  const frp = $('#dash-frp');
+  if (frp) {
+    const state = data.frp.state;
+    const cls = !data.frp.enabled ? 'badge muted' : state === 'Running' ? 'badge ok' : 'badge warn';
+    frp.innerHTML = `
+      <div class="frp-summary">
+        <span class="${cls}">${data.frp.enabled ? esc(state) : '未启用'}</span>
+        ${data.frp.pid ? `<span class="badge muted">PID ${data.frp.pid}</span>` : ''}
+        ${data.frp.loopback ? '<span class="badge warn">FRP 后（回环连接）</span>' : ''}
+      </div>
+      <p class="frp-note">${data.frp.loopback
+        ? '检测到所有连接来自 127.0.0.1：本服白名单按玩家 ID/名字判断，不受影响；基于真实 IP 的封禁/限流会失效。'
+        : '在樱花面板创建 UDP 隧道后，可用 frpc 托管把公网流量转发到本机监听端口。'}</p>`;
+  }
+}
+
+/* ------------------------------------------------------------------ players */
+function viewPlayers(root, embedded = false) {
+  const actions = `
+    <button class="btn" id="players-refresh">刷新</button>
+    <button class="btn" id="players-access">禁言名单</button>`;
+
+  root.innerHTML = `
+    ${sectionHeader('玩家', '在线玩家与实时管理操作', actions, embedded)}
+    <div class="card" style="padding:0">
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead><tr><th>名字</th><th>ID</th><th>位置</th><th>坐标</th><th class="num">延迟</th><th>操作</th></tr></thead>
+          <tbody id="players-body"><tr><td colspan="6"><div class="loading-block"><div class="spinner"></div></div></td></tr></tbody>
+        </table>
+      </div>
+    </div>`;
+
+  $('#players-refresh').addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    setBusy(btn, true);
+    await refreshOverview();
+    setBusy(btn, false);
+  });
+  $('#players-access').addEventListener('click', () => openManageTab('access'));
+
+  $('#players-body').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-action]');
+    if (!btn) return;
+    playerAction(btn.dataset.action, btn.dataset.name, btn);
+  });
+
+  if (S.overview) updatePlayersTable(S.overview.players);
+  else refreshOverview();
+}
+
+function updatePlayersTable(players) {
+  const body = $('#players-body');
+  if (!body) return;
+
+  if (!players || players.length === 0) {
+    body.innerHTML = '<tr><td colspan="6"><div class="empty">当前没有在线玩家</div></td></tr>';
+    return;
+  }
+
+  body.innerHTML = players.map((p) => `
+    <tr>
+      <td><strong>${esc(p.name)}</strong></td>
+      <td class="num">${esc(p.id)}</td>
+      <td>${esc(p.location)}</td>
+      <td class="num">${p.tileX}, ${p.tileY}</td>
+      <td class="num">${p.pingMs} ms</td>
+      <td>
+        <div class="actions">
+          <button class="btn sm" data-action="heal" data-name="${esc(p.name)}">治疗</button>
+          <button class="btn sm" data-action="mute" data-name="${esc(p.name)}">禁言</button>
+          <button class="btn sm" data-action="kick" data-name="${esc(p.name)}">踢出</button>
+          <button class="btn sm danger" data-action="ban" data-name="${esc(p.name)}">封禁</button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+function safeName(name) {
+  return String(name || '').replace(/["\\]/g, '');
+}
+
+async function playerAction(action, name, button) {
+  if (!name) return;
+
+  if (action === 'kick' || action === 'ban') {
+    const isBan = action === 'ban';
+    const ok = await dialog({
+      title: isBan ? '封禁玩家' : '踢出玩家',
+      body: `确定要对 <b>${esc(name)}</b> 执行${isBan ? '封禁（按 IP）' : '踢出'}吗？`,
+      confirm: isBan ? '封禁' : '踢出',
+      danger: true
+    });
+    if (!ok) return;
+  }
+
+  setBusy(button, true);
+  try {
+    if (action === 'mute') {
+      const result = await api('/api/access/mute', { method: 'POST', body: { action: 'mute', value: name } });
+      toast(result.message || '已禁言', 'success');
+      S.access = result.access;
+    } else if (action === 'unmute') {
+      const result = await api('/api/access/mute', { method: 'POST', body: { action: 'unmute', value: name } });
+      toast(result.message || '已解除禁言', 'success');
+      S.access = result.access;
+    } else if (action === 'heal') {
+      await commandAndToast(`heal "${safeName(name)}"`);
+    } else if (action === 'kick') {
+      await commandAndToast(`kick "${safeName(name)}"`);
+    } else if (action === 'ban') {
+      await commandAndToast(`ban "${safeName(name)}"`);
+    }
+    await refreshOverview();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/* ------------------------------------------------------------------ access */
+function viewAccess(root, embedded = false) {
+  const actions = '<button class="btn" id="access-refresh">刷新</button>';
+
+  root.innerHTML = `
+    ${sectionHeader('访问控制', '白名单、禁言与封禁管理', actions, embedded)}
+    <div class="grid cols-2">
+      <div class="card">
+        <div class="card-head">
+          <div><div class="card-title">白名单</div><div class="card-sub">开启后仅名单内的玩家可加入</div></div>
+          <label class="switch"><input type="checkbox" id="wl-switch"><span class="track"><span class="knob"></span></span></label>
+        </div>
+        <div class="row-inline">
+          <input class="input" id="wl-input" placeholder="玩家名字或 ID">
+          <button class="btn primary" id="wl-add">添加</button>
+        </div>
+        <div class="list" id="wl-list"><div class="empty">载入中…</div></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><div class="card-title">禁言名单</div><div class="card-sub">被禁言的玩家聊天会被丢弃</div></div></div>
+        <div class="row-inline">
+          <input class="input" id="mute-input" placeholder="玩家名字或 ID">
+          <button class="btn primary" id="mute-add">禁言</button>
+        </div>
+        <div class="list" id="mute-list"><div class="empty">载入中…</div></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="card-head"><div><div class="card-title">封禁名单</div><div class="card-sub">按 IP 封禁；解除需输入 IP</div></div></div>
+      <div class="list" id="ban-list"><div class="empty">载入中…</div></div>
+    </div>`;
+
+  $('#access-refresh').addEventListener('click', (event) => loadAccess(event.currentTarget));
+  $('#wl-add').addEventListener('click', () => mutateAccess('add', $('#wl-input').value, $('#wl-input')));
+  $('#wl-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') mutateAccess('add', $('#wl-input').value, $('#wl-input')); });
+  $('#mute-add').addEventListener('click', () => mutateMute('mute', $('#mute-input').value, $('#mute-input')));
+  $('#mute-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') mutateMute('mute', $('#mute-input').value, $('#mute-input')); });
+  $('#wl-switch').addEventListener('change', (event) => mutateAccess(event.target.checked ? 'on' : 'off'));
+
+  $('#wl-list').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-value]');
+    if (btn) mutateAccess('remove', btn.dataset.value, null, btn);
+  });
+  $('#mute-list').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-value]');
+    if (btn) mutateMute('unmute', btn.dataset.value, null, btn);
+  });
+  $('#ban-list').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-value]');
+    if (btn) mutateAccess('unban', btn.dataset.value, null, btn);
+  });
+
+  if (S.access) renderAccess(S.access);
+  else loadAccess();
+}
+
+async function loadAccess(sender) {
+  setBusy(sender, true);
+  try {
+    const result = await api('/api/access');
+    S.access = result.access;
+    renderAccess(S.access);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(sender, false);
+  }
+}
+
+function renderAccess(access) {
+  const wlSwitch = $('#wl-switch');
+  if (wlSwitch) wlSwitch.checked = !!access.whitelistEnabled;
+
+  const wlList = $('#wl-list');
+  if (wlList) {
+    wlList.innerHTML = access.whitelist.length
+      ? access.whitelist.map((v) => `<div class="list-row"><span>${esc(v)}</span><button class="btn sm ghost" data-value="${esc(v)}">移除</button></div>`).join('')
+      : '<div class="empty">白名单为空</div>';
+  }
+
+  const muteList = $('#mute-list');
+  if (muteList) {
+    muteList.innerHTML = access.muted.length
+      ? access.muted.map((v) => `<div class="list-row"><span>${esc(v)}</span><button class="btn sm ghost" data-value="${esc(v)}">解除</button></div>`).join('')
+      : '<div class="empty">没有被禁言的玩家</div>';
+  }
+
+  const banList = $('#ban-list');
+  if (banList) {
+    const banned = access.banned || [];
+    banList.innerHTML = banned.length
+      ? banned.map((b) => `<div class="list-row"><span class="mono">${esc(b.ip)}</span><span class="muted">${esc(b.name || '')}</span><button class="btn sm ghost" data-value="${esc(b.ip)}">解除</button></div>`).join('')
+      : '<div class="empty">没有封禁记录</div>';
+  }
+}
+
+async function mutateAccess(action, value = '', input = null, button = null) {
+  setBusy(button, true);
+  try {
+    const result = await api('/api/access', { method: 'POST', body: { action, value: value || '' } });
+    if (!result.ok) {
+      toast(result.error || result.message || '操作失败', 'error');
+      if (action === 'on' || action === 'off') {
+        const wl = $('#wl-switch');
+        if (wl) wl.checked = !wl.checked;
+      }
+      return;
+    }
+    toast(result.message, 'success');
+    if (input) input.value = '';
+    S.access = result.access;
+    renderAccess(S.access);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+async function mutateMute(action, value = '', input = null, button = null) {
+  if (!value.trim()) { toast('请输入玩家名字或 ID', 'warn'); return; }
+  setBusy(button, true);
+  try {
+    const result = await api('/api/access/mute', { method: 'POST', body: { action, value: value.trim() } });
+    toast(result.message || '已更新', result.ok ? 'success' : 'warn');
+    if (input) input.value = '';
+    S.access = result.access;
+    renderAccess(S.access);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/* ------------------------------------------------------------------ console */
+const consoleHistory = [];
+let consoleHistoryIndex = 0;
+
+function viewConsole(root) {
+  root.innerHTML = `
+    <div class="page-head">
+      <div><h2>控制台</h2><p>执行服务器命令，输出实时回显</p></div>
+      <div class="page-actions"><button class="btn" id="console-clear">清空</button></div>
+    </div>
+    <div class="chips" id="console-chips">
+      ${['status', 'list', 'time', 'version', 'save', 'resync'].map((c) => `<button class="btn sm" data-cmd="${c}">${c}</button>`).join('')}
+    </div>
+    <div class="card console-card">
+      <div class="console" id="console-log"></div>
+      <form class="console-form" id="console-form" autocomplete="off">
+        <span class="prompt">vls&gt;</span>
+        <input class="input" id="console-input" placeholder="输入命令，例如 status / save / say 你好" autocomplete="off">
+        <button class="btn primary" type="submit" id="console-run">执行</button>
+      </form>
+    </div>`;
+
+  const log = $('#console-log');
+  appendConsole(log, '输入命令后回车执行。支持 ↑/↓ 浏览历史。', 'muted');
+
+  $('#console-clear').addEventListener('click', () => { log.innerHTML = ''; });
+  $('#console-chips').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-cmd]');
+    if (!btn) return;
+    $('#console-input').value = btn.dataset.cmd;
+    $('#console-form').requestSubmit();
+  });
+
+  const input = $('#console-input');
+  const form = $('#console-form');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const command = input.value.trim();
+    if (!command) return;
+    input.value = '';
+    consoleHistory.push(command);
+    consoleHistoryIndex = consoleHistory.length;
+    await runConsole(command);
+    input.focus();
+  });
+
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (consoleHistoryIndex > 0) {
+        consoleHistoryIndex--;
+        input.value = consoleHistory[consoleHistoryIndex] || '';
+      }
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (consoleHistoryIndex < consoleHistory.length - 1) {
+        consoleHistoryIndex++;
+        input.value = consoleHistory[consoleHistoryIndex] || '';
+      } else {
+        consoleHistoryIndex = consoleHistory.length;
+        input.value = '';
+      }
+    }
+  });
+
+  input.focus();
+}
+
+function appendConsole(log, text, kind = '') {
+  if (!log) return;
+  const line = document.createElement('div');
+  line.className = `console-line ${kind}`;
+  line.textContent = text;
+  log.append(line);
+  while (log.childElementCount > 600) log.firstElementChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+
+async function runConsole(command) {
+  const log = $('#console-log');
+  appendConsole(log, `> ${command}`, 'cmd');
+  const runBtn = $('#console-run');
+  setBusy(runBtn, true);
+  try {
+    const result = await api('/api/command', { method: 'POST', body: { command }, timeout: 35000 });
+    (result.output || []).forEach((line) => appendConsole(log, line, line.startsWith('✗') ? 'err' : ''));
+    if (!result.output || result.output.length === 0) appendConsole(log, '（无输出）', 'muted');
+  } catch (error) {
+    appendConsole(log, `✗ ${error.message}`, 'err');
+  } finally {
+    setBusy(runBtn, false);
+  }
+}
+
+async function commandAndToast(command) {
+  const result = await api('/api/command', { method: 'POST', body: { command }, timeout: 35000 });
+  const lines = result.output || [];
+  const errorLine = lines.find((line) => line.startsWith('✗'));
+  if (errorLine) toast(errorLine.replace(/^✗\s*/, ''), 'error');
+  else toast(`已执行：${command}`, 'success');
+  return result;
+}
+
+/* ------------------------------------------------------------------ logs */
+function viewLogs(root) {
+  root.innerHTML = `
+    <div class="page-head">
+      <div><h2>日志</h2><p>服务端运行日志（内存缓冲 + 按天落盘）</p></div>
+      <div class="page-actions">
+        <button class="btn" id="logs-refresh">刷新</button>
+        <button class="btn" id="logs-clear">清空显示</button>
+        <button class="btn" id="logs-download">下载日志</button>
+      </div>
+    </div>
+    <div class="card console-card">
+      <div class="row-inline" style="margin-bottom:12px;flex-wrap:wrap">
+        <select class="select" id="logs-source" style="max-width:250px">
+          <option value="">当前缓冲</option>
+        </select>
+        <select class="select" id="logs-level" style="max-width:150px">
+          <option value="trace">全部级别</option>
+          <option value="debug">调试及以上</option>
+          <option value="info" selected>信息及以上</option>
+          <option value="warn">警告及以上</option>
+          <option value="error">错误</option>
+        </select>
+        <input class="input" id="logs-category" placeholder="分类过滤，例如 Net / FRP / Save" style="max-width:220px">
+        <label class="hint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="logs-auto" checked> 自动刷新</label>
+        <span class="hint" id="logs-path" style="margin-left:auto"></span>
+      </div>
+      <div class="console" id="logs-console"></div>
+    </div>`;
+
+  S.logLevel = $('#logs-level').value;
+  S.logCategory = '';
+  S.logSince = 0;
+  S.logAuto = true;
+  S.logSource = '';
+  S.logFilePath = '';
+
+  $('#logs-refresh').addEventListener('click', () => {
+    loadLogSources();
+    if (S.logSource) showLogFile(S.logSource);
+    else reloadLogs();
+  });
+  $('#logs-clear').addEventListener('click', () => { $('#logs-console').innerHTML = ''; });
+  $('#logs-level').addEventListener('change', () => {
+    S.logLevel = $('#logs-level').value;
+    if (!S.logSource) reloadLogs();
+  });
+  $('#logs-category').addEventListener('change', () => {
+    S.logCategory = $('#logs-category').value.trim();
+    if (!S.logSource) reloadLogs();
+  });
+  $('#logs-auto').addEventListener('change', (event) => {
+    S.logAuto = event.currentTarget.checked;
+    if (S.logAuto && !S.logSource) startLogPolling();
+    else stopLogPolling();
+  });
+  $('#logs-source').addEventListener('change', () => onLogSourceChange());
+  $('#logs-download').addEventListener('click', () => downloadLogFile());
+
+  loadLogSources();
+  reloadLogs();
+  startLogPolling();
+}
+
+async function loadLogSources() {
+  try {
+    const data = await api('/api/logs/files');
+    const select = $('#logs-source');
+    if (!select) return;
+    const current = select.value;
+    select.innerHTML = '<option value="">当前缓冲</option>' + (data.files || [])
+      .map((file) => `<option value="${esc(file.name)}">${esc(file.name)}（${fmtBytes(file.sizeBytes)}）</option>`)
+      .join('');
+    if (current) select.value = current;
+  } catch {
+    // The file list is optional; the live buffer still works.
+  }
+}
+
+function onLogSourceChange() {
+  S.logSource = $('#logs-source').value;
+  const auto = $('#logs-auto');
+  const level = $('#logs-level');
+  const category = $('#logs-category');
+
+  if (S.logSource) {
+    stopLogPolling();
+    if (auto) { auto.checked = false; auto.disabled = true; }
+    if (level) level.disabled = true;
+    if (category) category.disabled = true;
+    showLogFile(S.logSource);
+  } else {
+    if (auto) { auto.checked = true; auto.disabled = false; }
+    if (level) level.disabled = false;
+    if (category) category.disabled = false;
+    S.logAuto = true;
+    reloadLogs();
+    startLogPolling();
+  }
+}
+
+async function showLogFile(name) {
+  const box = $('#logs-console');
+  if (!box) return;
+
+  try {
+    const data = await api(`/api/logs/file?name=${encodeURIComponent(name)}`, { timeout: 15000 });
+    box.innerHTML = '';
+    const block = document.createElement('div');
+    block.className = 'console-line';
+    block.textContent = data.content || '（空文件）';
+    box.append(block);
+    box.scrollTop = box.scrollHeight;
+    setText('#logs-path', `${data.name}${data.truncated ? '（仅显示末尾 512KB）' : ''}`);
+  } catch (error) {
+    box.innerHTML = '';
+    setText('#logs-path', `读取失败：${error.message}`);
+  }
+}
+
+async function downloadLogFile() {
+  const name = S.logSource || (S.logFilePath ? S.logFilePath.split(/[\\/]/).pop() : '');
+  if (!name) {
+    toast('没有可下载的日志文件', 'warn');
+    return;
+  }
+
+  const button = $('#logs-download');
+  setBusy(button, true);
+  try {
+    const response = await fetch(`/api/logs/download?name=${encodeURIComponent(name)}`, {
+      headers: S.token ? { 'X-Auth-Token': S.token } : {}
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    saveBlob(await response.blob(), name);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+function startLogPolling() {
+  stopLogPolling();
+  if (!S.logAuto) return;
+  S.logTimer = setInterval(() => {
+    if (document.hidden || S.page !== 'logs' || S.logSource) return;
+    fetchLogs(false);
+  }, 1500);
+}
+
+function stopLogPolling() {
+  if (S.logTimer) clearInterval(S.logTimer);
+  S.logTimer = null;
+}
+
+async function reloadLogs() {
+  const box = $('#logs-console');
+  if (box) box.innerHTML = '';
+  S.logSince = 0;
+  await fetchLogs(true);
+}
+
+async function fetchLogs(initial) {
+  const box = $('#logs-console');
+  if (!box || S.logSource) return;
+
+  const params = new URLSearchParams();
+  params.set('since', String(initial ? 0 : S.logSince));
+  params.set('limit', initial ? '400' : '300');
+  if (S.logLevel) params.set('level', S.logLevel);
+  if (S.logCategory) params.set('category', S.logCategory);
+
+  try {
+    const data = await api(`/api/logs?${params.toString()}`, { timeout: 10000 });
+    S.logFilePath = data.file || '';
+    setText('#logs-path', data.file ? `当前文件：${data.file}` : (data.fileEnabled ? '' : '文件日志已关闭'));
+
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+    for (const item of data.items || [])
+      appendLogLine(box, item);
+    S.logSince = Math.max(S.logSince, Number(data.nextId) || 0);
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  } catch (error) {
+    if (initial)
+      setText('#logs-path', `读取失败：${error.message}`);
+  }
+}
+
+function appendLogLine(box, item) {
+  const level = String(item.level || '').toLowerCase();
+  const kind = level === 'error' || level === 'fatal'
+    ? 'err'
+    : level === 'warn'
+      ? 'warn'
+      : level === 'debug' || level === 'trace'
+        ? 'muted'
+        : '';
+
+  const line = document.createElement('div');
+  line.className = `console-line ${kind}`;
+  line.textContent = `${item.time}  ${String(item.level || '').padEnd(5)} ${String(item.category || '').padEnd(10)} ${item.message}`;
+  box.append(line);
+
+  while (box.childElementCount > 1200) box.firstElementChild.remove();
+}
+
+/* ------------------------------------------------------------------ plugins */
+function viewPlugins(root) {
+  root.innerHTML = `
+    <div class="page-head">
+      <div><h2>插件</h2><p>安装、重载、启停与诊断插件包</p></div>
+      <div class="page-actions">
+        <button class="btn" id="plugins-refresh">刷新</button>
+        <button class="btn" id="plugins-reload-all">全部重载</button>
+        <button class="btn" id="plugins-check">检查更新</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><span class="card-title">安装插件</span><span class="card-sub">.vsp 本地路径、http(s) 地址或仓库名字</span></div>
+      <div class="row-inline">
+        <input class="input" id="plugin-install-input" placeholder="例如 C:\\plugins\\Foo.vsp 或 https://…/Foo.vsp">
+        <button class="btn primary" id="plugin-install-btn">安装</button>
+      </div>
+      <div class="hint" id="plugins-root">插件目录：—</div>
+    </div>
+
+    <div class="grid stat-grid" style="margin-bottom:14px">
+      <div class="stat"><div class="stat-label">总计</div><div class="stat-value"><span class="num" id="pl-total">0</span></div></div>
+      <div class="stat"><div class="stat-label">已加载</div><div class="stat-value"><span class="num" id="pl-loaded">0</span></div></div>
+      <div class="stat"><div class="stat-label">已禁用</div><div class="stat-value"><span class="num" id="pl-disabled">0</span></div></div>
+      <div class="stat"><div class="stat-label">失败</div><div class="stat-value"><span class="num" id="pl-failed">0</span></div></div>
+    </div>
+
+    <div class="plugin-grid" id="plugins-grid">
+      <div class="card"><div class="loading-block"><div class="spinner"></div></div></div>
+    </div>`;
+
+  $('#plugins-refresh').addEventListener('click', (event) => loadPlugins(event.currentTarget));
+  $('#plugins-reload-all').addEventListener('click', () => pluginAction('reload', 'all'));
+  $('#plugins-check').addEventListener('click', () => pluginOutputAction('check-updates', '', '检查插件更新'));
+  $('#plugin-install-btn').addEventListener('click', () => {
+    const value = $('#plugin-install-input').value.trim();
+    if (!value) { toast('请输入插件包路径或 URL', 'warn'); return; }
+    pluginOutputAction('install', '', '安装插件', value).then(() => {
+      $('#plugin-install-input').value = '';
+      setTimeout(() => loadPlugins(), 2500);
+    });
+  });
+  $('#plugins-grid').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-action]');
+    if (!btn) return;
+    pluginAction(btn.dataset.action, btn.dataset.name, btn);
+  });
+
+  loadPlugins();
+}
+
+async function loadPlugins(sender) {
+  setBusy(sender, true);
+  try {
+    const data = await api('/api/plugins');
+    setText('#plugins-root', `插件目录：${data.root}`);
+    animateNumber('#pl-total', data.totals.total);
+    animateNumber('#pl-loaded', data.totals.loaded);
+    animateNumber('#pl-disabled', data.totals.disabled);
+    animateNumber('#pl-failed', data.totals.failed);
+
+    const grid = $('#plugins-grid');
+    if (!grid) return;
+    if (!data.plugins.length) {
+      grid.innerHTML = '<div class="card"><div class="empty">没有发现插件</div></div>';
+      return;
+    }
+
+    grid.innerHTML = data.plugins.map((plugin) => {
+      const statusClass = plugin.status === 'Loaded' ? 'ok' : plugin.status === 'Disabled' ? 'muted' : 'danger';
+      const statusText = plugin.status === 'Loaded' ? '已加载' : plugin.status === 'Disabled' ? '已禁用' : '失败';
+      const permissions = (plugin.permissions || []).map((item) => `<span class="badge muted">${esc(item)}</span>`).join(' ') || '<span class="muted">—</span>';
+      const toggle = plugin.status === 'Loaded'
+        ? `<button class="btn sm" data-action="disable" data-name="${esc(plugin.name)}">禁用</button>`
+        : `<button class="btn sm" data-action="enable" data-name="${esc(plugin.name)}">启用</button>`;
+      const error = plugin.error ? `<div class="plugin-error">${esc(plugin.error)}</div>` : '';
+      const meta = [`v${esc(plugin.version)}`, esc(plugin.package), plugin.author ? esc(plugin.author) : ''].filter(Boolean).join(' · ');
+
+      return `<div class="plugin-card">
+        <div class="plugin-head">
+          <div>
+            <div class="plugin-title">${esc(plugin.name)}${plugin.isBundle ? '<span class="badge muted">包</span>' : ''}</div>
+            <div class="plugin-meta">${meta}</div>
+          </div>
+          <span class="badge ${statusClass}">${statusText}</span>
+        </div>
+        ${error}
+        <div class="plugin-perms">${permissions}</div>
+        <div class="plugin-path">${esc(plugin.sourcePath)}</div>
+        <div class="plugin-actions">
+          <button class="btn sm" data-action="reload" data-name="${esc(plugin.name)}">重载</button>
+          ${toggle}
+          <button class="btn sm ghost" data-action="info" data-name="${esc(plugin.name)}">详情</button>
+          <button class="btn sm ghost" data-action="update" data-name="${esc(plugin.name)}">更新</button>
+          <button class="btn sm danger" data-action="delete" data-name="${esc(plugin.name)}">删除</button>
+        </div>
+      </div>`;
+    }).join('');
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(sender, false);
+  }
+}
+
+async function pluginAction(action, name, button) {
+  if (!name) return;
+
+  if (action === 'info') { await pluginOutputAction('info', name, `插件详情：${name}`); return; }
+
+  if (action === 'delete') {
+    const ok = await dialog({
+      title: '删除插件',
+      body: `将删除插件包 <b>${esc(name)}</b>（数据目录保留），确定吗？`,
+      confirm: '删除',
+      danger: true
+    });
+    if (!ok) return;
+  }
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/plugins/action', { method: 'POST', body: { action, name }, timeout: 120000 });
+    if (result.output) {
+      await showOutput(`插件 ${action}：${name}`, result.output);
+    } else {
+      toast(result.message || (result.ok ? '操作完成' : '操作失败'), result.ok ? 'success' : 'error', 4000);
+    }
+    await loadPlugins();
+    if (action === 'update') setTimeout(() => loadPlugins(), 2500);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+async function pluginOutputAction(action, name, title, value = '') {
+  try {
+    const result = await api('/api/plugins/action', {
+      method: 'POST',
+      body: { action, name, value },
+      timeout: 180000
+    });
+    await showOutput(title, result.output || [result.message || result.error || '（无输出）']);
+    if (action === 'install') toast(result.ok ? '安装请求已提交' : '安装失败', result.ok ? 'success' : 'error');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function showOutput(title, lines) {
+  await dialog({
+    title,
+    body: `<pre class="pre">${esc((lines || []).join('\n'))}</pre>`,
+    confirm: '关闭',
+    hideCancel: true
+  });
+}
+
+/* ------------------------------------------------------------------ backups */
+function viewBackups(root, embedded = false) {
+  const actions = `
+    <button class="btn" id="backup-refresh">刷新</button>
+    <button class="btn primary" id="backup-create">立即备份</button>`;
+
+  root.innerHTML = `
+    ${sectionHeader('备份', '世界快照的创建、校验与恢复', actions, embedded)}
+    <div class="card" style="padding:0">
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead><tr><th>文件</th><th class="num">大小</th><th>时间</th><th>操作</th></tr></thead>
+          <tbody id="backups-body"><tr><td colspan="4"><div class="loading-block"><div class="spinner"></div></div></td></tr></tbody>
+        </table>
+      </div>
+      <div class="card-foot"><span class="hint" id="backup-root">备份目录：—</span></div>
+    </div>`;
+
+  $('#backup-refresh').addEventListener('click', (event) => loadBackups(event.currentTarget));
+  $('#backup-create').addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    setBusy(btn, true);
+    try {
+      const result = await api('/api/backups/create', { method: 'POST', body: {}, timeout: 70000 });
+      toast(result.message || '已备份', result.ok ? 'success' : 'error');
+      await loadBackups();
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      setBusy(btn, false);
+    }
+  });
+
+  $('#backups-body').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-action]');
+    if (!btn) return;
+    backupAction(btn.dataset.action, btn.dataset.name, btn);
+  });
+
+  loadBackups();
+}
+
+async function loadBackups(sender) {
+  setBusy(sender, true);
+  try {
+    const result = await api('/api/backups');
+    S.backups = result;
+    setText('#backup-root', `备份目录：${result.root}`);
+    const body = $('#backups-body');
+    if (!body) return;
+    if (!result.items.length) {
+      body.innerHTML = '<tr><td colspan="4"><div class="empty">没有备份文件</div></td></tr>';
+      return;
+    }
+    body.innerHTML = result.items.map((item) => `
+      <tr>
+        <td class="mono">${esc(item.fileName)}</td>
+        <td class="num">${fmtBytes(item.sizeBytes)}</td>
+        <td>${esc(item.modifiedLocal)}</td>
+        <td><div class="actions">
+          <button class="btn sm" data-action="download" data-name="${esc(item.fileName)}">下载</button>
+          <button class="btn sm" data-action="verify" data-name="${esc(item.fileName)}">校验</button>
+          <button class="btn sm danger" data-action="restore" data-name="${esc(item.fileName)}">恢复</button>
+        </div></td>
+      </tr>`).join('');
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(sender, false);
+  }
+}
+
+async function backupAction(action, name, button) {
+  if (action === 'download') {
+    setBusy(button, true);
+    try {
+      const response = await fetch(`/api/backups/download?name=${encodeURIComponent(name)}`, {
+        headers: S.token ? { 'X-Auth-Token': S.token } : {}
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      saveBlob(await response.blob(), name);
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      setBusy(button, false);
+    }
+    return;
+  }
+
+  if (action === 'verify') {
+    setBusy(button, true);
+    try {
+      const result = await api('/api/backups/verify', { method: 'POST', body: { name }, timeout: 70000 });
+      toast(result.message || '校验完成', result.ok ? 'success' : 'error', 5000);
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      setBusy(button, false);
+    }
+    return;
+  }
+
+  if (action === 'restore') {
+    const ok = await dialog({
+      title: '恢复备份',
+      body: `将把 <b>${esc(name)}</b> 解压到一个<b>新的世界目录</b>（不会覆盖当前世界）。<br>恢复后会自动排队为下次启动世界，重启服务器后载入。请确保当前无玩家在线。`,
+      confirm: '长按 0.9 秒确认恢复',
+      danger: true,
+      hold: 900
+    });
+    if (!ok) return;
+
+    setBusy(button, true);
+    try {
+      const result = await api('/api/backups/restore', { method: 'POST', body: { name }, timeout: 130000 });
+      if (result.ok) toast(result.message || `已恢复到：${result.folder}`, 'success', 6000);
+      else toast(result.error || result.message || '恢复失败', 'error', 6000);
+      await loadBackups();
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      setBusy(button, false);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ frp */
+function viewFrp(root, embedded = false) {
+  const actions = `
+    <button class="btn" id="frp-refresh">刷新</button>
+    <button class="btn" data-frp="download">下载 frpc</button>
+    <button class="btn primary" data-frp="start">启动</button>
+    <button class="btn" data-frp="restart">重启</button>
+    <button class="btn danger" data-frp="stop">停止</button>`;
+
+  root.innerHTML = `
+    ${sectionHeader('樱花 FRP', '隧道状态、frpc 托管与配置模板', actions, embedded)}
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><span class="card-title">状态</span><span id="frp-badge" class="badge muted">—</span></div>
+      <dl class="kv">
+        <dt>模式</dt><dd id="frp-mode">—</dd>
+        <dt>连接地址</dt><dd id="frp-address">—</dd>
+        <dt>可执行文件</dt><dd id="frp-exe">—</dd>
+        <dt>配置文件</dt><dd id="frp-config">—</dd>
+        <dt>隧道</dt><dd id="frp-tunnel">—</dd>
+        <dt>PID</dt><dd id="frp-pid">—</dd>
+        <dt>回环检测</dt><dd id="frp-loopback">—</dd>
+      </dl>
+      <p class="frp-note" style="margin:12px 0 0">
+        推荐使用「樱花直连」：填入樱花面板的访问密钥与隧道 ID，启动后 frpc 会从樱花服务器拉取隧道配置。
+        访问密钥默认保存在 config.json；如需避免落盘，可改用 <code>VALLEY_SAKURA_ACCESS_KEY</code> 环境变量。
+        队友使用上面的「连接地址」加入。
+      </p>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><span class="card-title">樱花直连</span><span class="card-sub">访问密钥 + 隧道 ID（无需本地配置）</span></div>
+      <div class="row-inline">
+        <input class="input" type="password" id="sakura-key" placeholder="访问密钥（留空保持不变）" autocomplete="off">
+        <input class="input" type="number" id="sakura-tunnel" placeholder="隧道 ID" style="max-width:170px">
+        <button class="btn primary" id="sakura-save">保存</button>
+        <button class="btn" id="sakura-clear">清除密钥</button>
+      </div>
+      <div class="hint" id="sakura-state">—</div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><span class="card-title">樱花面板</span><div class="actions"><button class="btn sm" id="sakura-panel-refresh">刷新面板</button></div></div>
+      <div class="setting-hint" id="sakura-panel-user">填写并保存访问密钥后，点击「刷新面板」读取账号、节点与隧道。</div>
+      <div class="row-inline" style="margin-top:12px;flex-wrap:wrap">
+        <select class="select" id="sakura-node" style="flex:1;min-width:180px"><option value="">节点</option></select>
+        <select class="select" id="sakura-type" style="max-width:110px"><option value="udp">UDP</option><option value="tcp">TCP</option></select>
+        <input class="input" id="sakura-local-port" type="number" min="1" max="65535" placeholder="本地端口" style="max-width:140px">
+        <input class="input" id="sakura-name" placeholder="隧道名称（可选）" style="max-width:220px">
+        <button class="btn primary" id="sakura-create">创建隧道</button>
+      </div>
+      <div class="setting-hint" id="sakura-panel-hint" style="margin-top:8px"></div>
+      <div id="sakura-tunnels" class="mini-list" style="margin-top:10px"><div class="empty">—</div></div>
+    </div>
+
+    <div class="tabs" id="frp-tabs">
+      <button class="tab active" data-tab="status">状态与自检</button>
+      <button class="tab" data-tab="config">配置模板</button>
+    </div>
+
+    <div class="card">
+      <div id="frp-status-panel">
+        <div class="card-head"><span class="card-title">自检</span><button class="btn sm" data-frp="doctor">重新自检</button></div>
+        <pre class="pre" id="frp-doctor">载入中…</pre>
+      </div>
+      <div id="frp-config-panel" hidden>
+        <div class="card-head">
+          <span class="card-title">frpc 配置模板</span>
+          <div class="actions">
+            <button class="btn sm" id="frp-copy">复制</button>
+            <button class="btn sm primary" data-frp="configsave">生成配置文件</button>
+          </div>
+        </div>
+        <pre class="pre" id="frp-template">载入中…</pre>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-head"><span class="card-title">frpc 输出</span><span class="card-sub">最近日志</span></div>
+      <pre class="pre" id="frp-output">—</pre>
+    </div>`;
+
+  $('#frp-refresh').addEventListener('click', (event) => loadFrp(event.currentTarget));
+  $('#frp-tabs').addEventListener('click', (event) => {
+    const tab = event.target.closest('button[data-tab]');
+    if (!tab) return;
+    $$('#frp-tabs .tab').forEach((t) => t.classList.toggle('active', t === tab));
+    const config = tab.dataset.tab === 'config';
+    $('#frp-status-panel').hidden = config;
+    $('#frp-config-panel').hidden = !config;
+  });
+
+  root.onclick = (event) => {
+    const btn = event.target.closest('button[data-frp]');
+    if (!btn) return;
+    frpAction(btn.dataset.frp, btn);
+  };
+
+  $('#frp-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('#frp-template').textContent || '');
+      toast('模板已复制', 'success');
+    } catch {
+      toast('复制失败，请手动选择文本', 'warn');
+    }
+  });
+
+  $('#sakura-save').addEventListener('click', () => saveSakura(false, $('#sakura-save')));
+  $('#sakura-clear').addEventListener('click', () => saveSakura(true, $('#sakura-clear')));
+  $('#sakura-panel-refresh').addEventListener('click', () => loadSakuraPanel(true));
+  $('#sakura-create').addEventListener('click', (event) => createSakuraTunnel(event.currentTarget));
+  $('#sakura-tunnels').addEventListener('click', (event) => onSakuraTunnelAction(event));
+
+  loadFrp().then(() => {
+    if (S.frp?.sakuraAccessKeySet)
+      loadSakuraPanel(false);
+  });
+}
+
+async function loadFrp(sender) {
+  setBusy(sender, true);
+  try {
+    const [info, template] = await Promise.all([api('/api/frp'), api('/api/frp/config')]);
+    S.frp = info;
+    S.frpText = template.text || '';
+    renderFrp();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(sender, false);
+  }
+}
+
+function renderFrp() {
+  const info = S.frp;
+  if (!info) return;
+
+  const badge = $('#frp-badge');
+  if (badge) {
+    badge.textContent = info.enabled ? info.state : '未启用';
+    badge.className = 'badge ' + (!info.enabled ? 'muted' : info.state === 'Running' ? 'ok' : info.state === 'Error' ? 'danger' : 'warn');
+  }
+
+  setText('#frp-mode', info.sakuraMode ? `樱花直连（隧道 ${info.sakuraTunnelId}）` : '自定义 frpc 配置');
+  setText('#frp-address', info.sakuraAddress || info.domainAddress || '等待分配');
+  setText('#frp-exe', `${info.executablePath || '（未找到内置 frpc）'}${info.executablePath ? (info.executableExists ? '（存在）' : '（不存在）') : ''}`);
+  setText('#frp-config', `${info.configPath}${info.configExists ? '（存在）' : '（不存在）'}`);
+  setText('#frp-tunnel', `${info.tunnelType} ${info.localAddress}:${info.localPort} → ${info.nodeHost || '<节点地址>'}:${info.nodePort} 远程 ${info.remotePort}`);
+  setText('#frp-pid', info.pid ? String(info.pid) : '—');
+  setText('#frp-loopback', info.loopback ? '检测到所有连接来自 127.0.0.1（处于 FRP 后）' : '未检测到回环连接');
+  setText('#sakura-state', `访问密钥：${info.sakuraAccessKeySet ? '已设置' : '未设置'}｜隧道 ID：${info.sakuraTunnelId || '未设置'}`);
+
+  const tunnelInput = $('#sakura-tunnel');
+  if (tunnelInput && document.activeElement !== tunnelInput) {
+    tunnelInput.value = info.sakuraTunnelId ? String(info.sakuraTunnelId) : '';
+  }
+
+  const doctor = $('#frp-doctor');
+  if (doctor) doctor.textContent = info.doctorText || '（无输出）';
+  const template = $('#frp-template');
+  if (template) template.textContent = S.frpText || '（无模板）';
+  const output = $('#frp-output');
+  if (output) output.textContent = (info.recentOutput || []).join('\n') || '—';
+}
+
+async function saveSakura(clear, button) {
+  setBusy(button, true);
+  try {
+    const key = $('#sakura-key').value.trim();
+    const tunnel = Number($('#sakura-tunnel').value || 0);
+    const body = { tunnelId: tunnel, clearKey: clear };
+    if (!clear && key) body.accessKey = key;
+
+    const result = await api('/api/frp/sakura', { method: 'POST', body });
+    toast(result.message || '已保存', 'success');
+    $('#sakura-key').value = '';
+    await loadFrp();
+    if (!clear) await loadSakuraPanel(false);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+async function loadSakuraPanel(showToast) {
+  const hint = $('#sakura-panel-hint');
+  try {
+    const data = await api('/api/frp/sakura/panel', { timeout: 45000 });
+    if (!data.ok) {
+      if (hint) hint.textContent = data.error || '面板读取失败';
+      return;
+    }
+
+    S.sakuraPanel = data;
+    const user = data.user || {};
+    const traffic = data.traffic || {};
+    setText('#sakura-panel-user',
+      `${user.name || '账号'} · 速度 ${user.speed || '—'} · 隧道上限 ${user.tunnelLimit ?? '—'}`
+      + ` · 已用 ${traffic.usedText || '—'} / 剩余 ${traffic.remainingText || '—'}`
+      + (user.banReason ? ` · ${user.banReason}` : ''));
+
+    const nodeSelect = $('#sakura-node');
+    if (nodeSelect) {
+      const current = nodeSelect.value;
+      nodeSelect.innerHTML = '<option value="">选择节点</option>' + (data.nodes || []).map((node) => {
+        const state = node.offline ? '（离线）' : node.allowsCreate ? '' : '（满员）';
+        const protocol = node.allowsUdp ? ' · TCP/UDP' : ' · TCP';
+        return `<option value="${node.id}" ${node.usable ? '' : 'disabled'}>${esc(node.name || node.host)}${state}${protocol}</option>`;
+      }).join('');
+      if (current) nodeSelect.value = current;
+    }
+
+    const portInput = $('#sakura-local-port');
+    if (portInput && !portInput.value) portInput.value = data.localPortDefault || '';
+
+    if (hint) {
+      hint.textContent = data.nodesError
+        ? `节点读取失败：${data.nodesError}`
+        : (data.tunnelsError ? `隧道读取失败：${data.tunnelsError}` : '');
+    }
+
+    renderSakuraTunnels(data.tunnels || []);
+    if (showToast) toast('面板已刷新', 'success');
+  } catch (error) {
+    if (hint) hint.textContent = `读取失败：${error.message}`;
+  }
+}
+
+function renderSakuraTunnels(tunnels) {
+  const list = $('#sakura-tunnels');
+  if (!list) return;
+
+  if (!tunnels.length) {
+    list.innerHTML = '<div class="empty">还没有隧道，可用上方表单创建。</div>';
+    return;
+  }
+
+  const current = Number(S.sakuraPanel?.sakuraTunnelId || 0);
+  list.innerHTML = tunnels.map((tunnel) => `<div class="setting">
+    <div class="setting-main">
+      <div class="setting-label">#${tunnel.id} ${esc(tunnel.name)}
+        ${tunnel.online ? '<span class="badge ok">在线</span>' : '<span class="badge muted">离线</span>'}
+        ${tunnel.id === current ? '<span class="badge warn">当前</span>' : ''}</div>
+      <div class="setting-hint">${esc((tunnel.type || '').toUpperCase())} · 节点 ${tunnel.nodeId} · 本地 ${esc(tunnel.localIp)}:${tunnel.localPort} · 远程 ${esc(tunnel.remote || '—')} · ${esc(tunnel.address || '地址待分配')}</div>
+    </div>
+    <div class="setting-control">
+      <button class="btn sm" data-tunnel-use="${tunnel.id}">使用</button>
+    </div>
+  </div>`).join('');
+}
+
+async function createSakuraTunnel(button) {
+  const node = Number($('#sakura-node').value || 0);
+  if (!node) {
+    toast('请先刷新面板并选择节点', 'warn');
+    return;
+  }
+
+  const type = $('#sakura-type').value;
+  const nodeInfo = (S.sakuraPanel?.nodes || []).find((item) => item.id === node);
+  if (type === 'udp' && nodeInfo && !nodeInfo.allowsUdp) {
+    toast('该节点不提供 UDP，请换节点或改用 TCP', 'warn', 4500);
+    return;
+  }
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/frp/sakura/create', {
+      method: 'POST',
+      body: {
+        name: $('#sakura-name').value.trim(),
+        type,
+        node,
+        localPort: Number($('#sakura-local-port').value || 0)
+      },
+      timeout: 45000
+    });
+
+    if (!result.ok) {
+      toast(result.error || '创建失败', 'error', 5000);
+      return;
+    }
+
+    toast(result.message || '隧道已创建', 'success', 5000);
+    $('#sakura-name').value = '';
+    await loadSakuraPanel(false);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+async function onSakuraTunnelAction(event) {
+  const button = event.target.closest('button[data-tunnel-use]');
+  if (!button) return;
+
+  const tunnelId = Number(button.dataset.tunnelUse);
+  setBusy(button, true);
+  try {
+    const result = await api('/api/frp/sakura', {
+      method: 'POST',
+      body: { tunnelId },
+      timeout: 20000
+    });
+
+    if (result.ok) {
+      if (S.sakuraPanel) S.sakuraPanel.sakuraTunnelId = tunnelId;
+      $('#sakura-tunnel').value = String(tunnelId);
+      toast(`已选择隧道 ${tunnelId}，启动 frpc 后即可使用`, 'success', 5000);
+      await loadFrp();
+      renderSakuraTunnels(S.sakuraPanel?.tunnels || []);
+    } else {
+      toast(result.error || result.message || '保存失败', 'error');
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+async function frpAction(action, button) {
+  setBusy(button, true);
+  try {
+    const timeout = action === 'download' ? 180000 : 30000;
+    const result = await api('/api/frp/action', { method: 'POST', body: { action }, timeout });
+    if (result.ok) toast(result.message || '操作完成', 'success', 5000);
+    else toast(result.error || result.message || '操作失败', 'error', 6000);
+    await loadFrp();
+    if (action === 'start' || action === 'restart') {
+      setTimeout(() => loadFrp(), 2500);
+      setTimeout(() => loadFrp(), 7000);
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/* ------------------------------------------------------------------ config */
+function viewConfig(root) {
+  root.innerHTML = `
+    <div class="page-head">
+      <div><h2>配置</h2><p>运行时设置，修改后立即生效或标记需重启</p></div>
+      <div class="page-actions"><button class="btn" id="config-refresh">刷新</button></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <input class="input" id="config-search" placeholder="搜索设置项（键、名称或说明）">
+    </div>
+    <div class="tabs" id="config-tabs"></div>
+    <div class="card" style="padding:6px 20px"><div id="config-list"><div class="loading-block"><div class="spinner"></div></div></div></div>`;
+
+  $('#config-refresh').addEventListener('click', (event) => loadConfig(event.currentTarget));
+  $('#config-search').addEventListener('input', (event) => {
+    S.configQuery = event.target.value.trim();
+    renderConfigList();
+  });
+  $('#config-tabs').addEventListener('click', (event) => {
+    const tab = event.target.closest('button[data-group]');
+    if (!tab) return;
+    S.configGroup = tab.dataset.group;
+    S.configQuery = '';
+    $('#config-search').value = '';
+    renderConfigTabs();
+    renderConfigList();
+  });
+
+  loadConfig();
+}
+
+async function loadConfig(sender) {
+  setBusy(sender, true);
+  try {
+    const result = await api('/api/config');
+    S.config = result.groups || [];
+    S.configGroup = S.configGroup && S.config.some((g) => g.group === S.configGroup) ? S.configGroup : (S.config[0]?.group || '');
+    renderConfigTabs();
+    renderConfigList();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(sender, false);
+  }
+}
+
+function renderConfigTabs() {
+  const tabs = $('#config-tabs');
+  if (!tabs || !S.config) return;
+  tabs.innerHTML = S.config.map((g) =>
+    `<button class="tab ${g.group === S.configGroup ? 'active' : ''}" data-group="${esc(g.group)}">${esc(g.group)}</button>`).join('');
+}
+
+function configMatches(item, query) {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  return item.key.toLowerCase().includes(q) || item.label.toLowerCase().includes(q) || (item.hint || '').toLowerCase().includes(q);
+}
+
+function settingValueInput(item) {
+  if (item.kind === 'toggle') {
+    return `<label class="switch"><input type="checkbox" data-key="${esc(item.key)}" ${item.value === 'true' ? 'checked' : ''}><span class="track"><span class="knob"></span></span></label>`;
+  }
+  if (item.kind === 'choice') {
+    return `<div class="seg" data-key="${esc(item.key)}">${(item.choices || []).map((choice) =>
+      `<button class="seg-item ${choice === item.value ? 'active' : ''}" data-value="${esc(choice)}">${esc(choice)}</button>`).join('')}</div>`;
+  }
+  if (item.kind === 'readonly') {
+    return `<span class="mono">${esc(item.value || '（无）')}</span>`;
+  }
+  const type = ['integer', 'unsigned', 'decimal'].includes(item.kind) ? 'number' : 'text';
+  const step = item.kind === 'decimal' ? '0.001' : '1';
+  return `<input class="input" type="${type}" ${type === 'number' ? `step="${step}"` : ''} data-key="${esc(item.key)}" value="${esc(item.value)}">`;
+}
+
+function renderConfigList() {
+  const list = $('#config-list');
+  if (!list || !S.config) return;
+
+  const query = S.configQuery;
+  let groups = S.config;
+  if (query) groups = groups.map((g) => ({ ...g, items: g.items.filter((item) => configMatches(item, query)) }));
+  else groups = groups.filter((g) => g.group === S.configGroup);
+
+  const visible = groups.flatMap((g) => g.items.map((item) => ({ item, group: g.group })));
+  if (visible.length === 0) {
+    list.innerHTML = '<div class="empty">没有匹配的设置项</div>';
+    return;
+  }
+
+  list.innerHTML = groups.map((group) => {
+    if (!group.items.length) return '';
+    return `<div class="config-group">
+      ${query ? `<div class="config-group-name">${esc(group.group)}</div>` : ''}
+      ${group.items.map((item) => `
+        <div class="setting" data-key="${esc(item.key)}">
+          <div class="setting-main">
+            <div class="setting-key">${esc(item.key)}</div>
+            <div class="setting-label">${esc(item.label)} ${item.needsRestart ? '<span class="badge warn">需重启</span>' : ''}</div>
+            ${item.hint ? `<div class="setting-hint">${esc(item.hint)}</div>` : ''}
+          </div>
+          <div class="setting-control">${settingValueInput(item)}</div>
+        </div>`).join('')}
+    </div>`;
+  }).join('');
+
+  list.querySelectorAll('.setting').forEach((row) => {
+    const key = row.dataset.key;
+    const item = visible.find((v) => v.item.key === key)?.item;
+    if (!item) return;
+
+    const checkbox = row.querySelector('input[type="checkbox"]');
+    if (checkbox && item.kind === 'toggle') {
+      checkbox.addEventListener('change', () => saveSetting(key, checkbox.checked ? 'true' : 'false', row, () => { checkbox.checked = !checkbox.checked; }));
+    }
+
+    const seg = row.querySelector('.seg');
+    if (seg && item.kind === 'choice') {
+      seg.addEventListener('click', (event) => {
+        const btn = event.target.closest('.seg-item');
+        if (!btn) return;
+        saveSetting(key, btn.dataset.value, row, () => renderConfigList());
+      });
+    }
+
+    const input = row.querySelector('input.input');
+    if (input && item.kind !== 'toggle') {
+      input.addEventListener('change', () => saveSetting(key, input.value, row, () => { input.value = item.value; }));
+    }
+  });
+}
+
+async function saveSetting(key, value, row, revert) {
+  try {
+    const result = await api('/api/config', { method: 'POST', body: { key, value } });
+    if (!result.ok) {
+      toast(result.error || '保存失败', 'error');
+      revert?.();
+      return;
+    }
+    const item = S.config.flatMap((g) => g.items).find((i) => i.key === key);
+    if (item) item.value = value;
+    toast(result.needsRestart ? '已保存，重启后生效' : '已生效', 'success', 2600);
+    if (row) {
+      row.classList.add('saved');
+      setTimeout(() => row.classList.remove('saved'), 700);
+      row.querySelectorAll('.seg-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.value === value));
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+    revert?.();
+  }
+}
+
+/* ------------------------------------------------------------------ world */
+function viewWorld(root, embedded = false) {
+  const actions = `
+    <button class="btn" id="world-save">保存世界</button>
+    <button class="btn" id="world-resync">重新同步地图</button>
+    <button class="btn primary" id="world-sleep">结束今天</button>`;
+
+  root.innerHTML = `
+    ${sectionHeader('世界', '保存、推进日期与时间设置', actions, embedded)}
+
+    <div class="grid cols-2">
+      <div class="card">
+        <div class="card-head"><span class="card-title">世界信息</span></div>
+        <dl class="kv">
+          <dt>世界名</dt><dd id="world-name">—</dd>
+          <dt>日期</dt><dd id="world-calendar">—</dd>
+          <dt>季节 / 天数</dt><dd id="world-season">—</dd>
+          <dt>时间</dt><dd id="world-time">—</dd>
+          <dt>在线玩家</dt><dd id="world-players">—</dd>
+        </dl>
+      </div>
+      <div class="card">
+        <div class="card-head"><span class="card-title">修改日期与时间</span></div>
+        <form class="stack" id="date-form">
+          <div class="row-inline">
+            <select class="select" id="date-season">
+              <option value="spring">春 spring</option>
+              <option value="summer">夏 summer</option>
+              <option value="fall">秋 fall</option>
+              <option value="winter">冬 winter</option>
+            </select>
+            <input class="input" id="date-day" type="number" min="1" max="28" value="1" placeholder="1-28">
+            <input class="input" id="date-time" type="number" min="600" max="2500" step="10" value="600" placeholder="600-2500">
+          </div>
+          <button class="btn primary" type="submit">应用日期</button>
+        </form>
+        <form class="stack" id="time-form" style="margin-top:14px">
+          <div class="row-inline">
+            <input class="input" id="time-value" type="number" min="600" max="2500" step="10" value="600" placeholder="600-2500">
+          </div>
+          <button class="btn" type="submit">仅修改时间</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-head">
+        <span class="card-title">存档</span>
+        <div class="actions">
+          <button class="btn sm ghost" id="saves-cancel-next" hidden>取消下次启动</button>
+          <span class="card-sub" id="saves-root">—</span>
+        </div>
+      </div>
+      <div id="saves-list" class="mini-list"><div class="empty">载入中…</div></div>
+    </div>`;
+
+  $('#world-save').addEventListener('click', (event) => worldAction('save', event.currentTarget));
+  $('#world-resync').addEventListener('click', (event) => worldAction('resync', event.currentTarget));
+  $('#world-sleep').addEventListener('click', async () => {
+    const ok = await dialog({
+      title: '结束今天',
+      body: '将立即推进到下一天，确定继续吗？',
+      confirm: '结束今天',
+      danger: true
+    });
+    if (ok) worldAction('sleep');
+  });
+
+  $('#date-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const season = $('#date-season').value;
+    const day = $('#date-day').value;
+    const time = $('#date-time').value;
+    await commandAndToast(`setdate ${season} ${day} ${time}`);
+    await refreshOverview();
+  });
+
+  $('#time-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    await commandAndToast(`settime ${$('#time-value').value}`);
+    await refreshOverview();
+  });
+
+  $('#saves-list').addEventListener('click', (event) => onSaveAction(event));
+  $('#saves-cancel-next').addEventListener('click', (event) => cancelNextWorld(event.currentTarget));
+
+  if (S.overview) updateWorldInfo(S.overview);
+  else refreshOverview();
+  loadSaves();
+}
+
+async function loadSaves() {
+  const list = $('#saves-list');
+  if (!list) return;
+
+  try {
+    const data = await api('/api/saves');
+    setText('#saves-root', data.root ? `目录：${data.root}` : '');
+    const cancel = $('#saves-cancel-next');
+    if (cancel) cancel.hidden = !data.next;
+
+    if (!data.saves.length) {
+      list.innerHTML = '<div class="empty">存档目录中没有世界</div>';
+      return;
+    }
+
+    list.innerHTML = data.saves.map((save) => {
+      const badges = [
+        save.active ? '<span class="badge ok">运行中</span>' : '',
+        save.next ? '<span class="badge warn">下次启动</span>' : '',
+        (!save.active && !save.next && save.selected) ? '<span class="badge muted">已选</span>' : ''
+      ].filter(Boolean).join(' ');
+
+      return `<div class="setting">
+        <div class="setting-main">
+          <div class="setting-label">${esc(save.folder)} ${badges}</div>
+          <div class="setting-hint">${esc(save.farm || '—')} · ${esc(save.host || '—')} · ${esc(save.calendar || '')} · ${fmtBytes(save.sizeBytes)} · ${esc(save.savedLocal || '')}</div>
+        </div>
+        <div class="setting-control">
+          <button class="btn sm" data-save-action="use" data-name="${esc(save.folder)}" ${save.active || save.next ? 'disabled' : ''}>设为下次启动</button>
+          <button class="btn sm danger" data-save-action="delete" data-name="${esc(save.folder)}" ${save.active ? 'disabled' : ''}>删除</button>
+        </div>
+      </div>`;
+    }).join('');
+  } catch (error) {
+    list.innerHTML = `<div class="empty">读取失败：${esc(error.message)}</div>`;
+  }
+}
+
+async function cancelNextWorld(button) {
+  setBusy(button, true);
+  try {
+    const result = await api('/api/saves', { method: 'POST', body: { action: 'clear' }, timeout: 20000 });
+    toast(result.message || result.error || (result.ok ? '已取消' : '取消失败'), result.ok ? 'success' : 'error');
+    if (result.ok) await loadSaves();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+async function onSaveAction(event) {
+  const button = event.target.closest('button[data-save-action]');
+  if (!button || button.disabled) return;
+
+  const name = button.dataset.name;
+  const action = button.dataset.saveAction;
+
+  if (action === 'delete') {
+    const ok = await dialog({
+      title: '删除存档',
+      body: `将永久删除 <b>${esc(name)}</b>，确定继续吗？`,
+      confirm: '删除',
+      danger: true
+    });
+    if (!ok) return;
+  }
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/saves', {
+      method: 'POST',
+      body: { action, name, confirm: action === 'delete' },
+      timeout: 60000
+    });
+    toast(result.message || result.error || (result.ok ? '操作完成' : '操作失败'), result.ok ? 'success' : 'error', 5000);
+    if (result.ok) await loadSaves();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+function updateWorldInfo(data) {
+  setText('#world-name', data.world || '（尚未载入）');
+  setText('#world-calendar', data.calendar);
+  setText('#world-season', `${data.season} · 第 ${data.day} 天 · Y${data.year}`);
+  setText('#world-time', String(data.timeOfDay).padStart(4, '0'));
+  setText('#world-players', `${data.playersOnline} / ${data.maxPlayers}`);
+}
+
+async function worldAction(action, button) {
+  setBusy(button, true);
+  try {
+    const result = await api('/api/world/action', { method: 'POST', body: { action }, timeout: 70000 });
+    toast(result.message || '操作完成', result.ok ? 'success' : 'error');
+    await refreshOverview();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/* ------------------------------------------------------------------ views + boot */
+const VIEWS = {
+  dashboard: viewDashboard,
+  console: viewConsole,
+  logs: viewLogs,
+  plugins: viewPlugins,
+  manage: viewManage,
+  settings: viewSettings
+};
+
+function showLogin() {
+  stopPolling();
+  $('#app').hidden = true;
+  $('#login').hidden = false;
+  setConnection(false);
+}
+
+async function startApp() {
+  $('#login').hidden = true;
+  $('#app').hidden = false;
+  startPolling();
+  go('dashboard');
+}
+
+async function bootstrap() {
+  initTheme();
+  initRail();
+
+  $('#menu-btn')?.addEventListener('click', openSidebar);
+  $('#scrim')?.addEventListener('click', closeSidebar);
+  $('#lock-btn')?.addEventListener('click', () => {
+    localStorage.removeItem('vr.token');
+    S.token = '';
+    showLogin();
+    $('#login-hint').textContent = '已锁定，请重新输入令牌。';
+  });
+
+  $$('.nav-item').forEach((btn) => {
+    btn.addEventListener('click', () => go(btn.dataset.page));
+  });
+
+  $('#login-form')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const input = $('#token-input');
+    const button = $('#login-btn');
+    const hint = $('#login-hint');
+
+    S.token = input.value.trim();
+    localStorage.setItem('vr.token', S.token);
+    setBusy(button, true);
+    hint.textContent = '';
+
+    try {
+      await api('/api/ping', { timeout: 8000 });
+      await startApp();
+    } catch (error) {
+      S.token = '';
+      localStorage.removeItem('vr.token');
+      hint.textContent = error.status === 401 ? '令牌不正确，请重试。' : `无法连接：${error.message}`;
+    } finally {
+      setBusy(button, false);
+    }
+  });
+
+  $('#token-input')?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      $('#login-form').requestSubmit();
+    }
+  });
+
+  try {
+    const ping = await api('/api/ping', { timeout: 8000 });
+    if (ping.authRequired === false) {
+      $('#login-hint').textContent = '';
+    }
+    await startApp();
+  } catch (error) {
+    showLogin();
+    if (error.status === 401) {
+      $('#login-hint').textContent = '需要访问令牌。';
+    } else {
+      $('#login-hint').textContent = `无法连接服务端：${error.message}`;
+    }
+    $('#token-input')?.focus();
+  }
+}
+
+bootstrap();

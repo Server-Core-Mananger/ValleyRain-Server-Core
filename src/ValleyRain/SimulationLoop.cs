@@ -38,6 +38,30 @@ namespace ValleyRain
         private static readonly ConditionalWeakTable<Debris, object> _initializedMovingYDebris = new();
         private static readonly Dictionary<long, string> _lastPlayerLocations = new();
         private static int _lastTeamMoney = -1;
+        private static int _consecutiveTickFailures;
+        private static long _lastAutoSaveMs = -1;
+
+        private static long _tickCount;
+        private static double _lastTickMs;
+        private static double _tickMsTotal;
+        private static long _slowTickCount;
+        private static double _slowTickMaxMs;
+        private static long _lastDiagSummaryMs;
+        private static int _budgetStrikes;
+        private static bool _degraded;
+        private static long _lastNetSampleMs;
+
+        /// <summary>Completed simulation ticks since start (for metrics).</summary>
+        public static long TickCount => _tickCount;
+
+        /// <summary>Wall-clock duration of the most recent tick in milliseconds.</summary>
+        public static double LastTickMs => _lastTickMs;
+
+        /// <summary>Mean tick duration since start in milliseconds.</summary>
+        public static double AverageTickMs => _tickCount == 0 ? 0 : _tickMsTotal / _tickCount;
+
+        /// <summary>Number of ticks that exceeded <c>Diagnostics.SlowTickMs</c>.</summary>
+        public static long SlowTickCount => _slowTickCount;
 
         private sealed class DebrisLockTracker
         {
@@ -65,6 +89,7 @@ namespace ValleyRain
             _lastLoggedTimeOfDay = Game1.timeOfDay;
             _lastPlayerLocations.Clear();
             _lastTeamMoney = Game1.player?.team?.money.Value ?? 0;
+            _lastDiagSummaryMs = 0;
             Log.Info("Clock", "Paused: waiting for players to join.");
 
             while (!shutdownToken.IsCancellationRequested)
@@ -76,12 +101,34 @@ namespace ValleyRain
 
                 // Scheduled world snapshots (only meaningful once the world is loaded).
                 try { BackupManager.Tick(gameServer.ActivePeerCount, nowMs); } catch { }
+                try { MaybeAutoSave(nowMs); } catch (Exception ex) { Log.Warn("Save", $"自动存档失败：{ex.Message}"); }
 
                 if (nowMs - lastTickMs >= MsPerTick)
                 {
                     long elapsedMs = nowMs - lastTickMs;
                     lastTickMs = nowMs;
-                    StepSimulationTick(gameServer, elapsedMs, nowMs);
+                    long tickStart = Stopwatch.GetTimestamp();
+                    try
+                    {
+                        StepSimulationTick(gameServer, elapsedMs, nowMs);
+                        _consecutiveTickFailures = 0;
+                        double tickMs = (Stopwatch.GetTimestamp() - tickStart) * 1000.0 / Stopwatch.Frequency;
+                        RecordTickTiming(tickMs, nowMs);
+                    }
+                    catch (Exception ex)
+                    {
+                        _consecutiveTickFailures++;
+                        Log.Error("Simulation", $"Simulation tick failed ({_consecutiveTickFailures} consecutive)", ex);
+                        if (_consecutiveTickFailures >= 5)
+                        {
+                            Log.Fatal("Simulation", "Too many consecutive simulation failures; shutting down to avoid an inconsistent world.");
+                            Program.RequestGracefulShutdown("repeated simulation tick failures");
+                        }
+                        else
+                        {
+                            Thread.Sleep(50);
+                        }
+                    }
                 }
                 else
                 {
@@ -89,6 +136,91 @@ namespace ValleyRain
                     gameServer.receiveMessages();
                     Thread.Sleep(1);
                 }
+            }
+        }
+
+        /// <summary>Periodic autosave while players are online; the commit itself is asynchronous.</summary>
+        private static void MaybeAutoSave(long nowMs)
+        {
+            int minutes = ServerConfig.Current.Simulation.AutosaveMinutes;
+            if (minutes <= 0)
+            {
+                _lastAutoSaveMs = nowMs;
+                return;
+            }
+
+            if (_lastAutoSaveMs < 0)
+            {
+                _lastAutoSaveMs = nowMs;
+                return;
+            }
+
+            if (nowMs - _lastAutoSaveMs < minutes * 60_000L)
+                return;
+
+            // No players means the clock is paused and the world cannot change.
+            if ((Program.ActiveServer?.ActivePeerCount ?? 0) <= 0)
+            {
+                _lastAutoSaveMs = nowMs;
+                return;
+            }
+
+            _lastAutoSaveMs = nowMs;
+            if (SaveManager.WriteWorldSaveAsync())
+                Log.Info("Save", $"自动存档已暂存（每 {minutes} 分钟），后台写入中。");
+            else
+                Log.Warn("Save", "自动存档失败，详见日志。");
+        }
+
+        private static void RecordTickTiming(double tickMs, long nowMs)
+        {
+            _tickCount++;
+            _lastTickMs = tickMs;
+            _tickMsTotal += tickMs;
+
+            ServerConfig.DiagnosticsSection diagnostics = ServerConfig.Current.Diagnostics;
+            int slowMs = diagnostics.SlowTickMs;
+            if (slowMs > 0 && tickMs >= slowMs)
+            {
+                _slowTickCount++;
+                if (tickMs > _slowTickMaxMs)
+                    _slowTickMaxMs = tickMs;
+                Log.Warn("Diagnostics",
+                    $"慢 tick：{tickMs:F1} ms（阈值 {slowMs} ms，玩家 {Game1.server?.connectionsCount ?? 0}）。");
+            }
+
+            int budgetMs = diagnostics.TickBudgetMs;
+            if (budgetMs > 0)
+            {
+                if (tickMs > budgetMs)
+                    _budgetStrikes = Math.Min(_budgetStrikes + 1, 1000);
+                else
+                    _budgetStrikes = Math.Max(0, _budgetStrikes - 1);
+
+                bool shouldDegrade = diagnostics.DegradeUnderLoad && _budgetStrikes >= 3;
+                if (shouldDegrade != _degraded)
+                {
+                    _degraded = shouldDegrade;
+                    if (shouldDegrade)
+                        Log.Warn("Diagnostics",
+                            $"tick 连续超出预算 {budgetMs} ms，进入降载模式（降低快照/TUI 频率，隔帧更新空闲地图）。");
+                    else
+                        Log.Info("Diagnostics", "tick 已回到预算内，退出降载模式。");
+                }
+            }
+            else
+            {
+                _degraded = false;
+            }
+
+            int summarySeconds = diagnostics.SummarySeconds;
+            if (summarySeconds > 0 && nowMs - _lastDiagSummaryMs >= summarySeconds * 1000L)
+            {
+                _lastDiagSummaryMs = nowMs;
+                double average = _tickCount == 0 ? 0 : _tickMsTotal / _tickCount;
+                Log.Info("Diagnostics",
+                    $"tick 统计：共 {_tickCount}，平均 {average:F2} ms，最近 {_lastTickMs:F2} ms，" +
+                    $"慢 tick {_slowTickCount}（最大 {_slowTickMaxMs:F1} ms）。");
             }
         }
 
@@ -141,7 +273,7 @@ namespace ValleyRain
             Game1.netWorldState.Value.UpdateFromGame1();
 
             // 3. Update locations (assigns debris magnetic targets on master game, updates machines/NPCs/monsters).
-            UpdateAllLocations(simTime, nowMs);
+            UpdateAllLocations(simTime, nowMs, _degraded);
 
             // 4. Update FarmerTeam (CRITICAL: arbitrates buildLock, demolishLock, globalInventoryMutexes,
             //    ordersBoardMutex, chestHit, and polls building/horse/nut/mail NetEvents, plus netReady.Update()!).
@@ -162,18 +294,28 @@ namespace ValleyRain
             // 6.5. Run plugin interval jobs (they are already gated to the simulation thread).
             Program.DrainMainThreadTasks();
             PluginScheduler.Tick();
+            PluginGameWatcher.Tick(nowMs);
+            AccessControl.Tick(gameServer, nowMs);
 
             // 6.6. Publish an immutable player/status snapshot for the dashboard.
-            if (TuiApp.IsActive && nowMs - _lastTuiCaptureMs >= 250)
+            long tuiInterval = _degraded ? 1000 : 250;
+            if (TuiApp.IsActive && nowMs - _lastTuiCaptureMs >= tuiInterval)
             {
                 _lastTuiCaptureMs = nowMs;
                 TuiData.Capture(gameServer, nowMs);
             }
 
-            if (nowMs - _lastSnapshotMs >= 5000)
+            long snapshotInterval = _degraded ? 15000 : 5000;
+            if (nowMs - _lastSnapshotMs >= snapshotInterval)
             {
                 _lastSnapshotMs = nowMs;
                 WorldManager.LogWorldSnapshot("tick");
+            }
+
+            if (nowMs - _lastNetSampleMs >= 5000)
+            {
+                _lastNetSampleMs = nowMs;
+                gameServer.SampleBandwidth(nowMs);
             }
         }
 
@@ -426,7 +568,7 @@ namespace ValleyRain
             return null;
         }
 
-        private static void UpdateAllLocations(GameTime simTime, long nowMs)
+        private static void UpdateAllLocations(GameTime simTime, long nowMs, bool degraded)
         {
             Utility.ForEachLocation(location =>
             {
@@ -435,13 +577,17 @@ namespace ValleyRain
 
                 try
                 {
-                    if (location.farmers.Any())
+                    bool hasFarmers = location.farmers.Any();
+                    if (hasFarmers)
                     {
                         if (location.debris.Count > 0)
                             ReconcileDebrisStateAndTargets(location, nowMs);
                         location.UpdateWhenCurrentLocation(simTime);
                     }
-                    location.updateEvenIfFarmerIsntHere(simTime);
+
+                    // Under load, update farmer-less maps on alternating ticks only.
+                    if (!degraded || hasFarmers || (Game1.ticks & 1) == 0)
+                        location.updateEvenIfFarmerIsntHere(simTime);
                 }
                 catch (Exception ex)
                 {

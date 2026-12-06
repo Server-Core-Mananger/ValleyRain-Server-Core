@@ -270,7 +270,7 @@ namespace ValleyRain
             IPlayer? player = Find(nameOrId);
             if (player != null)
                 return OpStore.IsOp(player.Name, player.Id);
-            return OpStore.IsOp(nameOrId ?? "", 0);
+            return OpStore.IsOpName(nameOrId ?? "");
         }
 
         public IReadOnlyList<string> Operators =>
@@ -279,7 +279,7 @@ namespace ValleyRain
         public string? Kick(string nameOrId, string reason = "")
         {
             IPlayer? player = Find(nameOrId);
-            return player?.Kick(reason) ?? $"找不到在线玩家 '{nameOrId}'。";
+            return player == null ? $"找不到在线玩家 '{nameOrId}'。" : player.Kick(reason);
         }
 
         internal static Farmer? SafeHost()
@@ -737,6 +737,8 @@ namespace ValleyRain
         {
             if (!_access.Has(PluginPermissions.Chat))
                 return _access.Denied(PluginPermissions.Chat);
+            if (!PluginRateLimiter.Allow(_access.PluginName, "chat", ServerConfig.Current.Plugins.ChatsPerMinute))
+                return "插件聊天频率超限。";
             return Resolve() == null ? $"找不到在线玩家 '{Name}'。" : PluginGameActions.Message(_id, text);
         }
 

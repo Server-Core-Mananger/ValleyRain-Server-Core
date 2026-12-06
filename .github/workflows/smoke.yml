@@ -1,0 +1,52 @@
+name: Smoke Regression
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    paths:
+      - 'src/**'
+      - '**.csproj'
+      - '**.slnx'
+      - 'tools/smoke-test.ps1'
+      - 'tools/api-smoke.ps1'
+      - '.github/workflows/smoke.yml'
+  pull_request:
+    branches: [ "main", "master" ]
+    paths:
+      - 'src/**'
+      - '**.csproj'
+      - '**.slnx'
+      - 'tools/smoke-test.ps1'
+      - 'tools/api-smoke.ps1'
+      - '.github/workflows/smoke.yml'
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Download and Extract Game Content
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path src/ValleyRain/Content | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/content-G1.6.15/Content.zip" -OutFile content.zip
+          Expand-Archive -Path content.zip -DestinationPath src/ValleyRain/Content -Force
+          Remove-Item content.zip
+
+      - name: Run Smoke Test
+        shell: pwsh
+        run: ./tools/smoke-test.ps1 -Configuration Release
+
+      - name: Run HTTP API Smoke Test
+        shell: pwsh
+        run: ./tools/api-smoke.ps1 -Configuration Release -SkipBuild

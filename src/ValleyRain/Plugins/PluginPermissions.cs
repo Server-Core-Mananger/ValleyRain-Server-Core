@@ -120,10 +120,13 @@ namespace ValleyRain
             if (line.Length == 0)
                 return null;
 
-            int end = 0;
-            while (end < line.Length && !char.IsWhiteSpace(line[end]))
-                end++;
-            string head = line[..end];
+            string[] tokens = ServerCommandRegistry.Tokenize(line);
+            if (tokens.Length == 0)
+                return null;
+
+            // Tokenize handles quotes exactly like the real command dispatcher, so
+            // `"plugins" stats` resolves to `plugins` instead of bypassing the permission check.
+            string head = tokens[0];
 
             ServerCommand? command = Program.CommandRegistry.Find(head);
             bool privileged = command != null &&

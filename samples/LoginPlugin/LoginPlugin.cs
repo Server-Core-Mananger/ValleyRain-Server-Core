@@ -197,23 +197,53 @@ namespace LoginPlugin
                     continue;
 
                 _kickDue.Remove(due.Key);
-                _context.Game.RunCommand($"kick {due.Key}");
+                string kickResult = _context.Game.RunCommand($"kick {due.Key}");
+                if (kickResult.Contains("ERROR", StringComparison.OrdinalIgnoreCase))
+                    _context.Logger.Warn($"踢出玩家 {due.Key} 失败：{kickResult}");
             }
 
-            foreach (IPlayerInfo player in _context.Game.OnlinePlayers)
+            foreach (IPlayer player in _context.Players.Online)
             {
+                // The host farmer is the server's own player, not a connecting client.
+                if (player.IsHost)
+                    continue;
+
                 if (_authenticated.Contains(player.Id))
                 {
                     _anchors.Remove(player.Id);
                     continue;
                 }
 
-                if (!_anchors.TryGetValue(player.Id, out Anchor anchor) ||
-                    !string.Equals(anchor.Location, player.Location, StringComparison.OrdinalIgnoreCase))
+                if (!_anchors.TryGetValue(player.Id, out Anchor anchor))
                 {
-                    // First tick after joining, or the player changed map: pin them here.
-                    _anchors[player.Id] = new Anchor(player.Location, player.TileX, player.TileY);
-                    _context.Logger.Debug($"[冻结] 记录锚点 {player.Name} @ {player.Location} ({player.TileX:F1},{player.TileY:F1})");
+                    // First tick after joining: pin them here.
+                    _anchors[player.Id] = new Anchor(player.LocationName, player.TileX, player.TileY);
+                    _context.Logger.Debug($"[冻结] 记录锚点 {player.Name} @ {player.LocationName} ({player.TileX:F1},{player.TileY:F1})");
+                    continue;
+                }
+
+                if (!string.Equals(anchor.Location, player.LocationName, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Walking through a door/map warp must not silently re-anchor the player
+                    // (that would make KickOnMove trivial to bypass).
+                    if (_settings.KickOnMove)
+                    {
+                        _context.Logger.Info($"{Describe(player.Name, player.Id)} 未登录就换了地图 " +
+                            $"({anchor.Location} -> {player.LocationName})，已踢出。");
+                        Send(player.Id, "未登录不能离开原地，已断开连接。请重新进入后立即用 reg <密码> <确认密码> 注册。");
+                        _kickDue[player.Id] = DateTime.UtcNow + KickNoticeDelay;
+                        _anchors.Remove(player.Id);
+                        _lastPromptAt.Remove(player.Id);
+                        _pendingSince.Remove(player.Id);
+                        _failedAttempts.Remove(player.Id);
+                        continue;
+                    }
+
+                    string? mapTeleportError = _context.Game.TeleportTo(
+                        player.Id, anchor.Location, anchor.X, anchor.Y);
+                    if (mapTeleportError != null)
+                        _context.Logger.Warn($"[冻结] 换图后拉回 {player.Name} 失败：{mapTeleportError}");
+                    SendFreezePrompt(player.Id);
                     continue;
                 }
 
@@ -243,7 +273,9 @@ namespace LoginPlugin
                 }
 
                 _context.Logger.Debug($"[冻结] {player.Name} 离开锚点 ({player.TileX:F1},{player.TileY:F1}) -> ({anchor.X:F1},{anchor.Y:F1})");
-                _context.Game.Teleport(player.Id, anchor.X, anchor.Y);
+                string? teleportError = _context.Game.Teleport(player.Id, anchor.X, anchor.Y);
+                if (teleportError != null)
+                    _context.Logger.Warn($"[冻结] 拉回 {player.Name} 失败：{teleportError}");
                 SendFreezePrompt(player.Id);
             }
         }

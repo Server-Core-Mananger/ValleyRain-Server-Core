@@ -158,6 +158,21 @@ namespace ValleyRain.Cli
             }
         }
 
+        /// <summary>Clears any half-typed text when switching between TUI and CLI mode.</summary>
+        internal static void ResetPrompt()
+        {
+            lock (sync)
+            {
+                promptBuffer.Clear();
+                if (promptVisible)
+                {
+                    ClearPromptLine();
+                    DrawPromptLine();
+                    Console.Out.Flush();
+                }
+            }
+        }
+
         /// <summary>Takes the typed line, echoes it into the scrollback, and resets the prompt.</summary>
         internal static string SubmitPrompt()
         {

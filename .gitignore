@@ -7,3 +7,6 @@ dist/
 src/ValleyRain/saved_farmhands/*.xml
 src/ValleyRain/Content/*
 .artifacts
+
+# Reference clone with its own git history; not part of this repository.
+SMAPI/

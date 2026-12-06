@@ -12,14 +12,24 @@ namespace ValleyRain
     {
         static int Main(string[] args)
         {
+            // Supervisor mode: launch the server as a child process and restart it on crashes.
+            if (Watchdog.IsRequested(args))
+                return Watchdog.Run(args);
+
             // 0. Console capabilities, log level overrides, and the splash screen.
             Terminal.Initialize(args);
             Log.ConfigureFromArgs(args);
+            // Start file logging immediately so startup problems are never lost; config.json
+            // re-applies the operator's Logging settings once it has been loaded.
+            Log.ConfigureFile(enabled: true, directory: "logs", keepDays: 7);
             Banner.Print();
 
             // Background-thread crashes still terminate the process; make sure they are reported in our format.
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
                 Log.Fatal("Runtime", "Unhandled exception on a background thread; the server is terminating", e.ExceptionObject as Exception);
+                Log.WriteCrashDump("UnhandledException", e.ExceptionObject as Exception);
+            };
 
             try
             {
@@ -40,6 +50,22 @@ namespace ValleyRain
                 Terminal.HidePrompt();
                 TuiApp.Stop();
                 Log.Fatal("Runtime", "The server stopped because of an unrecoverable error", ex);
+                Log.WriteCrashDump("FatalError", ex);
+
+                // Best effort: never leave the last session's progress unsaved just because the
+                // simulation loop exited through an exception.
+                try
+                {
+                    if (ActiveServer != null)
+                        PerformGracefulShutdown(ActiveServer);
+                    else if (!string.IsNullOrWhiteSpace(SaveManager.ActiveWorldFolder))
+                        SaveManager.WriteWorldSave();
+                }
+                catch (Exception shutdownEx)
+                {
+                    Log.Error("Shutdown", "Emergency save after a fatal error also failed", shutdownEx);
+                }
+
                 return 1;
             }
         }
@@ -73,7 +99,8 @@ namespace ValleyRain
                 ConnectionTimeout = netCfg.ConnectionTimeoutSeconds,
                 PingInterval = netCfg.PingIntervalSeconds,
                 MaximumConnections = netCfg.MaxConnections,
-                MaximumTransmissionUnit = netCfg.MaximumTransmissionUnit
+                MaximumTransmissionUnit = netCfg.MaximumTransmissionUnit,
+                UseMessageRecycling = true
             };
             peerConfig.EnableMessageType(NetIncomingMessageType.DiscoveryRequest);
             peerConfig.EnableMessageType(NetIncomingMessageType.ConnectionApproval);
@@ -101,6 +128,9 @@ namespace ValleyRain
             // 5. Register operator commands & shutdown hooks, then enter simulation loop.
             ActiveServer = gameServer;
             RegisterBuiltInCommands();
+            RemoteApi.Start();
+            UpdateChecker.CheckOnStartupAsync();
+            FrpManager.AutoStartIfConfigured();
 
             using CancellationTokenSource shutdown = ShutdownRequest;
             Console.CancelKeyPress += (_, e) =>

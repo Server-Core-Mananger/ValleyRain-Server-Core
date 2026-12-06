@@ -1083,6 +1083,14 @@ namespace ValleyRain.Cli.Tui
 
             if (ev.Key == TuiKey.Function && ev.FunctionNumber == 1)
             {
+                if (overlay != Overlay.Help)
+                {
+                    // F1 is a pure overlay: drop any pending delete/edit state so returning
+                    // from help cannot re-trigger a confirmation the operator has forgotten.
+                    pendingConfirm = "";
+                    pluginDeleteConfirm = "";
+                    savesDeleteConfirm = "";
+                }
                 overlay = overlay == Overlay.Help ? Overlay.None : Overlay.Help;
                 return;
             }
@@ -1973,7 +1981,8 @@ namespace ValleyRain.Cli.Tui
                 return;
             }
 
-            string quoted = text.Contains(' ') ? "\"" + text + "\"" : text;
+            // An empty quoted argument is how the command parser expresses "clear this value".
+            string quoted = text.Length == 0 ? "\"\"" : (text.Contains(' ') ? "\"" + text + "\"" : text);
             string suffix = setting.NeedsRestart ? "（重启后生效）" : "";
             SubmitCommand($"config set {setting.Key} {quoted}".TrimEnd(),
                 $"已提交：{setting.Key} = {text}{suffix}");
@@ -1993,6 +2002,10 @@ namespace ValleyRain.Cli.Tui
         {
             if (ev.Key != TuiKey.Mouse)
                 return;
+
+            // TuiInput reports 1-based terminal coordinates; layout code below is 0-based.
+            int row = ev.MouseY - 1;
+            int column = ev.MouseX - 1;
 
             if (overlay == Overlay.Plugins || overlay == Overlay.Settings || overlay == Overlay.Saves)
             {
@@ -2019,7 +2032,7 @@ namespace ValleyRain.Cli.Tui
 
             if (ev.MouseButton == 64 || ev.MouseButton == 65)
             {
-                if (ev.MouseY >= 3 && ev.MouseY <= screen.Height - 4)
+                if (row >= 3 && row <= screen.Height - 4)
                 {
                     focus = Focus.Logs;
                     if (ev.MouseButton == 64)
@@ -2041,20 +2054,20 @@ namespace ValleyRain.Cli.Tui
             }
 
             int inputRow = screen.Height - 2;
-            if (ev.MouseY == inputRow)
+            if (row == inputRow)
             {
                 focus = Focus.Input;
                 return;
             }
 
-            if (ev.MouseY < 3 || ev.MouseY > screen.Height - 4)
+            if (row < 3 || row > screen.Height - 4)
                 return;
 
             int leftWidth = Math.Clamp((int)(screen.Width * 0.34), 30, 46);
-            if (ev.MouseX <= leftWidth)
+            if (column <= leftWidth)
             {
                 focus = Focus.Players;
-                int index = ev.MouseY - 3;
+                int index = row - 3;
                 if (index >= 0 && index < TuiData.Current.Players.Count)
                     selectedPlayer = index;
             }

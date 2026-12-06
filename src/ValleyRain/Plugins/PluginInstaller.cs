@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 
 namespace ValleyRain
@@ -35,7 +36,7 @@ namespace ValleyRain
         }
 
         /// <summary>Downloads a package to a temp file and validates it. Returns null on success.</summary>
-        public static string? Download(string url, out string? tempPath)
+        public static string? Download(string url, out string? tempPath, string? expectedSha256 = null)
         {
             tempPath = null;
             if (!IsUrl(url))
@@ -79,6 +80,22 @@ namespace ValleyRain
                 {
                     TryDelete(target);
                     return error;
+                }
+
+                if (!string.IsNullOrWhiteSpace(expectedSha256))
+                {
+                    string expected = expectedSha256.Trim();
+                    if (expected.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                        expected = expected[7..].Trim();
+
+                    string actual;
+                    using (var stream = File.OpenRead(target))
+                        actual = Convert.ToHexString(SHA256.HashData(stream));
+                    if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                    {
+                        TryDelete(target);
+                        return $"插件包 SHA-256 校验失败（期望 {expected}，实际 {actual}）。";
+                    }
                 }
 
                 tempPath = target;

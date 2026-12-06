@@ -52,6 +52,11 @@ namespace ValleyRain
                 Log.Error("Shutdown", $"Exception while saving world", ex);
             }
 
+            // Drain any background save commits (e.g. from an async manual save) before exit.
+            SaveManager.FlushPendingCommits(TimeSpan.FromSeconds(20));
+
+            RemoteApi.Stop();
+            try { FrpManager.Stop(out _); } catch { }
             gameServer.stopServer();
             PluginHost.ShutdownAll();
             Log.Info("Shutdown", "Done. Goodbye!");

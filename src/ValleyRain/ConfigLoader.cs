@@ -36,6 +36,9 @@ namespace ValleyRain
             public string ContentPath { get; init; } = "";
             public string SavesDirectory { get; init; } = "saves";
             public string WorldSave { get; init; } = "";
+            public string RemoteToken { get; init; } = "";
+            public string FrpToken { get; init; } = "";
+            public string SakuraAccessKey { get; init; } = "";
         }
 
         private static FileBaseline baseline = new();
@@ -53,7 +56,10 @@ namespace ValleyRain
                 Port = config.Network?.Port ?? 24642,
                 ContentPath = config.Paths?.ContentPath ?? "",
                 SavesDirectory = config.Paths?.SavesDirectory ?? "saves",
-                WorldSave = config.Paths?.WorldSave ?? ""
+                WorldSave = config.Paths?.WorldSave ?? "",
+                RemoteToken = config.Remote?.Token ?? "",
+                FrpToken = config.Frp?.Token ?? "",
+                SakuraAccessKey = config.Frp?.SakuraAccessKey ?? ""
             };
             ApplyEnvironmentOverrides(config);
             ApplyCommandLineOverrides(config, args);
@@ -61,6 +67,7 @@ namespace ValleyRain
             Validate(config);
             ServerConfig.Current = config;
             Log.ConfigureFromConfig(config.Logging.MinimumLevel);
+            Log.ConfigureFile(config.Logging.File, config.Logging.Directory, config.Logging.KeepDays);
             LogEffectiveConfig(config);
             return config;
         }
@@ -73,6 +80,9 @@ namespace ValleyRain
             string contentPath = config.Paths.ContentPath;
             string savesDirectory = config.Paths.SavesDirectory;
             int port = config.Network.Port;
+            string remoteToken = config.Remote.Token;
+            string frpToken = config.Frp.Token;
+            string sakuraAccessKey = config.Frp.SakuraAccessKey;
 
             if (!editedKeys.Contains("Paths.ContentPath"))
                 config.Paths.ContentPath = baseline.ContentPath;
@@ -82,10 +92,42 @@ namespace ValleyRain
                 config.Network.Port = baseline.Port;
             if (!editedKeys.Contains("Paths.WorldSave"))
                 config.Paths.WorldSave = baseline.WorldSave;
+            // Secrets supplied through environment variables must never be written to disk
+            // unless the operator explicitly changed them at runtime.
+            if (!editedKeys.Contains("Remote.Token"))
+                config.Remote.Token = baseline.RemoteToken;
+            if (!editedKeys.Contains("Frp.Token"))
+                config.Frp.Token = baseline.FrpToken;
+            if (!editedKeys.Contains("Frp.SakuraAccessKey"))
+                config.Frp.SakuraAccessKey = baseline.SakuraAccessKey;
 
             try
             {
-                File.WriteAllText(ConfigPath, JsonSerializer.Serialize(config, WriteOptions));
+                // Write to a temporary file first so a crash or power loss cannot leave a
+                // truncated config.json behind. The previous file is kept as config.json.bak.
+                string json = JsonSerializer.Serialize(config, WriteOptions);
+                string tempPath = ConfigPath + ".tmp";
+                File.WriteAllText(tempPath, json);
+
+                if (File.Exists(ConfigPath))
+                {
+                    string backupPath = ConfigPath + ".bak";
+                    try
+                    {
+                        File.Replace(tempPath, ConfigPath, backupPath, ignoreMetadataErrors: true);
+                    }
+                    catch (Exception)
+                    {
+                        // File.Replace can fail across some filesystems; fall back to a copy+move.
+                        try { File.Copy(ConfigPath, backupPath, overwrite: true); } catch { }
+                        File.Move(tempPath, ConfigPath, overwrite: true);
+                    }
+                }
+                else
+                {
+                    File.Move(tempPath, ConfigPath);
+                }
+
                 baseline = new FileBaseline
                 {
                     Port = config.Network.Port,
@@ -105,6 +147,9 @@ namespace ValleyRain
                 config.Paths.ContentPath = contentPath;
                 config.Paths.SavesDirectory = savesDirectory;
                 config.Network.Port = port;
+                config.Remote.Token = remoteToken;
+                config.Frp.Token = frpToken;
+                config.Frp.SakuraAccessKey = sakuraAccessKey;
             }
         }
 
@@ -154,6 +199,19 @@ namespace ValleyRain
             string? savesPath = Environment.GetEnvironmentVariable("VALLEY_SAVES_PATH");
             if (!string.IsNullOrWhiteSpace(savesPath))
                 config.Paths.SavesDirectory = savesPath!;
+
+            // Secrets can be supplied without being persisted to config.json.
+            string? remoteToken = Environment.GetEnvironmentVariable("VALLEY_REMOTE_TOKEN");
+            if (remoteToken != null)
+                config.Remote.Token = remoteToken.Trim();
+
+            string? frpToken = Environment.GetEnvironmentVariable("VALLEY_FRP_TOKEN");
+            if (frpToken != null)
+                config.Frp.Token = frpToken.Trim();
+
+            string? sakuraKey = Environment.GetEnvironmentVariable("VALLEY_SAKURA_ACCESS_KEY");
+            if (sakuraKey != null)
+                config.Frp.SakuraAccessKey = sakuraKey.Trim();
         }
 
         private static void ApplyCommandLineOverrides(ServerConfig config, string[] args)
@@ -183,6 +241,11 @@ namespace ValleyRain
             config.Logging ??= new ServerConfig.LoggingSection();
             config.Host ??= new ServerConfig.HostSection();
             config.Plugins ??= new ServerConfig.PluginSection();
+            config.Access ??= new ServerConfig.AccessSection();
+            config.Remote ??= new ServerConfig.RemoteSection();
+            config.Diagnostics ??= new ServerConfig.DiagnosticsSection();
+            config.Update ??= new ServerConfig.UpdateSection();
+            config.Frp ??= new ServerConfig.FrpSection();
 
             config.World.FarmName = config.World.FarmName?.Trim() ?? "";
             config.World.HostName = config.World.HostName?.Trim() ?? "";
@@ -199,6 +262,26 @@ namespace ValleyRain
                 .Select(name => name.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
+
+            config.Access.Whitelist = (config.Access.Whitelist ?? new System.Collections.Generic.List<string>())
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => value.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            config.Access.AfkKickMessage = config.Access.AfkKickMessage?.Trim() ?? "你已挂机太久，已被服务器移出。";
+
+            config.Remote.BindAddress = config.Remote.BindAddress?.Trim() ?? "127.0.0.1";
+            config.Remote.Token = config.Remote.Token?.Trim() ?? "";
+            config.Update.Repository = config.Update.Repository?.Trim() ?? "";
+            config.Update.Source = (config.Update.Source ?? "auto").Trim().ToLowerInvariant();
+
+            config.Frp.ExecutablePath = config.Frp.ExecutablePath?.Trim() ?? "";
+            config.Frp.ConfigPath = string.IsNullOrWhiteSpace(config.Frp.ConfigPath) ? "frp/frpc.toml" : config.Frp.ConfigPath.Trim();
+            config.Frp.LocalAddress = string.IsNullOrWhiteSpace(config.Frp.LocalAddress) ? "127.0.0.1" : config.Frp.LocalAddress.Trim();
+            config.Frp.TunnelType = (config.Frp.TunnelType ?? "udp").Trim().ToLowerInvariant();
+            config.Frp.NodeHost = config.Frp.NodeHost?.Trim() ?? "";
+            config.Frp.Token = config.Frp.Token?.Trim() ?? "";
+            config.Frp.SakuraAccessKey = config.Frp.SakuraAccessKey?.Trim() ?? "";
         }
 
         private static void Validate(ServerConfig config)
@@ -209,6 +292,7 @@ namespace ValleyRain
             network.ConnectionTimeoutSeconds = RequireRange("Network.ConnectionTimeoutSeconds", network.ConnectionTimeoutSeconds, 1f, 600f, 30f);
             network.PingIntervalSeconds = RequireRange("Network.PingIntervalSeconds", network.PingIntervalSeconds, 0.5f, 600f, 5f);
             network.MaximumTransmissionUnit = RequireRange("Network.MaximumTransmissionUnit", network.MaximumTransmissionUnit, 512, 65535, 1200);
+            network.BandwidthWarnKBps = RequireRange("Network.BandwidthWarnKBps", network.BandwidthWarnKBps, 0, 1_000_000, 0);
 
             ServerConfig.WorldSection world = config.World;
             world.FarmType = RequireRange("World.FarmType", world.FarmType, 0, 6, 0);
@@ -231,6 +315,36 @@ namespace ValleyRain
             }
 
             config.Plugins.Directory = RequireText("Plugins.Directory", config.Plugins.Directory, "plugins");
+
+            config.Access.AfkTimeoutMinutes = RequireRange(
+                "Access.AfkTimeoutMinutes", config.Access.AfkTimeoutMinutes, 0, 1440, 0);
+
+            config.Remote.Port = RequireRange("Remote.Port", config.Remote.Port, 1024, 65535, 24643);
+            config.Remote.BindAddress = RequireText("Remote.BindAddress", config.Remote.BindAddress, "127.0.0.1");
+
+            config.Diagnostics.SlowTickMs = RequireRange(
+                "Diagnostics.SlowTickMs", config.Diagnostics.SlowTickMs, 0, 60_000, 50);
+            config.Diagnostics.SummarySeconds = RequireRange(
+                "Diagnostics.SummarySeconds", config.Diagnostics.SummarySeconds, 0, 3600, 60);
+            config.Diagnostics.TickBudgetMs = RequireRange(
+                "Diagnostics.TickBudgetMs", config.Diagnostics.TickBudgetMs, 0, 60_000, 12);
+
+            if (config.Update.Source is not ("auto" or "github" or "gitee"))
+            {
+                Log.Warn("Config", $"Update.Source = \"{config.Update.Source}\" is invalid (auto/github/gitee); using \"auto\".");
+                config.Update.Source = "auto";
+            }
+
+            config.Frp.LocalPort = RequireRange("Frp.LocalPort", config.Frp.LocalPort, 0, 65535, 0);
+            config.Frp.RemotePort = RequireRange("Frp.RemotePort", config.Frp.RemotePort, 0, 65535, 0);
+            config.Frp.NodePort = RequireRange("Frp.NodePort", config.Frp.NodePort, 1, 65535, 7000);
+            config.Frp.RestartDelaySeconds = RequireRange("Frp.RestartDelaySeconds", config.Frp.RestartDelaySeconds, 0, 600, 5);
+            config.Frp.SakuraTunnelId = RequireRange("Frp.SakuraTunnelId", config.Frp.SakuraTunnelId, 0, 2_000_000_000, 0);
+            if (config.Frp.TunnelType is not ("udp" or "tcp"))
+            {
+                Log.Warn("Config", $"Frp.TunnelType = \"{config.Frp.TunnelType}\" is invalid (udp/tcp); using \"udp\".");
+                config.Frp.TunnelType = "udp";
+            }
         }
 
         private static int RequireRange(string key, int value, int min, int max, int fallback)

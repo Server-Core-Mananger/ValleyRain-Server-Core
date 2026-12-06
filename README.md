@@ -14,6 +14,12 @@
   &nbsp;·&nbsp;
   <a href="docs/plugin-api.md">Plugin API</a>
   &nbsp;·&nbsp;
+  <a href="docs/plugin-capabilities.md">Capabilities</a>
+  &nbsp;·&nbsp;
+  <a href="docs/plugin-development-guide.md">Dev Guide</a>
+  &nbsp;·&nbsp;
+  <a href="docs/wiki/plugins.html">Plugin Wiki</a>
+  &nbsp;·&nbsp;
   <a href="NOTICE">Legal Notice</a>
 </p>
 

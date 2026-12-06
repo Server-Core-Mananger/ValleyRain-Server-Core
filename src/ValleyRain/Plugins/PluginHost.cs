@@ -2,9 +2,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 namespace ValleyRain
 {
@@ -40,6 +42,7 @@ namespace ValleyRain
         public bool IsBundle { get; init; }
         public IReadOnlyList<string> Permissions { get; init; } = Array.Empty<string>();
         public string? UpdateUrl { get; init; }
+        public string? UpdateSha256 { get; init; }
     }
 
     /// <summary>A plugin instance that was loaded from a package.</summary>
@@ -171,24 +174,62 @@ namespace ValleyRain
             }
 
             stem = name;
+            PluginPackageWatcher.Suppress(name);
             Log.Info("Plugins", $"Installed plugin package '{name}' from {packagePath}.");
             return null;
         }
 
-        /// <summary>Overwrites an existing package file (used by <c>plugins update</c>).</summary>
-        public static string? ReplacePackage(ServerConfig config, string stem, string packagePath)
+        /// <summary>
+        /// Overwrites an existing package file (used by <c>plugins update</c>). The previous
+        /// package is copied to <c>&lt;包&gt;.vsp.bak</c> so a failed load can roll back.
+        /// </summary>
+        public static string? ReplacePackage(ServerConfig config, string stem, string packagePath, out string? backupPath)
         {
+            backupPath = null;
             string root = RootDirectory.Length > 0 ? RootDirectory : config.Plugins.ResolvePluginsRoot();
             string target = Path.Combine(root, stem + ".vsp");
             try
             {
+                if (File.Exists(target))
+                {
+                    backupPath = target + ".bak";
+                    File.Copy(target, backupPath, overwrite: true);
+                }
+
                 File.Copy(packagePath, target, overwrite: true);
+                PluginPackageWatcher.Suppress(stem);
                 Log.Info("Plugins", $"Replaced package '{stem}' with {packagePath}.");
                 return null;
             }
             catch (Exception ex)
             {
+                if (backupPath != null && !File.Exists(target))
+                {
+                    try { File.Copy(backupPath, target, overwrite: true); } catch { }
+                }
                 return $"替换插件包失败：{ex.Message}";
+            }
+        }
+
+        /// <summary>Restores a package saved by <see cref="ReplacePackage"/>.</summary>
+        public static bool RestorePackage(string stem, string? backupPath)
+        {
+            if (string.IsNullOrWhiteSpace(backupPath) || !File.Exists(backupPath))
+                return false;
+
+            string root = RootDirectory.Length > 0 ? RootDirectory : ServerConfig.Current.Plugins.ResolvePluginsRoot();
+            string target = Path.Combine(root, stem + ".vsp");
+            try
+            {
+                File.Copy(backupPath, target, overwrite: true);
+                PluginPackageWatcher.Suppress(stem);
+                Log.Warn("Plugins", $"Restored previous package '{stem}' after a failed update.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Plugins", $"Could not restore package '{stem}': {ex.Message}");
+                return false;
             }
         }
 
@@ -200,6 +241,12 @@ namespace ValleyRain
             _records.Clear();
             LoadingEnabled = config.Plugins.Enabled;
             RootDirectory = config.Plugins.ResolvePluginsRoot();
+
+            // Claims and container locks describe physical world protection, so every plugin
+            // reads and writes the same shared store instead of a private per-plugin copy.
+            string sharedData = Path.Combine(RootDirectory, ".shared");
+            PluginClaimService.ConfigureSharedStore(sharedData);
+            PluginContainerLockService.ConfigureSharedStore(sharedData);
 
             if (!config.Plugins.Enabled)
             {
@@ -216,6 +263,9 @@ namespace ValleyRain
                 Log.Warn("Plugins", $"Could not create plugins directory {RootDirectory}: {ex.Message}");
                 return;
             }
+
+            if (config.Plugins.AutoReload)
+                PluginPackageWatcher.Start();
 
             List<string> packages;
             try
@@ -413,6 +463,20 @@ namespace ValleyRain
 
         private static void LoadRecord(PackageRecord record, ServerConfig config, bool startNow)
         {
+            if (!PluginApiVersion.IsCompatible(record.Manifest.ApiVersion))
+            {
+                record.Failed = true;
+                record.Failure = $"需要插件 API <= {PluginApiVersion.Current}（清单声明 {record.Manifest.ApiVersion}）";
+                Log.Error("Plugins", $"{record.Stem}: {record.Failure}");
+                return;
+            }
+
+            if (PluginApiVersion.IsDeprecated(record.Manifest.ApiVersion))
+            {
+                Log.Warn("Plugins",
+                    $"{record.Stem}: 清单声明的插件 API {record.Manifest.ApiVersion} 已过时（当前 {PluginApiVersion.Current}），建议升级插件。");
+            }
+
             if (!PluginVersion.IsAtLeast(Banner.Version, record.Manifest.MinimumServerVersion))
             {
                 record.Failed = true;
@@ -441,6 +505,10 @@ namespace ValleyRain
             {
                 record.Failed = true;
                 record.Failure = error;
+                // LoadAll may have created the collectible context before failing; when no
+                // plugin object was produced nobody will call Release() for us.
+                if (plugins.Count == 0)
+                    runtime?.Release();
                 Log.Error("Plugins", $"Failed to load '{record.Stem}': {error}");
                 return;
             }
@@ -492,10 +560,27 @@ namespace ValleyRain
 
             foreach (LoadedPlugin plugin in plugins)
             {
+                if (config.Plugins.RequireExplicitPermissions &&
+                    !PluginPermissions.IsExplicit(plugin.Manifest.Permissions))
+                {
+                    record.Failed = true;
+                    record.Failure = $"插件 '{plugin.Name}' 未声明 permissions，而 Plugins.RequireExplicitPermissions 已开启。";
+                    foreach (LoadedPlugin loaded in plugins)
+                        Unload(loaded, callShutdown: true);
+                    Log.Error("Plugins", $"{record.Stem}: {record.Failure}");
+                    return;
+                }
+
                 plugin.Runtime = runtime;
                 plugin.Access = new PluginAccess(plugin.Name, plugin.Manifest.Permissions);
                 WarnPermissions(plugin);
                 _loaded.Add(plugin);
+                ServerEvents.RaisePluginLoaded(new PluginLoadedEventArgs
+                {
+                    PluginName = plugin.Name,
+                    Version = plugin.Version,
+                    PackageName = plugin.DirectoryName
+                });
                 Log.Info("Plugins", $"Loaded {plugin.Name} v{plugin.Version} from {record.FileName}.");
                 if (startNow)
                     StartPlugin(plugin);
@@ -565,7 +650,8 @@ namespace ValleyRain
                         Manifest = entry.Manifest,
                         IsBundle = record.Manifest.IsBundle,
                         Permissions = entry.Manifest.Permissions,
-                        UpdateUrl = entry.Manifest.UpdateUrl
+                        UpdateUrl = entry.Manifest.UpdateUrl,
+                        UpdateSha256 = entry.Manifest.UpdateSha256
                     });
                 }
             }
@@ -621,7 +707,11 @@ namespace ValleyRain
                 var stopwatch = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
+                    if (plugin.Instance is IPluginLifecycle lifecycle)
+                        lifecycle.OnLoad(context);
                     plugin.Instance.Initialize(context);
+                    if (plugin.Instance is IPluginLifecycle enabled)
+                        enabled.OnEnable();
                     stopwatch.Stop();
                     PluginMetrics.RecordLoad(plugin.Name, stopwatch.Elapsed.TotalMilliseconds);
                 }
@@ -633,6 +723,12 @@ namespace ValleyRain
                 }
 
                 plugin.Initialized = true;
+                ServerEvents.RaisePluginEnabled(new PluginEnabledEventArgs
+                {
+                    PluginName = plugin.Name,
+                    Version = plugin.Version,
+                    PackageName = plugin.DirectoryName
+                });
                 Log.Info("Plugins", $"Initialized {plugin.Name} v{plugin.Version}.");
                 return true;
             }
@@ -657,6 +753,20 @@ namespace ValleyRain
         {
             if (callShutdown && plugin.Initialized)
             {
+                if (plugin.Instance is IPluginLifecycle lifecycle)
+                {
+                    try { lifecycle.OnDisable(); }
+                    catch (Exception ex) { Log.Warn("Plugins", $"Plugin '{plugin.Name}' threw in OnDisable: {ex.Message}"); }
+                }
+
+                ServerEvents.RaisePluginDisabled(new PluginDisabledEventArgs
+                {
+                    PluginName = plugin.Name,
+                    Version = plugin.Version,
+                    PackageName = plugin.DirectoryName,
+                    Reason = callShutdown ? "unload/disable" : "initialize failed"
+                });
+
                 try
                 {
                     plugin.Instance.Shutdown();
@@ -665,6 +775,12 @@ namespace ValleyRain
                 {
                     Log.Warn("Plugins", $"Plugin '{plugin.Name}' threw during shutdown: {ex.Message}");
                 }
+
+                if (plugin.Instance is IPluginLifecycle unloaded)
+                {
+                    try { unloaded.OnUnload(); }
+                    catch (Exception ex) { Log.Warn("Plugins", $"Plugin '{plugin.Name}' threw in OnUnload: {ex.Message}"); }
+                }
             }
 
             try { plugin.Storage?.Flush(); } catch { }
@@ -672,6 +788,7 @@ namespace ValleyRain
             try { plugin.Events?.Dispose(); } catch { }
             try { plugin.Services?.Dispose(); } catch { }
             PluginScheduler.CancelAll(plugin.Name);
+            PluginRateLimiter.Forget(plugin.Name);
             PluginMetrics.Forget(plugin.Name);
 
             foreach (ServerCommand command in plugin.Commands)
@@ -684,12 +801,22 @@ namespace ValleyRain
             plugin.Storage = null;
             plugin.Messaging = null;
             plugin.Services = null;
-            _loaded.Remove(plugin);
+            bool wasLoaded = _loaded.Remove(plugin);
+            if (wasLoaded)
+            {
+                ServerEvents.RaisePluginUnloaded(new PluginUnloadedEventArgs
+                {
+                    PluginName = plugin.Name,
+                    Version = plugin.Version,
+                    PackageName = plugin.DirectoryName
+                });
+            }
             try { plugin.Runtime?.Release(); } catch { }
         }
 
         public static void ShutdownAll()
         {
+            PluginPackageWatcher.Stop();
             foreach (LoadedPlugin plugin in _loaded.ToArray())
                 Unload(plugin, callShutdown: true);
         }
@@ -711,16 +838,18 @@ namespace ValleyRain
         public static string? Reload(ServerConfig config, string name)
         {
             DiscoveredPlugin? entry = FindDiscovered(name);
-            if (entry == null)
+            string stem = entry?.PackageName ?? (name ?? "").Trim();
+            if (stem.Length == 0)
                 return $"找不到插件 '{name}'。";
-
-            string stem = entry.PackageName;
-            UnloadPackage(stem);
-            _records.RemoveAll(record => string.Equals(record.Stem, stem, StringComparison.OrdinalIgnoreCase));
 
             string packagePath = Path.Combine(RootDirectory, stem + ".vsp");
             if (!File.Exists(packagePath))
-                return $"找不到插件包：{packagePath}";
+                return $"找不到插件 '{name}'。";
+
+            // A package dropped into plugins/ while the server is running is not in the
+            // discovered list yet; treat it as a new package instead of failing with "not found".
+            UnloadPackage(stem);
+            _records.RemoveAll(record => string.Equals(record.Stem, stem, StringComparison.OrdinalIgnoreCase));
 
             PackageRecord record = CreateRecord(packagePath, config);
             _records.Add(record);
@@ -758,6 +887,9 @@ namespace ValleyRain
         /// <summary>Loads (or reloads) a package that was just installed.</summary>
         public static string? LoadInstalled(ServerConfig config, string stem)
         {
+            // Replacing a package must fully unload the previous instance (and its collectible
+            // load context) before the new file is loaded, otherwise both versions keep running.
+            UnloadPackage(stem);
             _records.RemoveAll(record => string.Equals(record.Stem, stem, StringComparison.OrdinalIgnoreCase));
             foreach (string path in Directory.GetFiles(RootDirectory, stem + ".vsp"))
             {
@@ -913,7 +1045,12 @@ namespace ValleyRain
             private readonly PluginRecipeService _recipes;
             private readonly PluginServices _services;
             private readonly PluginSchedulerService _scheduler;
+            private readonly PluginPermissionService _permissions;
+            private readonly PluginClaimService _claims;
+            private readonly PluginContainerLockService _containerLocks;
             private readonly PluginCommandService _commands;
+            private readonly PluginResourceService _resources;
+            private readonly PluginLocalizationService _localization;
 
             public PluginContext(LoadedPlugin plugin, PluginEvents events)
             {
@@ -932,13 +1069,19 @@ namespace ValleyRain
                 _recipes = new PluginRecipeService(_access, _players);
                 _services = new PluginServices(plugin.Name);
                 _scheduler = new PluginSchedulerService(plugin.Name);
+                _permissions = new PluginPermissionService(_access, DataDirectory, plugin.Name);
+                _claims = new PluginClaimService(_access);
+                _containerLocks = new PluginContainerLockService(_access);
                 _game = new PluginGameApi(_access, _players, _world, _scheduler);
-                _commands = new PluginCommandService(plugin, _access);
+                _commands = new PluginCommandService(plugin, _access, _permissions);
+                _resources = new PluginResourceService(plugin.Instance.GetType().Assembly, PluginDirectory);
+                _localization = new PluginLocalizationService(_resources);
                 Storage = new PluginStorage(DataDirectory, plugin.Name);
                 Messaging = new PluginMessaging(plugin.Name);
             }
 
             public string PluginName => _plugin.Name;
+            public int ApiVersion => PluginApiVersion.Current;
             public string PluginDirectory { get; }
             public string DataDirectory { get; }
             public PluginManifest Manifest => _plugin.Manifest;
@@ -956,6 +1099,11 @@ namespace ValleyRain
             internal PluginServices ServiceRegistry => _services;
             public IPluginMetrics Metrics => PluginMetrics.SnapshotOrEmpty(_plugin.Name);
             public ISchedulerService Scheduler => _scheduler;
+            public IPermissionService PermissionService => _permissions;
+            public IClaimService Claims => _claims;
+            public IContainerLockService ContainerLocks => _containerLocks;
+            public IResourceService Resources => _resources;
+            public ILocalizationService Localization => _localization;
             public ICommandService Commands => _commands;
             public IPluginMessaging Messaging { get; }
             public IPluginStorage Storage { get; }
@@ -982,6 +1130,11 @@ namespace ValleyRain
                 if (!_access.Has(PluginPermissions.Chat))
                 {
                     _logger.Warn(_access.Denied(PluginPermissions.Chat));
+                    return;
+                }
+                if (!PluginRateLimiter.Allow(_access.PluginName, "chat", ServerConfig.Current.Plugins.ChatsPerMinute))
+                {
+                    _logger.Warn("插件聊天频率超限，已丢弃广播。");
                     return;
                 }
                 ServerChat.Broadcast(message);
@@ -1052,9 +1205,68 @@ namespace ValleyRain
             public void CancelAll() => PluginScheduler.CancelAll(_plugin);
             public int Count => PluginScheduler.CountFor(_plugin);
 
+            public void RunOnMainThread(Action action)
+            {
+                if (action == null)
+                    return;
+                Program.RunOnMainThread(Guard(action));
+            }
+
+            public Task RunAsync(Action action)
+            {
+                if (action == null)
+                    return Task.CompletedTask;
+
+                return Task.Run(() =>
+                {
+                    PluginMetrics.RecordTask(_plugin);
+                    long start = Stopwatch.GetTimestamp();
+                    try
+                    {
+                        action();
+                    }
+                    catch (Exception ex)
+                    {
+                        PluginMetrics.RecordTaskError(_plugin, ex);
+                        Log.Error("Plugins", $"Async task of '{_plugin}' threw an exception", ex);
+                    }
+                    finally
+                    {
+                        PluginMetrics.RecordTaskDuration(_plugin, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                    }
+                });
+            }
+
+            public Task<T> RunAsync<T>(Func<T> action)
+            {
+                if (action == null)
+                    return Task.FromResult(default(T)!);
+
+                return Task.Run(() =>
+                {
+                    PluginMetrics.RecordTask(_plugin);
+                    long start = Stopwatch.GetTimestamp();
+                    try
+                    {
+                        return action();
+                    }
+                    catch (Exception ex)
+                    {
+                        PluginMetrics.RecordTaskError(_plugin, ex);
+                        Log.Error("Plugins", $"Async task of '{_plugin}' threw an exception", ex);
+                        return default!;
+                    }
+                    finally
+                    {
+                        PluginMetrics.RecordTaskDuration(_plugin, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                    }
+                });
+            }
+
             private Action Guard(Action action) => () =>
             {
                 PluginMetrics.RecordTask(_plugin);
+                long start = Stopwatch.GetTimestamp();
                 try
                 {
                     action();
@@ -1064,6 +1276,10 @@ namespace ValleyRain
                     PluginMetrics.RecordTaskError(_plugin, ex);
                     throw;
                 }
+                finally
+                {
+                    PluginMetrics.RecordTaskDuration(_plugin, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                }
             };
         }
 
@@ -1071,12 +1287,17 @@ namespace ValleyRain
         {
             private readonly LoadedPlugin _plugin;
             private readonly PluginAccess _access;
+            private readonly IPermissionService _permissions;
+            private readonly Dictionary<string, long> _cooldowns = new(StringComparer.OrdinalIgnoreCase);
 
-            public PluginCommandService(LoadedPlugin plugin, PluginAccess access)
+            public PluginCommandService(LoadedPlugin plugin, PluginAccess access, IPermissionService permissions)
             {
                 _plugin = plugin;
                 _access = access;
+                _permissions = permissions;
             }
+
+            public ICommandBuilder Create(string name) => new PluginCommandBuilder(this, name);
 
             public void Register(
                 string name,
@@ -1096,7 +1317,18 @@ namespace ValleyRain
                 string description,
                 Action<PluginCommandContext> handler,
                 CommandPermission permission = CommandPermission.Player,
-                params string[] aliases)
+                params string[] aliases) =>
+                RegisterCore(name, usage, description, handler, permission, aliases, null, TimeSpan.Zero);
+
+            internal bool RegisterCore(
+                string name,
+                string usage,
+                string description,
+                Action<PluginCommandContext> handler,
+                CommandPermission permission,
+                string[] aliases,
+                string? permissionNode,
+                TimeSpan cooldown)
             {
                 if (string.IsNullOrWhiteSpace(name) || handler == null)
                     return false;
@@ -1117,15 +1349,41 @@ namespace ValleyRain
                     description,
                     context =>
                     {
+                        var pluginContext = new PluginCommandContext(context);
+                        if (!context.IsConsole &&
+                            !string.IsNullOrWhiteSpace(permissionNode) &&
+                            !_permissions.Has(context.SenderName, permissionNode))
+                        {
+                            pluginContext.ReplyError($"缺少权限 '{permissionNode}'。");
+                            return;
+                        }
+
+                        if (!context.IsConsole && cooldown > TimeSpan.Zero)
+                        {
+                            string key = $"{context.SenderId}|{name}";
+                            long now = Environment.TickCount64;
+                            if (_cooldowns.TryGetValue(key, out long until) && until > now)
+                            {
+                                pluginContext.ReplyError($"命令冷却中，请 {Math.Ceiling((until - now) / 1000d):0} 秒后再试。");
+                                return;
+                            }
+                            _cooldowns[key] = now + (long)cooldown.TotalMilliseconds;
+                        }
+
                         PluginMetrics.RecordCommand(_plugin.Name);
+                        long start = Stopwatch.GetTimestamp();
                         try
                         {
-                            handler(new PluginCommandContext(context));
+                            handler(pluginContext);
                         }
                         catch (Exception ex)
                         {
                             PluginMetrics.RecordCommandError(_plugin.Name, ex);
                             throw;
+                        }
+                        finally
+                        {
+                            PluginMetrics.RecordCommandDuration(_plugin.Name, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
                         }
                     },
                     permission,
@@ -1158,11 +1416,14 @@ namespace ValleyRain
                 string? denied = PluginCommandGuard.Check(commandLine, _access);
                 if (denied != null)
                     return denied;
+                if (!PluginRateLimiter.Allow(_plugin.Name, "command", ServerConfig.Current.Plugins.CommandsPerMinute))
+                    return "ERROR: 插件命令调用频率超限。";
 
                 string line = (commandLine ?? "").Trim().TrimStart('/');
                 if (line.Length == 0)
                     return "";
 
+                Log.Info("PluginAudit", $"'{_plugin.Name}' Execute: {line}");
                 var output = new StringCommandOutput();
                 Program.ExecuteCommand(line, CommandSource.Console, "Plugin:" + _plugin.Name, 0, output);
                 return output.ToString();
@@ -1170,6 +1431,73 @@ namespace ValleyRain
 
             public IReadOnlyList<string> Names =>
                 _plugin._commands.Select(command => command.Name).ToArray();
+
+            private sealed class PluginCommandBuilder : ICommandBuilder
+            {
+                private readonly PluginCommandService _service;
+                private readonly string _name;
+                private string _description = "";
+                private string _usage = "";
+                private string? _permissionNode;
+                private string[] _aliases = Array.Empty<string>();
+                private TimeSpan _cooldown;
+                private Action<PluginCommandContext>? _handler;
+
+                public PluginCommandBuilder(PluginCommandService service, string name)
+                {
+                    _service = service;
+                    _name = name;
+                    _usage = name;
+                }
+
+                public ICommandBuilder Description(string description)
+                {
+                    _description = description ?? "";
+                    return this;
+                }
+
+                public ICommandBuilder Usage(string usage)
+                {
+                    _usage = string.IsNullOrWhiteSpace(usage) ? _name : usage;
+                    return this;
+                }
+
+                public ICommandBuilder Permission(string permissionNode)
+                {
+                    _permissionNode = string.IsNullOrWhiteSpace(permissionNode) ? null : permissionNode.Trim();
+                    return this;
+                }
+
+                public ICommandBuilder Aliases(params string[] aliases)
+                {
+                    _aliases = aliases ?? Array.Empty<string>();
+                    return this;
+                }
+
+                public ICommandBuilder Cooldown(TimeSpan cooldown)
+                {
+                    _cooldown = cooldown < TimeSpan.Zero ? TimeSpan.Zero : cooldown;
+                    return this;
+                }
+
+                public ICommandBuilder Executor(Action<PluginCommandContext> handler)
+                {
+                    _handler = handler;
+                    return this;
+                }
+
+                public bool Register() =>
+                    _handler != null &&
+                    _service.RegisterCore(
+                        _name,
+                        _usage,
+                        _description,
+                        _handler,
+                        CommandPermission.Player,
+                        _aliases,
+                        _permissionNode,
+                        _cooldown);
+            }
         }
     }
 }

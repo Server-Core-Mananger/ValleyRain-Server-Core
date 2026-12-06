@@ -62,6 +62,12 @@ namespace ValleyRain.Cli
         /// <summary>East Asian wide/fullwidth characters take two columns; everything else one.</summary>
         public static int CharWidth(char c)
         {
+            // Combining marks and variation selectors occupy no column of their own.
+            if ((c >= 0x0300 && c <= 0x036F) || (c >= 0xFE00 && c <= 0xFE0F) || c == 0x200D)
+                return 0;
+            // Emoji and pictographs are rendered double-width in Windows Terminal.
+            if ((c >= 0x1F300 && c <= 0x1FAFF) || (c >= 0x2600 && c <= 0x27BF))
+                return 2;
             if (c < 0x1100)
                 return 1;
             if ((c >= 0x1100 && c <= 0x115F) ||

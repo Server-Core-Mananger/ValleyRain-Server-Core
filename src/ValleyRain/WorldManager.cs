@@ -120,9 +120,17 @@ namespace ValleyRain
 
             // 6. Load existing save if selected; otherwise finalize new world.
             string? saveToLoad = SaveManager.ResolveSaveFileToLoad(selectedWorldFolder);
-            if (saveToLoad != null && SaveManager.LoadWorldSave(saveToLoad))
+            if (saveToLoad != null)
             {
-                // SaveManager restored calendar, locations, team, world state, and farmhands.
+                if (!SaveManager.LoadWorldSave(saveToLoad))
+                {
+                    // Do NOT silently create a new world over a broken save: the next autosave
+                    // would overwrite the player's real world. Stop and let the operator repair
+                    // or restore the file, or explicitly start a new world with --save new.
+                    throw new StartupException(
+                        $"无法加载世界存档 '{selectedWorldFolder}'。为避免覆盖原档，服务器已停止。\n" +
+                        "请修复/恢复该存档，或使用 --save new 创建一个新世界。");
+                }
             }
             else
             {

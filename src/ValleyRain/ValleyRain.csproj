@@ -19,6 +19,20 @@
     <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
   </Content>
 </ItemGroup>
+  <!-- Web dashboard (original SPA built on UI Moments design tokens). -->
+  <ItemGroup>
+    <Content Include="webui\**\*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+  <!-- Bundled Sakura frpc (Windows + Linux) so the tunnel works without downloading. -->
+  <ItemGroup>
+    <Content Include="frp\**\*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
   <!-- The headless automation client (src/ValleyClient) reuses the GUI-less Game1 bootstrap,
        reflection bridge (GameInternals) and content manager instead of duplicating them. -->
   <ItemGroup>

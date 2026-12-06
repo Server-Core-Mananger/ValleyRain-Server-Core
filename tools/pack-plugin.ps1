@@ -20,9 +20,27 @@ if ($dlls.Count -eq 0) {
     throw "no DLL found in: $PluginDirectory"
 }
 
+$manifest = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 if (-not $Name) {
-    $Name = (Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).Name
+    $Name = $manifest.Name
     if (-not $Name) { $Name = Split-Path $PluginDirectory -Leaf }
+}
+
+if (-not $manifest.Version) {
+    Write-Warning "plugin.json has no Version; the loader will use 1.0.0."
+}
+if (-not $manifest.EntryType -and -not $manifest.Plugins) {
+    Write-Warning "plugin.json has neither EntryType nor Plugins; the loader will pick the first IValleyPlugin implementation."
+}
+if (-not $manifest.Permissions -or $manifest.Permissions.Count -eq 0) {
+    Write-Warning "plugin.json declares no permissions; the server will grant every capability in compatibility mode (unless Plugins.RequireExplicitPermissions is on)."
+} else {
+    $known = @("chat", "players", "world", "commands", "commands.admin", "*")
+    foreach ($permission in $manifest.Permissions) {
+        if ($known -notcontains $permission) {
+            Write-Warning "Unknown permission '$permission' (known: $($known -join ', '))."
+        }
+    }
 }
 
 if (-not $OutputPath) {
@@ -52,4 +70,7 @@ finally {
     $zip.Dispose()
 }
 
+$sha256 = (Get-FileHash -Path $fullOutput -Algorithm SHA256).Hash
 Write-Host ("Packed: {0} ({1:N1} KB)" -f $fullOutput, ((Get-Item $fullOutput).Length / 1KB))
+Write-Host ("SHA-256: {0}" -f $sha256)
+Write-Host "Add this hash as `"sha256`" in a repository index entry to verify downloads."

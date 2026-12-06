@@ -24,6 +24,9 @@ namespace ValleyRain
         public string Description { get; init; } = "";
         public string Url { get; init; } = "";
         public IReadOnlyList<string> Permissions { get; init; } = Array.Empty<string>();
+
+        /// <summary>Optional SHA-256 of the package; verified after download when present.</summary>
+        public string? Sha256 { get; init; }
     }
 
     /// <summary>
@@ -285,7 +288,8 @@ namespace ValleyRain
                             Author = Text(obj["author"]) ?? "",
                             Description = Text(obj["description"]) ?? "",
                             Url = url!,
-                            Permissions = permissions
+                            Permissions = permissions,
+                            Sha256 = Text(obj["sha256"]) ?? Text(obj["hash"])
                         });
                     }
                 }

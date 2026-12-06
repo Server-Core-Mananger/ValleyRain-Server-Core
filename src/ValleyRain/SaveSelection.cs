@@ -73,7 +73,13 @@ namespace ValleyRain
                     string folderName = Path.GetFileName(dir);
                     string dataFile = Path.Combine(dir, folderName);
                     if (!File.Exists(dataFile))
-                        continue;
+                    {
+                        // Legacy saves store <folder>.xml instead of an extensionless file.
+                        string xmlFile = dataFile + ".xml";
+                        if (!File.Exists(xmlFile))
+                            continue;
+                        dataFile = xmlFile;
+                    }
 
                     saves.Add(ReadInfo(dir, folderName, dataFile));
                 }
@@ -167,6 +173,15 @@ namespace ValleyRain
                 return;
             }
 
+            // A world queued from the WebUI (NextWorldSave) wins over the normal startup choice.
+            string pending = (config.Paths.NextWorldSave ?? "").Trim();
+            if (pending.Length > 0)
+            {
+                config.Paths.NextWorldSave = "";
+                Apply(config, pending, saves, "config.json (NextWorldSave)");
+                return;
+            }
+
             bool hasUsableConfigured =
                 configured.Equals(NewWorldChoice, StringComparison.OrdinalIgnoreCase)
                 || saves.Any(s => string.Equals(s.FolderName, configured, StringComparison.OrdinalIgnoreCase));
@@ -221,6 +236,10 @@ namespace ValleyRain
                 }
             }
 
+            // The selected world (including "new") is an explicit runtime decision. Without this
+            // mark, ConfigLoader.Save would restore the previously saved folder and the server
+            // would silently load the old world instead of honoring --save new.
+            ConfigLoader.MarkEdited("Paths.WorldSave");
             ConfigLoader.Save();
         }
 

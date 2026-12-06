@@ -74,8 +74,15 @@ namespace ValleyRain
         public const string GroupNetwork = "网络";
         public const string GroupWorld = "世界与主机";
         public const string GroupRuntime = "日志与模拟";
+        public const string GroupSimulation = "游戏模拟";
+        public const string GroupInterface = "界面与日志";
         public const string GroupPlugins = "插件配置";
         public const string GroupBackup = "备份";
+        public const string GroupAccess = "访问控制";
+        public const string GroupRemote = "远程控制";
+        public const string GroupDiagnostics = "诊断";
+        public const string GroupUpdate = "更新";
+        public const string GroupFrp = "樱花FRP";
 
         private static readonly List<ServerSetting> settings = Build();
 
@@ -115,13 +122,22 @@ namespace ValleyRain
             if (error != null)
                 return error;
 
+            string oldValue = setting.Read();
             setting.Write(value);
-            ApplySideEffects(setting, value);
 
             // Only runtime edits are persisted; startup overrides stay runtime-only.
             ConfigLoader.MarkEdited(setting.Key);
-
             needsRestart = setting.NeedsRestart;
+
+            if (!ConfigLoader.Save())
+            {
+                setting.Write(oldValue);
+                return $"无法写入 config.json，{setting.Key} 未修改（详见日志）。";
+            }
+
+            // Persist first, then apply runtime side effects so a save failure cannot leave
+            // the running server and the file disagreeing.
+            ApplySideEffects(setting, value);
 
             // Interface mode has asymmetric costs: dropping the dashboard is instant, starting
             // it requires the game loop to own the console again.
@@ -141,9 +157,6 @@ namespace ValleyRain
                     Log.Info("TUI", "正在切换到 TUI 模式…");
                 }
             }
-
-            if (!ConfigLoader.Save())
-                return $"已应用 {setting.Key}，但写入 config.json 失败（详见日志）。";
 
             return null;
         }
@@ -281,6 +294,15 @@ namespace ValleyRain
                         Log.MinimumLevel = level;
                     break;
 
+                case "Logging.File":
+                case "Logging.Directory":
+                case "Logging.KeepDays":
+                    Log.ConfigureFile(
+                        ServerConfig.Current.Logging.File,
+                        ServerConfig.Current.Logging.Directory,
+                        ServerConfig.Current.Logging.KeepDays);
+                    break;
+
                 case "World.MaxFarmhands":
                     // Join checks re-read the setting, but the transport's slot count and the
                     // advertised world limit are snapshots taken at startup: grow them here so
@@ -297,6 +319,25 @@ namespace ValleyRain
                     {
                         // World not initialised yet; the startup path sets the same values.
                     }
+                    break;
+
+                case "Plugins.AutoReload":
+                    if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+                        PluginPackageWatcher.Start();
+                    else
+                        PluginPackageWatcher.Stop();
+                    break;
+
+                case "Remote.Enabled":
+                    if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+                        RemoteApi.Start();
+                    else
+                        RemoteApi.Stop();
+                    break;
+
+                case "Frp.Enabled":
+                    if (!string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+                        { try { FrpManager.Stop(out _); } catch { } }
                     break;
             }
         }
@@ -360,6 +401,10 @@ namespace ValleyRain
             Add("Network.MaximumTransmissionUnit", GroupNetwork, "MTU", SettingKind.Integer, needsRestart: true,
                 c => c.Network.MaximumTransmissionUnit.ToString(CultureInfo.InvariantCulture),
                 (c, v) => c.Network.MaximumTransmissionUnit = Int(v), 512, 65535);
+            Add("Network.BandwidthWarnKBps", GroupNetwork, "带宽告警阈值（KB/s）", SettingKind.Integer, needsRestart: false,
+                c => c.Network.BandwidthWarnKBps.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Network.BandwidthWarnKBps = Int(v), 0, 1000000,
+                hint: "收发合计超过该值时写告警；0 = 关闭");
 
             // ------------------------------------------------------------ 世界与主机
             Add("World.FarmName", GroupWorld, "农场名", SettingKind.Text, needsRestart: true,
@@ -414,21 +459,44 @@ namespace ValleyRain
             Add("Paths.WorldSave", GroupWorld, "启动世界", SettingKind.Text, needsRestart: true,
                 c => c.Paths.WorldSave, (c, v) => c.Paths.WorldSave = v, required: false,
                 hint: "存档文件夹名、new（新世界）或留空（最新）");
+            Add("Paths.NextWorldSave", GroupWorld, "下次启动世界", SettingKind.Text, needsRestart: true,
+                c => c.Paths.NextWorldSave, (c, v) => c.Paths.NextWorldSave = v, required: false,
+                hint: "启动时优先载入并自动清空；世界页可一键设置");
             Add("Paths.AskForWorldOnStartup", GroupWorld, "启动时询问世界", SettingKind.Toggle, needsRestart: true,
                 c => c.Paths.AskForWorldOnStartup ? "true" : "false",
                 (c, v) => c.Paths.AskForWorldOnStartup = Bool(v),
                 hint: "开 = 交互式终端启动时列出存档让操作员选择");
 
             // ------------------------------------------------------------ 日志与模拟
-            Add("Logging.MinimumLevel", GroupRuntime, "日志级别", SettingKind.Choice, needsRestart: false,
+            Add("Logging.MinimumLevel", GroupInterface, "日志级别", SettingKind.Choice, needsRestart: false,
                 c => c.Logging.MinimumLevel, (c, v) => c.Logging.MinimumLevel = v,
                 hint: "命令行 --log-level/--verbose 的优先级更高",
                 choices: new[] { "trace", "debug", "info", "warn", "error", "fatal", "off" });
-            Add("Simulation.MillisecondsPerTenMinutes", GroupRuntime, "每 10 分钟耗时（毫秒）", SettingKind.Integer, needsRestart: false,
+            Add("Logging.File", GroupInterface, "写入日志文件", SettingKind.Toggle, needsRestart: false,
+                c => c.Logging.File ? "true" : "false",
+                (c, v) => c.Logging.File = Bool(v),
+                hint: "按天写入 <日志目录>/server-YYYYMMDD.log");
+            Add("Logging.Directory", GroupInterface, "日志目录", SettingKind.Text, needsRestart: false,
+                c => c.Logging.Directory, (c, v) => c.Logging.Directory = v,
+                hint: "相对路径按服务端目录解析");
+            Add("Logging.KeepDays", GroupInterface, "日志保留天数", SettingKind.Integer, needsRestart: false,
+                c => c.Logging.KeepDays.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Logging.KeepDays = Int(v), 1, 3650,
+                hint: "超过天数的旧日志文件会在写入新一天时删除");
+            Add("Simulation.MillisecondsPerTenMinutes", GroupSimulation, "每 10 分钟耗时（毫秒）", SettingKind.Integer, needsRestart: false,
                 c => c.Simulation.MillisecondsPerTenMinutes.ToString(CultureInfo.InvariantCulture),
                 (c, v) => c.Simulation.MillisecondsPerTenMinutes = Int(v), 100, 3600000,
                 hint: "越小时间流逝越快，7000 为默认节奏");
-            Add("Console.Tui", GroupRuntime, "界面模式", SettingKind.Choice, needsRestart: false,
+            Add("Simulation.AsyncSave", GroupSimulation, "异步存档", SettingKind.Toggle, needsRestart: false,
+                c => c.Simulation.AsyncSave ? "true" : "false",
+                (c, v) => c.Simulation.AsyncSave = Bool(v),
+                hint: "开启后 save 命令在内存快照完成后立即返回，落盘在后台进行");
+            Add("Simulation.AutosaveMinutes", GroupSimulation, "自动存档间隔（分钟）", SettingKind.Integer,
+                needsRestart: false,
+                c => c.Simulation.AutosaveMinutes.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Simulation.AutosaveMinutes = Int(v), 0, 1440,
+                hint: "0 = 关闭；有玩家在线时每 N 分钟异步保存一次");
+            Add("Console.Tui", GroupInterface, "界面模式", SettingKind.Choice, needsRestart: false,
                 c => c.Console.Tui ? "TUI" : "CLI",
                 (c, v) => c.Console.Tui = string.Equals(v, "TUI", StringComparison.OrdinalIgnoreCase),
                 hint: "TUI 模式 = 全屏面板；CLI 模式 = 传统命令行（按 F6 可直接切换）",
@@ -445,6 +513,27 @@ namespace ValleyRain
                 c => c.Plugins.Disabled.Count == 0 ? "（无）" : string.Join(", ", c.Plugins.Disabled),
                 (c, v) => { },
                 hint: "在插件页（F2）启用/禁用，或 plugins enable/disable <名字>");
+            Add("Plugins.RequireExplicitPermissions", GroupPlugins, "强制显式权限", SettingKind.Toggle,
+                needsRestart: true,
+                c => c.Plugins.RequireExplicitPermissions ? "true" : "false",
+                (c, v) => c.Plugins.RequireExplicitPermissions = Bool(v),
+                hint: "开启后，未声明 permissions 的插件会被拒绝加载");
+            Add("Plugins.AutoReload", GroupPlugins, "自动热重载", SettingKind.Toggle, needsRestart: false,
+                c => c.Plugins.AutoReload ? "true" : "false",
+                (c, v) => c.Plugins.AutoReload = Bool(v),
+                hint: "监视 plugins/*.vsp，文件变化后自动重载");
+            Add("Plugins.CommandsPerMinute", GroupPlugins, "命令频率上限/分钟", SettingKind.Integer,
+                needsRestart: false,
+                c => c.Plugins.CommandsPerMinute.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Plugins.CommandsPerMinute = int.Parse(v, CultureInfo.InvariantCulture),
+                min: 0, max: 100000,
+                hint: "插件通过 API 执行服务器命令的频率；0 = 不限制");
+            Add("Plugins.ChatsPerMinute", GroupPlugins, "聊天频率上限/分钟", SettingKind.Integer,
+                needsRestart: false,
+                c => c.Plugins.ChatsPerMinute.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Plugins.ChatsPerMinute = int.Parse(v, CultureInfo.InvariantCulture),
+                min: 0, max: 100000,
+                hint: "插件私聊/广播的频率；0 = 不限制");
 
             Add("Backup.Enabled", GroupBackup, "自动备份", SettingKind.Toggle, needsRestart: false,
                 c => c.Backup.Enabled ? "true" : "false",
@@ -465,6 +554,112 @@ namespace ValleyRain
             Add("Backup.Directory", GroupBackup, "备份目录", SettingKind.Text, needsRestart: false,
                 c => c.Backup.Directory, (c, v) => c.Backup.Directory = v,
                 hint: "相对路径按存档目录解析，也可填绝对路径");
+
+            // ------------------------------------------------------------ 访问控制
+            Add("Access.WhitelistEnabled", GroupAccess, "启用白名单", SettingKind.Toggle, needsRestart: false,
+                c => c.Access.WhitelistEnabled ? "true" : "false",
+                (c, v) => c.Access.WhitelistEnabled = Bool(v),
+                hint: "开启后只有白名单内的玩家能加入；用 whitelist 命令维护名单");
+            Add("Access.AfkTimeoutMinutes", GroupAccess, "挂机踢出（分钟）", SettingKind.Integer, needsRestart: false,
+                c => c.Access.AfkTimeoutMinutes.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Access.AfkTimeoutMinutes = Int(v), 0, 1440,
+                hint: "0 = 关闭；超时无活动会被踢出");
+            Add("Access.AfkKickMessage", GroupAccess, "挂机踢出提示", SettingKind.Text, needsRestart: false,
+                c => c.Access.AfkKickMessage, (c, v) => c.Access.AfkKickMessage = v, required: false,
+                hint: "留空则不提示");
+
+            // ------------------------------------------------------------ 远程控制
+            Add("Remote.Enabled", GroupRemote, "启用 HTTP 接口", SettingKind.Toggle, needsRestart: false,
+                c => c.Remote.Enabled ? "true" : "false",
+                (c, v) => c.Remote.Enabled = Bool(v),
+                hint: "本地 /health /metrics /status /command；改端口需重启");
+            Add("Remote.BindAddress", GroupRemote, "监听地址", SettingKind.Text, needsRestart: true,
+                c => c.Remote.BindAddress, (c, v) => c.Remote.BindAddress = v,
+                hint: "默认 127.0.0.1，仅本机可访问");
+            Add("Remote.Port", GroupRemote, "监听端口", SettingKind.Integer, needsRestart: true,
+                c => c.Remote.Port.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Remote.Port = Int(v), 1024, 65535);
+
+            // ------------------------------------------------------------ 诊断
+            Add("Diagnostics.SlowTickMs", GroupDiagnostics, "慢 tick 阈值（毫秒）", SettingKind.Integer, needsRestart: false,
+                c => c.Diagnostics.SlowTickMs.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Diagnostics.SlowTickMs = Int(v), 0, 60000,
+                hint: "0 = 关闭；超过阈值的 tick 会写警告");
+            Add("Diagnostics.SummarySeconds", GroupDiagnostics, "tick 统计间隔（秒）", SettingKind.Integer, needsRestart: false,
+                c => c.Diagnostics.SummarySeconds.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Diagnostics.SummarySeconds = Int(v), 0, 3600,
+                hint: "0 = 关闭定期汇总");
+            Add("Diagnostics.TickBudgetMs", GroupDiagnostics, "tick 预算（毫秒）", SettingKind.Integer, needsRestart: false,
+                c => c.Diagnostics.TickBudgetMs.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Diagnostics.TickBudgetMs = Int(v), 0, 60000,
+                hint: "持续超出预算会触发降载；0 = 关闭");
+            Add("Diagnostics.DegradeUnderLoad", GroupDiagnostics, "超预算自动降载", SettingKind.Toggle, needsRestart: false,
+                c => c.Diagnostics.DegradeUnderLoad ? "true" : "false",
+                (c, v) => c.Diagnostics.DegradeUnderLoad = Bool(v),
+                hint: "降低快照/TUI 频率，隔帧更新空闲地图");
+
+            // ------------------------------------------------------------ 更新
+            Add("Update.Enabled", GroupUpdate, "检查更新", SettingKind.Toggle, needsRestart: false,
+                c => c.Update.Enabled ? "true" : "false",
+                (c, v) => c.Update.Enabled = Bool(v));
+            Add("Update.Repository", GroupUpdate, "仓库 owner/repo", SettingKind.Text, needsRestart: false,
+                c => c.Update.Repository, (c, v) => c.Update.Repository = v, required: false,
+                hint: "例如 Server-Core-Mananger/ValleyRain-Server-Core；仅提示，不自动更新");
+            Add("Update.Source", GroupUpdate, "更新源", SettingKind.Choice, needsRestart: false,
+                c => c.Update.Source, (c, v) => c.Update.Source = v,
+                choices: new[] { "auto", "github", "gitee" });
+            Add("Update.CheckOnStartup", GroupUpdate, "启动时检查", SettingKind.Toggle, needsRestart: false,
+                c => c.Update.CheckOnStartup ? "true" : "false",
+                (c, v) => c.Update.CheckOnStartup = Bool(v));
+
+            // ------------------------------------------------------------ 樱花FRP
+            Add("Frp.Enabled", GroupFrp, "启用 FRP", SettingKind.Toggle, needsRestart: false,
+                c => c.Frp.Enabled ? "true" : "false",
+                (c, v) => c.Frp.Enabled = Bool(v),
+                hint: "启用后才能用 frp start 托管本地 frpc");
+            Add("Frp.ExecutablePath", GroupFrp, "frpc 可执行文件", SettingKind.Text, needsRestart: false,
+                c => c.Frp.ExecutablePath, (c, v) => c.Frp.ExecutablePath = v, required: false,
+                hint: "frpc.exe 路径；相对路径按服务端目录解析");
+            Add("Frp.ConfigPath", GroupFrp, "frpc 配置文件", SettingKind.Text, needsRestart: false,
+                c => c.Frp.ConfigPath, (c, v) => c.Frp.ConfigPath = v,
+                hint: "TOML/INI；可从樱花面板下载或 frp config save 生成");
+            Add("Frp.AutoStart", GroupFrp, "随服务端启动", SettingKind.Toggle, needsRestart: false,
+                c => c.Frp.AutoStart ? "true" : "false",
+                (c, v) => c.Frp.AutoStart = Bool(v));
+            Add("Frp.RestartOnExit", GroupFrp, "退出后自动重启", SettingKind.Toggle, needsRestart: false,
+                c => c.Frp.RestartOnExit ? "true" : "false",
+                (c, v) => c.Frp.RestartOnExit = Bool(v));
+            Add("Frp.RestartDelaySeconds", GroupFrp, "重启延迟（秒）", SettingKind.Integer, needsRestart: false,
+                c => c.Frp.RestartDelaySeconds.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Frp.RestartDelaySeconds = Int(v), 0, 600);
+            Add("Frp.LocalAddress", GroupFrp, "本地转发地址", SettingKind.Text, needsRestart: false,
+                c => c.Frp.LocalAddress, (c, v) => c.Frp.LocalAddress = v,
+                hint: "应为 127.0.0.1");
+            Add("Frp.LocalPort", GroupFrp, "本地转发端口", SettingKind.Integer, needsRestart: false,
+                c => c.Frp.LocalPort.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Frp.LocalPort = Int(v), 0, 65535,
+                hint: "0 = 跟随 Network.Port");
+            Add("Frp.TunnelType", GroupFrp, "隧道类型", SettingKind.Choice, needsRestart: false,
+                c => c.Frp.TunnelType, (c, v) => c.Frp.TunnelType = v,
+                hint: "星露谷联机使用 udp", choices: new[] { "udp", "tcp" });
+            Add("Frp.RemotePort", GroupFrp, "远程端口", SettingKind.Integer, needsRestart: false,
+                c => c.Frp.RemotePort.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Frp.RemotePort = Int(v), 0, 65535,
+                hint: "樱花面板固定的远程端口；0 = 模板占位");
+            Add("Frp.NodeHost", GroupFrp, "节点地址", SettingKind.Text, needsRestart: false,
+                c => c.Frp.NodeHost, (c, v) => c.Frp.NodeHost = v, required: false,
+                hint: "仅用于生成模板");
+            Add("Frp.NodePort", GroupFrp, "节点端口", SettingKind.Integer, needsRestart: false,
+                c => c.Frp.NodePort.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Frp.NodePort = Int(v), 1, 65535);
+            Add("Frp.DetectLoopback", GroupFrp, "回环检测", SettingKind.Toggle, needsRestart: false,
+                c => c.Frp.DetectLoopback ? "true" : "false",
+                (c, v) => c.Frp.DetectLoopback = Bool(v),
+                hint: "检测到所有连接来自 127.0.0.1 时提示处于 FRP 后");
+            Add("Frp.SakuraTunnelId", GroupFrp, "樱花隧道 ID", SettingKind.Integer, needsRestart: false,
+                c => c.Frp.SakuraTunnelId.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Frp.SakuraTunnelId = Int(v), 0, 2000000000,
+                hint: "樱花直连模式的隧道 ID；访问密钥请用 frp sakura 或 WebUI 设置");
 
             return list;
         }

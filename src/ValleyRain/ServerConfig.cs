@@ -25,6 +25,11 @@ namespace ValleyRain
         public PluginSection Plugins { get; set; } = new PluginSection();
         public ConsoleSection Console { get; set; } = new ConsoleSection();
         public BackupSection Backup { get; set; } = new BackupSection();
+        public AccessSection Access { get; set; } = new AccessSection();
+        public RemoteSection Remote { get; set; } = new RemoteSection();
+        public DiagnosticsSection Diagnostics { get; set; } = new DiagnosticsSection();
+        public UpdateSection Update { get; set; } = new UpdateSection();
+        public FrpSection Frp { get; set; } = new FrpSection();
 
         /// <summary>Automatic world backups (zip snapshots under the saves directory).</summary>
         public sealed class BackupSection
@@ -45,6 +50,125 @@ namespace ValleyRain
             public string Directory { get; set; } = "backups";
         }
 
+        /// <summary>Whitelist and AFK behaviour.</summary>
+        public sealed class AccessSection
+        {
+            /// <summary>When true, only whitelisted farmhands may join.</summary>
+            public bool WhitelistEnabled { get; set; } = false;
+
+            /// <summary>Whitelisted unique multiplayer ids or farmer names.</summary>
+            public List<string> Whitelist { get; set; } = new();
+
+            /// <summary>Kick players with no movement/chat/command for this many minutes; 0 disables AFK checks.</summary>
+            public int AfkTimeoutMinutes { get; set; } = 0;
+
+            public string AfkKickMessage { get; set; } = "你已挂机太久，已被服务器移出。";
+        }
+
+        /// <summary>Optional local HTTP endpoint for health, metrics and remote commands.</summary>
+        public sealed class RemoteSection
+        {
+            public bool Enabled { get; set; } = false;
+            public string BindAddress { get; set; } = "127.0.0.1";
+            public int Port { get; set; } = 24643;
+
+            /// <summary>Required as <c>X-Auth-Token</c> for the command endpoint; empty disables commands.</summary>
+            public string Token { get; set; } = "";
+        }
+
+        /// <summary>Runtime diagnostics that are useful before a mod/content deployment.</summary>
+        public sealed class DiagnosticsSection
+        {
+            /// <summary>Log a warning when one simulation tick takes longer than this; 0 disables.</summary>
+            public int SlowTickMs { get; set; } = 50;
+
+            /// <summary>Log a slow-tick summary every N seconds; 0 disables the summary.</summary>
+            public int SummarySeconds { get; set; } = 60;
+
+            /// <summary>
+            /// Per-tick time budget in milliseconds. Sustained overruns trigger lightweight load
+            /// shedding (longer snapshot/TUI cadence, alternating idle-location updates). 0 disables.
+            /// </summary>
+            public int TickBudgetMs { get; set; } = 12;
+
+            /// <summary>Allow automatic load shedding when the tick budget is exceeded.</summary>
+            public bool DegradeUnderLoad { get; set; } = true;
+        }
+
+        /// <summary>Notify-only update check (no automatic download/replace).</summary>
+        public sealed class UpdateSection
+        {
+            public bool Enabled { get; set; } = false;
+
+            /// <summary>GitHub/Gitee repository as <c>owner/repo</c>.</summary>
+            public string Repository { get; set; } = "";
+
+            /// <summary>auto, github or gitee.</summary>
+            public string Source { get; set; } = "auto";
+
+            public bool CheckOnStartup { get; set; } = true;
+        }
+
+        /// <summary>
+        /// Sakura FRP integration. Sakura FRP is a hosted frp service; the panel API is not public,
+        /// so ValleyRain does not create tunnels. Instead it manages a local <c>frpc</c> process
+        /// with a config downloaded from the panel, generates a template that matches the real
+        /// UDP listen port, and detects when every peer arrives via loopback (i.e. behind FRP).
+        /// </summary>
+        public sealed class FrpSection
+        {
+            /// <summary>Enables the frpc process manager and related commands.</summary>
+            public bool Enabled { get; set; } = false;
+
+            /// <summary>Path to <c>frpc.exe</c>; relative paths resolve beside the server executable.</summary>
+            public string ExecutablePath { get; set; } = "";
+
+            /// <summary>frpc config file (TOML or INI); relative paths resolve beside the executable.</summary>
+            public string ConfigPath { get; set; } = "frp/frpc.toml";
+
+            /// <summary>Start frpc together with the server.</summary>
+            public bool AutoStart { get; set; } = false;
+
+            /// <summary>Restart frpc automatically if it exits unexpectedly.</summary>
+            public bool RestartOnExit { get; set; } = true;
+
+            /// <summary>Delay before an automatic restart.</summary>
+            public int RestartDelaySeconds { get; set; } = 5;
+
+            /// <summary>Local address frpc should forward to. Behind the tunnel the server sees loopback.</summary>
+            public string LocalAddress { get; set; } = "127.0.0.1";
+
+            /// <summary>Local port frpc should forward to; 0 uses <see cref="NetworkSection.Port"/>.</summary>
+            public int LocalPort { get; set; } = 0;
+
+            /// <summary>Tunnel type; Stardew Valley uses <c>udp</c>.</summary>
+            public string TunnelType { get; set; } = "udp";
+
+            /// <summary>Remote port shown by the Sakura panel; 0 leaves a placeholder in the template.</summary>
+            public int RemotePort { get; set; } = 0;
+
+            /// <summary>Node host from the Sakura panel (used only for the template).</summary>
+            public string NodeHost { get; set; } = "";
+
+            /// <summary>Node frps port from the Sakura panel (used only for the template).</summary>
+            public int NodePort { get; set; } = 7000;
+
+            /// <summary>Node auth token from the Sakura panel (written into the generated template).</summary>
+            public string Token { get; set; } = "";
+
+            /// <summary>
+            /// Sakura FRP access key. When set together with <see cref="SakuraTunnelId"/>, frpc runs
+            /// in Sakura direct mode (<c>-f key:tunnel -n</c>) and pulls its config from the panel.
+            /// </summary>
+            public string SakuraAccessKey { get; set; } = "";
+
+            /// <summary>Sakura FRP tunnel id used by the direct mode.</summary>
+            public int SakuraTunnelId { get; set; } = 0;
+
+            /// <summary>Optional note written into the template; access auth is configured in the panel.</summary>
+            public bool DetectLoopback { get; set; } = true;
+        }
+
         /// <summary>Operator console / dashboard behaviour.</summary>
         public sealed class ConsoleSection
         {
@@ -62,6 +186,15 @@ namespace ValleyRain
             /// <c>--log-level</c>, <c>--verbose</c>, <c>--quiet</c> and <c>VALLEY_LOG_LEVEL</c> take precedence.
             /// </summary>
             public string MinimumLevel { get; set; } = "Info";
+
+            /// <summary>Write every accepted entry to <c>&lt;Directory&gt;/server-YYYYMMDD.log</c>.</summary>
+            public bool File { get; set; } = true;
+
+            /// <summary>Log directory; relative paths resolve beside the server executable.</summary>
+            public string Directory { get; set; } = "logs";
+
+            /// <summary>Delete daily log files older than this many days.</summary>
+            public int KeepDays { get; set; } = 7;
         }
 
         public sealed class NetworkSection
@@ -71,6 +204,9 @@ namespace ValleyRain
             public float ConnectionTimeoutSeconds { get; set; } = 30f;
             public float PingIntervalSeconds { get; set; } = 5f;
             public int MaximumTransmissionUnit { get; set; } = 1200;
+
+            /// <summary>Warn when combined sent+received traffic exceeds this many KB/s; 0 disables.</summary>
+            public int BandwidthWarnKBps { get; set; } = 0;
         }
 
         public sealed class WorldSection
@@ -88,6 +224,18 @@ namespace ValleyRain
         public sealed class SimulationSection
         {
             public int MillisecondsPerTenMinutes { get; set; } = 7000;
+
+            /// <summary>
+            /// When true, the <c>save</c> command returns after staging the snapshot in memory and
+            /// lets the ordered background committer finalize the files. Shutdown always waits.
+            /// </summary>
+            public bool AsyncSave { get; set; } = false;
+
+            /// <summary>
+            /// Save automatically every N minutes while players are online. The snapshot is staged
+            /// on the simulation thread and committed in the background. 0 disables autosave.
+            /// </summary>
+            public int AutosaveMinutes { get; set; } = 0;
         }
 
         /// <summary>
@@ -120,6 +268,21 @@ namespace ValleyRain
         {
             /// <summary>Set to false to ignore everything under the plugins directory.</summary>
             public bool Enabled { get; set; } = true;
+
+            /// <summary>
+            /// When true, plugins without an explicit <c>permissions</c> list are rejected
+            /// instead of being granted every capability in compatibility mode.
+            /// </summary>
+            public bool RequireExplicitPermissions { get; set; } = false;
+
+            /// <summary>Watch <c>plugins/*.vsp</c> and hot-reload changed packages automatically.</summary>
+            public bool AutoReload { get; set; } = false;
+
+            /// <summary>Maximum plugin API commands per minute per plugin; 0 disables the limit.</summary>
+            public int CommandsPerMinute { get; set; } = 0;
+
+            /// <summary>Maximum plugin chat lines per minute per plugin; 0 disables the limit.</summary>
+            public int ChatsPerMinute { get; set; } = 0;
 
             /// <summary>Plugin root folder; relative paths resolve beside the executable.</summary>
             public string Directory { get; set; } = "plugins";
@@ -172,6 +335,13 @@ namespace ValleyRain
             /// <c>new</c> for a fresh world, or empty for the newest save.
             /// </summary>
             public string WorldSave { get; set; } = "";
+
+            /// <summary>
+            /// One-shot world selection applied on the next start, then cleared. Lets the WebUI
+            /// queue a world switch while the server is running (a running save would otherwise
+            /// overwrite <see cref="WorldSave"/>). Empty means no pending selection.
+            /// </summary>
+            public string NextWorldSave { get; set; } = "";
 
             /// <summary>
             /// Whether to ask which world to load when running with an interactive console.

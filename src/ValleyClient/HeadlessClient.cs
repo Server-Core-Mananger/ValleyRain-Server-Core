@@ -71,18 +71,23 @@ namespace ValleyClient
             Game1.currentGameTime = time;
 
             Multiplayer mp = GameInternals.Multiplayer;
-            mp.UpdateEarly();
+            Safe("multiplayer.UpdateEarly", () => mp.UpdateEarly());
+
+            // Vanilla Game1.Update drives nightly NewDaySync barriers here. Without this the
+            // server waits for the client's acknowledgements and times out after 45 seconds.
+            if (Game1.newDaySync != null && Game1.newDaySync.hasInstance() && !Game1.newDaySync.hasFinished())
+                Safe("newDaySync.processMessages", () => Game1.newDaySync.processMessages());
 
             if (Game1.currentLocation != null)
             {
                 // Game1.Update() clears this once per frame; without it GameLocation.UpdateWhenCurrentLocation
                 // returns immediately and debris/temporary sprites/terrain features never tick.
-                Game1.currentLocation.wasUpdated = false;
+                Safe("currentLocation.wasUpdated", () => Game1.currentLocation!.wasUpdated = false);
                 Safe("currentLocation.UpdateWhenCurrentLocation",
-                    () => Game1.currentLocation.UpdateWhenCurrentLocation(time));
+                    () => Game1.currentLocation!.UpdateWhenCurrentLocation(time));
             }
 
-            mp.UpdateLate();
+            Safe("multiplayer.UpdateLate", () => mp.UpdateLate());
         }
 
         public void SendChat(string text)

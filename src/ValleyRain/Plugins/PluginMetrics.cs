@@ -34,12 +34,15 @@ namespace ValleyRain
 
         long EventCount { get; }
         long EventErrors { get; }
+        double EventMilliseconds { get; }
 
         long CommandCount { get; }
         long CommandErrors { get; }
+        double CommandMilliseconds { get; }
 
         long TaskRuns { get; }
         long TaskErrors { get; }
+        double TaskMilliseconds { get; }
 
         string? LastError { get; }
         DateTime? LastErrorAt { get; }
@@ -146,10 +149,13 @@ namespace ValleyRain
             public DateTime LoadedAt { get; set; } = DateTime.Now;
             public long EventCount { get; set; }
             public long EventErrors { get; set; }
+            public double EventMilliseconds { get; set; }
             public long CommandCount { get; set; }
             public long CommandErrors { get; set; }
+            public double CommandMilliseconds { get; set; }
             public long TaskRuns { get; set; }
             public long TaskErrors { get; set; }
+            public double TaskMilliseconds { get; set; }
             public string? LastError { get; set; }
             public DateTime? LastErrorAt { get; set; }
         }
@@ -192,6 +198,13 @@ namespace ValleyRain
         public static void RecordEventError(string plugin, Exception exception) =>
             RecordError(plugin, exception, counters => counters.EventErrors++);
 
+        public static void RecordEventDuration(string plugin, double milliseconds)
+        {
+            lock (Sync)
+                if (All.TryGetValue(plugin, out Counters? counters))
+                    counters.EventMilliseconds += milliseconds;
+        }
+
         public static void RecordCommand(string plugin)
         {
             lock (Sync)
@@ -202,6 +215,13 @@ namespace ValleyRain
         public static void RecordCommandError(string plugin, Exception exception) =>
             RecordError(plugin, exception, counters => counters.CommandErrors++);
 
+        public static void RecordCommandDuration(string plugin, double milliseconds)
+        {
+            lock (Sync)
+                if (All.TryGetValue(plugin, out Counters? counters))
+                    counters.CommandMilliseconds += milliseconds;
+        }
+
         public static void RecordTask(string plugin)
         {
             lock (Sync)
@@ -211,6 +231,13 @@ namespace ValleyRain
 
         public static void RecordTaskError(string plugin, Exception exception) =>
             RecordError(plugin, exception, counters => counters.TaskErrors++);
+
+        public static void RecordTaskDuration(string plugin, double milliseconds)
+        {
+            lock (Sync)
+                if (All.TryGetValue(plugin, out Counters? counters))
+                    counters.TaskMilliseconds += milliseconds;
+        }
 
         private static void RecordError(string plugin, Exception exception, Action<Counters> bump)
         {
@@ -247,13 +274,16 @@ namespace ValleyRain
 
         public static string Describe(IPluginMetrics metrics)
         {
+            string timing = metrics.EventMilliseconds + metrics.CommandMilliseconds + metrics.TaskMilliseconds > 0
+                ? $" · 耗时 {(metrics.EventMilliseconds + metrics.CommandMilliseconds + metrics.TaskMilliseconds):0}ms"
+                : "";
             if (metrics.LoadMilliseconds > 0)
                 return $"加载 {metrics.LoadMilliseconds:0}ms · 事件 {metrics.EventCount}（错误 {metrics.EventErrors}）" +
                        $" · 命令 {metrics.CommandCount}（错误 {metrics.CommandErrors}）" +
-                       $" · 任务 {metrics.TaskRuns}（错误 {metrics.TaskErrors}）";
+                       $" · 任务 {metrics.TaskRuns}（错误 {metrics.TaskErrors}）{timing}";
             return $"事件 {metrics.EventCount}（错误 {metrics.EventErrors}）" +
                    $" · 命令 {metrics.CommandCount}（错误 {metrics.CommandErrors}）" +
-                   $" · 任务 {metrics.TaskRuns}（错误 {metrics.TaskErrors}）";
+                   $" · 任务 {metrics.TaskRuns}（错误 {metrics.TaskErrors}）{timing}";
         }
     }
 }

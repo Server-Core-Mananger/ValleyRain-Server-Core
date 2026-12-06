@@ -177,18 +177,39 @@ namespace ValleyRain
                 if (qualified.Length == 0 || !ItemRegistry.Exists(qualified))
                     return null;
 
-                Item item = ItemRegistry.Create(qualified, 1, 0, false);
+                var data = ItemRegistry.GetData(qualified);
+                if (data == null)
+                    return null;
+
+                int maxStack = 999;
+                int price = 0;
+                string categoryName = "";
+                try
+                {
+                    Item? sample = ItemRegistry.Create(qualified, 1, 0, true);
+                    if (sample != null)
+                    {
+                        maxStack = sample.maximumStackSize();
+                        price = sample.salePrice(false);
+                        categoryName = sample.getCategoryName();
+                    }
+                }
+                catch
+                {
+                    // Metadata is still usable when a headless instance cannot build the item.
+                }
+
                 return new PluginItemInfo
                 {
-                    Id = item.ItemId,
-                    QualifiedId = item.QualifiedItemId,
-                    Name = item.DisplayName,
-                    Description = item.getDescription(),
-                    Category = item.Category,
-                    CategoryName = item.getCategoryName(),
-                    MaxStack = item.maximumStackSize(),
-                    Price = item.salePrice(false),
-                    IsPlaceable = item is StardewValley.Object
+                    Id = data.ItemId,
+                    QualifiedId = data.QualifiedItemId,
+                    Name = data.DisplayName ?? "",
+                    Description = data.Description ?? "",
+                    Category = data.Category,
+                    CategoryName = categoryName,
+                    MaxStack = maxStack,
+                    Price = price,
+                    IsPlaceable = data.ItemType?.Identifier == "(O)" || data.ItemType?.Identifier == "(BC)"
                 };
             }
             catch (Exception ex)
@@ -222,6 +243,21 @@ namespace ValleyRain
                         continue;
                     }
 
+                    int maxStack = 999;
+                    int price = 0;
+                    string categoryName = "";
+                    try
+                    {
+                        Item sample = ItemRegistry.Create(data.QualifiedItemId, 1, 0, false);
+                        maxStack = sample.maximumStackSize();
+                        price = sample.salePrice(false);
+                        categoryName = sample.getCategoryName();
+                    }
+                    catch
+                    {
+                        // Some item types cannot be instantiated in every context.
+                    }
+
                     results.Add(new PluginItemInfo
                     {
                         Id = data.ItemId,
@@ -229,9 +265,9 @@ namespace ValleyRain
                         Name = data.DisplayName ?? "",
                         Description = data.Description ?? "",
                         Category = data.Category,
-                        CategoryName = "",
-                        MaxStack = 999,
-                        Price = 0,
+                        CategoryName = categoryName,
+                        MaxStack = maxStack,
+                        Price = price,
                         IsPlaceable = data.ItemType?.Identifier == "(O)" || data.ItemType?.Identifier == "(BC)"
                     });
                 }
@@ -357,7 +393,9 @@ namespace ValleyRain
                 return _access.Denied(PluginPermissions.Players);
 
             IPlayer? target = new PluginPlayerService(_access).Find(player);
-            return target?.TeleportTo(locationName, tileX, tileY) ?? $"找不到在线玩家 '{player}'。";
+            return target == null
+                ? $"找不到在线玩家 '{player}'。"
+                : target.TeleportTo(locationName, tileX, tileY);
         }
 
         public string? DropItem(string locationName, int tileX, int tileY, string itemId, int count = 1, int quality = 0)

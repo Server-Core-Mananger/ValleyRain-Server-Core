@@ -103,8 +103,11 @@ dotnet publish src/ValleyRain/ValleyRain.csproj -c Release -r linux-x64 --self-c
 | `Network` | `Port` / `MaxConnections` / `ConnectionTimeoutSeconds` | `24642` / `16` / `30` |
 | `World` | `FarmType` / `FarmName` / `HostName` / `StartingCabins` / `MaxFarmhands` | `0` / `HeadlessFarm` / `Host` / `4` / `4` |
 | `Simulation` | `MillisecondsPerTenMinutes`：真实毫秒数与游戏内 10 分钟的换算 | `7000` |
-| `Paths` | `ContentPath`：游戏资源目录（留空自动探测）；`SavesDirectory`：服务端世界存档根目录；`WorldSave`：启动加载的存档文件夹名（或 `new`） | 留空 / `saves` / 留空 |
+| `Simulation` | `AsyncSave`：异步落盘；`AutosaveMinutes`：有玩家时的自动存档间隔（0 关闭） | `false` / `0` |
+| `Paths` | `ContentPath`：游戏资源目录（留空自动探测）；`SavesDirectory`：服务端世界存档根目录；`WorldSave`：启动加载的存档文件夹名（或 `new`）；`NextWorldSave`：下次启动一次性载入的世界（启动后清空） | 留空 / `saves` / 留空 / 留空 |
+| `Logging` | `MinimumLevel` / `File` / `Directory` / `KeepDays`：控制台级别、按天写文件、日志目录与保留天数 | `Info` / `true` / `logs` / `7` |
 | `Console` | `Tui`：交互终端下启用全屏仪表盘；`false` 等价于 `--no-tui` | `true` |
+| `Plugins` | `RequireExplicitPermissions` / `AutoReload` / `CommandsPerMinute` / `ChatsPerMinute` | `false` / `false` / `0` / `0` |
 
 命令行与环境变量：
 
@@ -113,7 +116,28 @@ dotnet publish src/ValleyRain/ValleyRain.csproj -c Release -r linux-x64 --self-c
 - `--saves-dir <path>` / `VALLEY_SAVES_PATH`：覆盖服务端世界存档根目录（默认 `./saves`）。
 - `VALLEY_CONTENT_PATH`：指定 `Content` 资源目录，优先级高于配置文件。
 - `VALLEY_GAME_PATH`：指定本机星露谷安装目录，用于加载原生依赖与资源探测兜底。
+- `VALLEY_REMOTE_TOKEN` / `VALLEY_FRP_TOKEN` / `VALLEY_SAKURA_ACCESS_KEY`：通过环境变量提供远程令牌、frp 令牌与樱花访问密钥，**不会写回 config.json**。
 - `--tui` / `--no-tui`：强制启用 / 关闭全屏仪表盘；默认由 `Console.Tui` 决定，且仅在真实交互终端生效。
+- `--watchdog`：守护模式，异常退出后自动重启；`--watchdog-restart-delay`（初始等待秒数）、`--watchdog-max-delay`（最大退避秒数）、`--watchdog-max-restarts`（最多重启次数，0 为不限）。
+
+## WebUI 与 HTTP 接口
+
+服务端内置原生 SPA 控制台，默认只监听回环地址：
+
+```text
+web on 24643          # 启用 WebUI（默认 127.0.0.1:24643）
+web token <令牌>       # 设置访问令牌，远程访问必须设置
+web off               # 停止 WebUI
+```
+
+- 页面：概览、控制台、日志、插件、服务器管理（玩家 / 访问控制 / 世界 / 备份 / 游戏配置）、设置（樱花 FRP / 网络与远程 / 诊断与更新 / 界面与日志 / 插件系统 / 访问与备份）。
+- 日志：实时缓冲、按级别/分类过滤、历史日志文件查看与下载；日志按天写入 `logs/server-YYYYMMDD.log`。
+- 存档：列出、删除、设为下次启动；备份恢复后会自动排队为下次启动世界。
+- 备份：创建（先保存再压缩）、校验、恢复与下载，压缩/解压不再占用模拟主线程。
+- 樱花 FRP：账号流量、节点列表、隧道列表、创建 UDP/TCP 隧道，并一键选用隧道。
+- 更新：设置页可手动检查 GitHub/Gitee 新版本（需配置 `Update.Enabled` 与 `Update.Repository`）。
+
+HTTP 端点在 `/api/*` 下，使用 `X-Auth-Token` 或 `?token=` 鉴权；设置令牌后 `/health` 与 `/metrics` 也需要令牌。若需公网访问，建议只暴露反向代理的 HTTPS 入口，并保持 `Remote.BindAddress` 为 `127.0.0.1`。
 
 ## 自动化无头客户端
 

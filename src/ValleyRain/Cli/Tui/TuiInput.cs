@@ -64,6 +64,7 @@ namespace ValleyRain.Cli.Tui
 
         /// <summary>Private CONIN$ handle owned by the reader thread; closing it unblocks reads.</summary>
         private IntPtr readHandle = IntPtr.Zero;
+        private bool ownsReadHandle;
         private IntPtr stdinHandle = IntPtr.Zero;
         private uint originalMode;
         private bool modeSaved;
@@ -101,10 +102,11 @@ namespace ValleyRain.Cli.Tui
             // Close our private console handle first: a pending ReadFile on it fails
             // immediately, so the reader thread always leaves and stops stealing keys.
             IntPtr handle = Interlocked.Exchange(ref readHandle, IntPtr.Zero);
-            if (handle != IntPtr.Zero)
+            if (handle != IntPtr.Zero && ownsReadHandle)
             {
                 try { CloseHandle(handle); } catch { }
             }
+            ownsReadHandle = false;
 
             // Belt and braces for the (unlikely) case where the thread is parked elsewhere.
             if (OperatingSystem.IsWindows() && osThreadId != 0)
@@ -267,10 +269,12 @@ namespace ValleyRain.Cli.Tui
                     IntPtr handle = CreateFileW("CONIN$", GenericRead | GenericWrite,
                         FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
 
-                    if (handle == IntPtr.Zero || handle == new IntPtr(-1))
+                    bool ownsHandle = handle != IntPtr.Zero && handle != new IntPtr(-1);
+                    if (!ownsHandle)
                         handle = GetStdHandle(StdInputHandle);
 
                     readHandle = handle;
+                    ownsReadHandle = ownsHandle;
                     stream = new FileStream(new SafeFileHandle(handle, ownsHandle: false), FileAccess.Read, 4096);
                 }
                 else

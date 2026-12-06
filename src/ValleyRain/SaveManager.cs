@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Xml;
 using Microsoft.Xna.Framework;
 using Netcode;
@@ -80,11 +81,103 @@ namespace ValleyRain
             return null;
         }
 
+        /// <summary>One staged save waiting to be moved into place by the background committer.</summary>
+        private sealed class CommitJob
+        {
+            public string TempData = "";
+            public string TempInfo = "";
+            public string FinalData = "";
+            public string FinalInfo = "";
+            public string FolderName = "";
+            public long ElapsedMs;
+            public bool Wait;
+            public bool Committed;
+            public readonly ManualResetEventSlim Done = new(false);
+        }
+
+        private static readonly object CommitLock = new();
+        private static readonly Queue<CommitJob> CommitQueue = new();
+        private static Thread? CommitThread;
+        private static int _pendingCommits;
+        private static readonly ManualResetEventSlim CommitsIdle = new(true);
+
         /// <summary>
         /// Writes a standard Stardew Valley save folder (<c>&lt;Folder&gt;/&lt;Folder&gt;</c> + <c>SaveGameInfo</c>)
-        /// atomically inside the configured <c>Paths.SavesDirectory</c>.
+        /// atomically inside the configured <c>Paths.SavesDirectory</c>. The snapshot is staged on the
+        /// calling (simulation) thread; this overload waits for the commit so the save is fully on disk.
         /// </summary>
-        public static bool WriteWorldSave()
+        public static bool WriteWorldSave() => WriteWorldSaveCore(waitForCommit: true);
+
+        /// <summary>
+        /// Stages the snapshot on the simulation thread, then returns while the ordered background
+        /// committer finalizes the files. Call <see cref="FlushPendingCommits"/> before shutdown.
+        /// </summary>
+        public static bool WriteWorldSaveAsync() => WriteWorldSaveCore(waitForCommit: false);
+
+        /// <summary>Waits until every queued save commit has finished, or the timeout elapses.</summary>
+        public static bool FlushPendingCommits(TimeSpan timeout) => CommitsIdle.Wait(timeout);
+
+        private static bool EnqueueCommit(CommitJob job)
+        {
+            Interlocked.Increment(ref _pendingCommits);
+            CommitsIdle.Reset();
+
+            lock (CommitLock)
+            {
+                CommitQueue.Enqueue(job);
+                if (CommitThread is not { IsAlive: true })
+                {
+                    CommitThread = new Thread(CommitWorker) { IsBackground = true, Name = "SaveCommit" };
+                    CommitThread.Start();
+                }
+                Monitor.PulseAll(CommitLock);
+            }
+
+            if (!job.Wait)
+                return true;
+
+            job.Done.Wait();
+            return job.Committed;
+        }
+
+        private static void CommitWorker()
+        {
+            while (true)
+            {
+                CommitJob job;
+                lock (CommitLock)
+                {
+                    while (CommitQueue.Count == 0)
+                        Monitor.Wait(CommitLock);
+                    job = CommitQueue.Dequeue();
+                }
+
+                try
+                {
+                    BackupAndReplace(job.TempData, job.FinalData);
+                    BackupAndReplace(job.TempInfo, job.FinalInfo);
+                    long size = 0;
+                    try { size = new FileInfo(job.FinalData).Length; } catch { }
+                    Log.Info("Save", $"Saved world '{job.FolderName}' to {job.FinalData} ({size / 1024} KB, {job.ElapsedMs} ms).");
+                    job.Committed = true;
+                }
+                catch (Exception ex)
+                {
+                    TryDelete(job.TempData);
+                    TryDelete(job.TempInfo);
+                    Log.Error("Save", $"Failed to commit world save to {job.FinalData}", ex);
+                    job.Committed = false;
+                }
+                finally
+                {
+                    job.Done.Set();
+                    if (Interlocked.Decrement(ref _pendingCommits) == 0)
+                        CommitsIdle.Set();
+                }
+            }
+        }
+
+        private static bool WriteWorldSaveCore(bool waitForCommit)
         {
             ServerEvents.RaiseSaving(new SavingEventArgs { SavePath = CurrentSaveFilePath });
 
@@ -94,8 +187,8 @@ namespace ValleyRain
             string saveDir = Path.Combine(savesRoot, folderName);
             string finalDataPath = Path.Combine(saveDir, folderName);
             string finalInfoPath = Path.Combine(saveDir, "SaveGameInfo");
-            string tempDataPath = finalDataPath + "_STARDEWVALLEYSAVETMP";
-            string tempInfoPath = finalInfoPath + "_STARDEWVALLEYSAVETMP";
+            string tempDataPath = finalDataPath + ".tmp-" + Guid.NewGuid().ToString("N");
+            string tempInfoPath = finalInfoPath + ".tmp-" + Guid.NewGuid().ToString("N");
 
             try
             {
@@ -248,8 +341,17 @@ namespace ValleyRain
                     xwInfo.Flush();
                 }
 
-                BackupAndReplace(tempDataPath, finalDataPath);
-                BackupAndReplace(tempInfoPath, finalInfoPath);
+                var job = new CommitJob
+                {
+                    TempData = tempDataPath,
+                    TempInfo = tempInfoPath,
+                    FinalData = finalDataPath,
+                    FinalInfo = finalInfoPath,
+                    FolderName = folderName,
+                    ElapsedMs = sw.ElapsedMilliseconds,
+                    Wait = waitForCommit
+                };
+                bool committed = EnqueueCommit(job);
 
                 foreach (Farmer farmer in Game1.getAllFarmers())
                 {
@@ -267,9 +369,18 @@ namespace ValleyRain
                     ConfigLoader.Save();
                 }
 
-                var fileInfo = new FileInfo(finalDataPath);
-                Log.Info("Save", $"Saved world '{folderName}' to {finalDataPath} ({fileInfo.Length / 1024} KB, {sw.ElapsedMilliseconds} ms).");
-                bool success = fileInfo.Exists && fileInfo.Length > 0;
+                bool success;
+                if (waitForCommit)
+                {
+                    var fileInfo = new FileInfo(finalDataPath);
+                    success = committed && fileInfo.Exists && fileInfo.Length > 0;
+                }
+                else
+                {
+                    // Snapshot is safely staged; the background committer finalizes it in order.
+                    success = true;
+                }
+
                 ServerEvents.RaiseSaved(new SavedEventArgs { SavePath = finalDataPath, Success = success });
                 return success;
             }

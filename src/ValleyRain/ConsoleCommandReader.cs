@@ -185,6 +185,7 @@ namespace ValleyRain
                             isActive = false;
                             pendingLines.Enqueue("config set Console.Tui TUI");
                             RequestTuiStart();
+                            Terminal.ResetPrompt();
                             Terminal.HidePrompt();
                             return;
 

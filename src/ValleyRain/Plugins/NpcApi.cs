@@ -123,7 +123,7 @@ namespace ValleyRain
             try
             {
                 int taste = npc.getGiftTasteForThisItem(item);
-                if (taste == NPC.gift_taste_love)
+                if (taste == NPC.gift_taste_love || taste == NPC.gift_taste_stardroptea)
                     return "love";
                 if (taste == NPC.gift_taste_like)
                     return "like";

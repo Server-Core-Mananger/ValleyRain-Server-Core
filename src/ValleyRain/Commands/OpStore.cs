@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using StardewValley;
 
 namespace ValleyRain
 {
@@ -22,9 +23,9 @@ namespace ValleyRain
 
     /// <summary>
     /// Persistent operator list stored in <c>ops.json</c> beside the server executable.
-    /// Entries match a farmhand by <see cref="OpEntry.UniqueMultiplayerID"/> when known,
-    /// and by case-insensitive name otherwise, so an operator can be granted before
-    /// they ever connect.
+    /// Entries match a farmhand by <see cref="OpEntry.UniqueMultiplayerID"/> when known.
+    /// A name-only entry is a pre-authorization for an existing named farmhand slot; it is
+    /// never bound to a name chosen by a client creating a brand-new character.
     /// </summary>
     public static class OpStore
     {
@@ -55,15 +56,40 @@ namespace ValleyRain
         public static bool IsOp(string name, long farmerId)
         {
             EnsureLoaded();
-            foreach (OpEntry entry in _model.Ops)
-            {
-                if (farmerId != 0 && entry.UniqueMultiplayerID == farmerId)
-                    return true;
-                if (!string.IsNullOrWhiteSpace(name) &&
-                    string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-            return false;
+
+            // A connected player is identified by the unique multiplayer id only. The display
+            // name is client-supplied, so matching it would let a different farmhand impersonate
+            // an operator by editing their name.
+            if (farmerId != 0)
+                return _model.Ops.Any(entry => entry.UniqueMultiplayerID == farmerId);
+
+            // Before the first join an operator may be pre-authorized by name only.
+            return !string.IsNullOrWhiteSpace(name) &&
+                   _model.Ops.Any(entry =>
+                       entry.UniqueMultiplayerID == 0 &&
+                       string.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Name-only lookup for places where only a stored display name is available
+        /// (claim owners, chat actors, ...). Authentication must use <see cref="IsOp(string,long)"/>.
+        /// </summary>
+        public static bool IsOpName(string name)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrWhiteSpace(name))
+                return false;
+
+            // Resolve the name to the currently connected farmer and check the id only.
+            // A client-chosen display name must never grant operator rights by itself.
+            Farmer? online = Game1.otherFarmers.Values.FirstOrDefault(farmer =>
+                                 farmer != null &&
+                                 string.Equals(farmer.Name, name, StringComparison.OrdinalIgnoreCase))
+                             ?? (Game1.player != null &&
+                                 string.Equals(Game1.player.Name, name, StringComparison.OrdinalIgnoreCase)
+                                     ? Game1.player
+                                     : null);
+            return online != null && IsOp(name, online.UniqueMultiplayerID);
         }
 
         /// <summary>Adds an operator. Returns false when the entry already exists.</summary>
