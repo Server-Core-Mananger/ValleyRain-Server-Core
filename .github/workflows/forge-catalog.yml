@@ -35,6 +35,8 @@ jobs:
             git checkout --orphan market
             git rm -rf . >/dev/null 2>&1 || true
           fi
+          # ESM 的 import 按脚本所在目录解析模块，所以脚本必须放在工作区里跑。
+          cp /tmp/sync.mjs ./sync-run.mjs
 
       - name: Prepare keyless scraper
         env:
@@ -42,6 +44,7 @@ jobs:
         run: |
           if [ -z "$CURSEFORGE_API_KEY" ]; then
             echo "未配置 API Key，安装 Playwright 用于免 Key 抓取。"
+            printf '{"name":"forge-catalog-runner","private":true}\n' > package.json
             npm i --no-save playwright@1.49.0
             npx playwright install --with-deps chromium
           else
@@ -53,7 +56,7 @@ jobs:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
           CATALOG_LIMIT: '1000'
           CATALOG_OUT: catalog.json
-        run: node /tmp/sync.mjs
+        run: node ./sync-run.mjs
 
       - name: Commit and push
         run: |

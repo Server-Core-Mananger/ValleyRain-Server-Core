@@ -197,7 +197,7 @@ async function buildFromScrape() {
     throw new Error('未安装 playwright：请先执行 `npm i playwright && npx playwright install --with-deps chromium`，或配置 CURSEFORGE_API_KEY。');
   }
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   const context = await browser.newContext({
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
       '(KHTML, like Gecko) Chrome/124.0 Safari/537.36',
