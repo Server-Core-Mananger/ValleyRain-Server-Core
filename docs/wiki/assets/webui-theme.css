@@ -1,0 +1,212 @@
+/* WebUI theme bridge for the standalone Wiki pages.
+   The pages keep their own layout; this file maps their colours, fonts and
+   components to the WebUI design tokens so the embedded Wiki looks native. */
+
+@font-face {
+  font-family: Geist;
+  src: url('/assets/fonts/Geist-latin-wght.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/assets/fonts/GeistMono-latin-wght.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root,
+[data-theme="dark"] {
+  --bg: #0b0b0c;
+  --surface: #161618;
+  --surface-2: #222225;
+  --border: rgb(250 250 250 / .09);
+  --border-soft: rgb(250 250 250 / .06);
+  --text: #fafafa;
+  --muted: #c8c8cd;
+  --faint: #96969d;
+  --accent: #fafafa;
+  --accent-strong: #fafafa;
+  --accent-soft: rgb(250 250 250 / .05);
+  --amber: #fbbf24;
+  --blue: #93c5fd;
+  --rose: #f87171;
+  --warn: #fbbf24;
+  --player: #fafafa;
+  --operator: #fbbf24;
+  --console: #93c5fd;
+  --mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  --sans: Geist, 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+}
+
+[data-theme="light"] {
+  --bg: #fafafa;
+  --surface: #f2f2f3;
+  --surface-2: #e7e7e9;
+  --border: rgb(24 24 27 / .09);
+  --border-soft: rgb(24 24 27 / .06);
+  --text: #18181b;
+  --muted: #45454b;
+  --faint: #6b6b72;
+  --accent: #18181b;
+  --accent-strong: #18181b;
+  --accent-soft: rgb(24 24 27 / .04);
+  --amber: #b45309;
+  --blue: #1d4ed8;
+  --rose: #dc2626;
+  --warn: #b45309;
+  --player: #18181b;
+  --operator: #b45309;
+  --console: #1d4ed8;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+}
+
+a { color: var(--text); }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+code {
+  background: var(--surface-2);
+  border-color: var(--border);
+  border-radius: 6px;
+}
+pre {
+  background: var(--surface);
+  border-color: var(--border);
+  border-radius: 10px;
+}
+pre code { background: none; border: 0; }
+
+.site-header {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+}
+.site-title,
+.top-nav a.active { color: var(--text); }
+.top-nav a,
+.theme-toggle { color: var(--muted); }
+.top-nav a:hover,
+.theme-toggle:hover { color: var(--text); }
+
+.layout { max-width: 1180px; }
+.sidebar { border-color: var(--border-soft); }
+.sidebar-nav a { color: var(--muted); border-radius: 8px; }
+.sidebar-nav a:hover { background: var(--accent-soft); color: var(--text); }
+.sidebar-nav a.active {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-left-color: var(--text);
+}
+
+.hero {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+  border-radius: 16px;
+}
+.eyebrow { color: var(--muted); }
+.hero-stat { background: var(--surface-2); }
+.hero-stat b { color: var(--text); }
+
+.step {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  border-radius: 12px;
+}
+.note {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--text);
+  border-radius: 12px;
+}
+.note.warn { border-left-color: var(--warn); }
+
+.tier-list,
+.table-wrap {
+  border-color: var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.tier { background: var(--surface); }
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border-color: var(--border);
+}
+td { border-color: var(--border); }
+tbody tr:hover { background: var(--accent-soft); }
+
+.btn {
+  border-radius: 10px;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.btn-primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+.btn-primary:hover {
+  background: var(--text);
+  border-color: var(--text);
+  opacity: .9;
+}
+
+.badge {
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  padding: 2px 9px;
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.badge-player { color: var(--text); }
+.badge-operator { color: var(--warn); }
+.badge-console { color: var(--blue); }
+
+.search-input,
+.perm-select {
+  height: 34px;
+  border-radius: 10px;
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.search-input:focus,
+.perm-select:focus { border-color: var(--text); }
+
+.tag-new {
+  border-color: var(--border);
+  color: var(--faint);
+  border-radius: 6px;
+}
+.perm-player { color: var(--text); }
+.perm-operator { color: var(--warn); }
+.perm-console { color: var(--blue); }
+.footer { border-color: var(--border); color: var(--faint); }
+
+/* Embedded inside the WebUI: the SPA already supplies navigation and chrome. */
+body.embed .site-header,
+body.embed .sidebar,
+body.embed .footer { display: none !important; }
+body.embed { background: var(--bg); }
+body.embed .layout { display: block; max-width: none; }
+body.embed .main { max-width: none; padding: 18px 20px 40px; }
+body.embed .nav-toggle { display: none !important; }

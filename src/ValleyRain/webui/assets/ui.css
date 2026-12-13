@@ -299,6 +299,15 @@ code { font-family: var(--f-mono); font-size: .92em; background: var(--c-surface
 .tab:hover { color: var(--c-fg); }
 .tab.active { color: var(--c-fg); border-bottom-color: var(--c-fg); }
 
+/* wiki */
+.wiki-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.wiki-head { padding: 18px 20px 0; }
+.wiki-tabs { margin-bottom: 14px; }
+.wiki-frame { display: block; width: 100%; height: calc(100vh - 252px); min-height: 480px; border: 0; border-top: 1px solid var(--c-line); background: var(--c-bg-2); }
+@media (max-width: 780px) {
+  .wiki-frame { height: calc(100vh - 300px); min-height: 420px; }
+}
+
 /* config rows */
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; border-bottom: 1px solid var(--c-line); }
 .setting:last-child { border-bottom: 0; }

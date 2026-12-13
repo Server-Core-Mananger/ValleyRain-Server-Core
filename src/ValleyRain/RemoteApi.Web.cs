@@ -3129,7 +3129,7 @@ namespace ValleyRain
         private static void ApplySecurityHeaders(HttpListenerResponse response)
         {
             response.Headers["X-Content-Type-Options"] = "nosniff";
-            response.Headers["X-Frame-Options"] = "DENY";
+            response.Headers["X-Frame-Options"] = "SAMEORIGIN";
             response.Headers["Referrer-Policy"] = "no-referrer";
             response.Headers["Content-Security-Policy"] =
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +

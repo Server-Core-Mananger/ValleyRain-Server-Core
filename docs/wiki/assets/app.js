@@ -10,6 +10,24 @@
   if (saved === "light" || saved === "dark") {
     root.setAttribute("data-theme", saved);
   }
+
+  var params = new URLSearchParams(window.location.search);
+  var embed = params.get("embed") === "1";
+  if (embed) {
+    document.body.classList.add("embed");
+  }
+  var themeParam = params.get("theme");
+  if (themeParam === "light" || themeParam === "dark") {
+    root.setAttribute("data-theme", themeParam);
+  }
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (data && data.type === "vr-wiki-theme" && (data.theme === "light" || data.theme === "dark")) {
+      root.setAttribute("data-theme", data.theme);
+      updateThemeButton();
+    }
+  });
+
   updateThemeButton();
 
   if (themeBtn) {
@@ -51,6 +69,21 @@
     var href = (link.getAttribute("href") || "").split("#")[0];
     if (href && href === here) link.classList.add("active");
   });
+
+  /* Embedded: let the WebUI tabs handle links between wiki pages. */
+  if (embed) {
+    document.addEventListener("click", function (event) {
+      var link = event.target.closest("a[href]");
+      if (!link) return;
+      var href = link.getAttribute("href") || "";
+      var match = href.match(/^(index|commands|permissions|plugins)\.html(?:#.*)?$/);
+      if (!match) return;
+      event.preventDefault();
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: "vr-wiki-navigate", page: match[1] }, "*");
+      }
+    });
+  }
 
   /* ------------------------------------------------------------ 命令搜索与筛选 */
   var searchInput = document.getElementById("command-search");

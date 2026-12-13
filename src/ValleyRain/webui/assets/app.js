@@ -268,6 +268,10 @@ function dialog({ title, body, confirm = '确定', cancel = '取消', danger = f
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem('vr.theme', theme);
+  const frame = document.getElementById('wiki-frame');
+  if (frame?.contentWindow) {
+    try { frame.contentWindow.postMessage({ type: 'vr-wiki-theme', theme }, '*'); } catch { /* 忽略跨窗口错误 */ }
+  }
 }
 
 function initTheme() {
@@ -305,7 +309,7 @@ function setConnection(ok) {
 
 const PAGE_LABELS = {
   dashboard: '概览', console: '控制台', logs: '日志', plugins: '插件', mods: 'SMAPI mod',
-  manage: '服务器管理', settings: '设置'
+  wiki: 'Wiki', manage: '服务器管理', settings: '设置'
 };
 
 function go(page) {
@@ -4623,6 +4627,46 @@ async function runExtensionAction(panel, action, payload) {
   }
 }
 
+/* ------------------------------------------------------------------ wiki */
+const WIKI_PAGES = [
+  { key: 'index', label: '概览' },
+  { key: 'commands', label: '命令' },
+  { key: 'permissions', label: '权限' },
+  { key: 'plugins', label: '插件 API' }
+];
+let wikiPage = 'index';
+
+function wikiFrameUrl(page) {
+  const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  return `/wiki/${page}.html?embed=1&theme=${theme}`;
+}
+
+/** Built-in offline wiki rendered in the WebUI's own shell. */
+function viewWiki(root) {
+  root.innerHTML = `
+    <div class="card wiki-card">
+      <div class="wiki-head">
+        <div class="card-head" style="margin-bottom:10px">
+          <span class="card-title">Wiki</span>
+          <span class="card-sub">命令、权限与插件 API 参考 · 内置文档</span>
+        </div>
+        <div class="tabs wiki-tabs" id="wiki-tabs">
+          ${WIKI_PAGES.map((page) => `<button class="tab${page.key === wikiPage ? ' active' : ''}" data-wiki="${page.key}">${page.label}</button>`).join('')}
+        </div>
+      </div>
+      <iframe id="wiki-frame" class="wiki-frame" title="ValleyRain Wiki" src="${wikiFrameUrl(wikiPage)}"></iframe>
+    </div>`;
+
+  $('#wiki-tabs').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-wiki]');
+    if (!btn) return;
+    wikiPage = btn.dataset.wiki;
+    $$('#wiki-tabs .tab').forEach((tab) => tab.classList.toggle('active', tab === btn));
+    const frame = $('#wiki-frame');
+    if (frame) frame.src = wikiFrameUrl(wikiPage);
+  });
+}
+
 /* ------------------------------------------------------------------ views + boot */
 const VIEWS = {
   dashboard: viewDashboard,
@@ -4630,6 +4674,7 @@ const VIEWS = {
   logs: viewLogs,
   plugins: viewPlugins,
   mods: viewMods,
+  wiki: viewWiki,
   manage: viewManage,
   settings: viewSettings
 };
@@ -4665,6 +4710,13 @@ async function bootstrap() {
 
   $$('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => go(btn.dataset.page));
+  });
+
+  window.addEventListener('message', (event) => {
+    const page = event.data?.type === 'vr-wiki-navigate' ? String(event.data.page || '') : '';
+    if (!page || !WIKI_PAGES.some((item) => item.key === page)) return;
+    const tab = document.querySelector(`#wiki-tabs button[data-wiki="${page}"]`);
+    if (tab) tab.click();
   });
 
   $('#login-form')?.addEventListener('submit', async (event) => {
