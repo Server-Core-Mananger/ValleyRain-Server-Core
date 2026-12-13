@@ -10,6 +10,7 @@ using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Menus;
 using StardewValley.Objects;
+using StardewValley.Quests;
 
 namespace ValleyClient
 {
@@ -116,6 +117,14 @@ namespace ValleyClient
             client.WarpTo("Farm", tile);
             RunIdle(client, TimeSpan.FromSeconds(1));
 
+            if (!string.IsNullOrWhiteSpace(options.WarpLocation))
+            {
+                var warpTile = new Point(options.WarpX, options.WarpY);
+                Log.Info("Client", $"--warp: warping to {options.WarpLocation} at ({warpTile.X},{warpTile.Y}).");
+                client.WarpTo(options.WarpLocation!, warpTile);
+                RunIdle(client, TimeSpan.FromSeconds(2));
+            }
+
             if (options.WaitSeconds > 0)
             {
                 Log.Info("Client", $"--wait: idling {options.WaitSeconds}s before sending chats.");
@@ -132,6 +141,26 @@ namespace ValleyClient
             if (options.Chats.Count > 0)
                 RunIdle(client, TimeSpan.FromSeconds(1));
 
+            if (options.OpenShop && !string.IsNullOrWhiteSpace(options.ShopId))
+            {
+                bool opened = Utility.TryOpenShopMenu(options.ShopId!, "Pierre");
+                Log.Info("Client", $"open-shop {options.ShopId}: opened={opened} " +
+                                   $"menu={Game1.activeClickableMenu?.GetType().Name ?? "<none>"}");
+                RunIdle(client, TimeSpan.FromSeconds(2));
+                if (Game1.activeClickableMenu is ShopMenu shopMenu)
+                {
+                    Log.Info("Probe", $"shopmenu {options.ShopId} count={shopMenu.itemPriceAndStock.Count} " +
+                        string.Join(", ", shopMenu.itemPriceAndStock.Take(8)
+                            .Select(entry => $"{entry.Key.QualifiedItemId}={entry.Value.Price}")));
+                }
+            }
+
+            if (options.DumpState)
+            {
+                DumpProbeState(options.ShopId);
+                return 0;
+            }
+
             if (options.OpenChest)
             {
                 if (!TryOpenNearestChest())
@@ -140,6 +169,90 @@ namespace ValleyClient
                     return 5;
                 }
                 RunIdle(client, TimeSpan.FromSeconds(2));
+            }
+
+            if (options.Actions.Count > 0)
+            {
+                foreach (string raw in options.Actions)
+                {
+                    int colon = raw.IndexOf(':');
+                    string verb = colon > 0 ? raw[..colon] : raw;
+                    string value = colon > 0 ? raw[(colon + 1)..] : "";
+                    switch (verb.ToLowerInvariant())
+                    {
+                        case "take":
+                            if (!TryTakeKeyFromNearestChest(value))
+                            {
+                                Log.Error("Client", $"--action take:{value}: key not found in the nearest chest.");
+                                return 7;
+                            }
+                            RunIdle(client, TimeSpan.FromSeconds(2));
+                            break;
+
+                        case "chat":
+                            string chatText = Uri.UnescapeDataString(value);
+                            Log.Info("Client", $"Sending chat: {chatText}");
+                            client.SendChat(chatText);
+                            RunIdle(client, TimeSpan.FromSeconds(2));
+                            break;
+
+                        case "wait":
+                            RunIdle(client, TimeSpan.FromSeconds(Math.Max(0, int.Parse(value))));
+                            break;
+
+                        case "warp":
+                            string[] warpParts = value.Split(':');
+                            if (warpParts.Length == 2)
+                            {
+                                string[] coords = warpParts[1].Split(',');
+                                if (coords.Length == 2 &&
+                                    int.TryParse(coords[0], out int warpX) &&
+                                    int.TryParse(coords[1], out int warpY))
+                                {
+                                    Log.Info("Client", $"--action warp: {warpParts[0]} ({warpX},{warpY})");
+                                    client.WarpTo(warpParts[0], new Point(warpX, warpY));
+                                    RunIdle(client, TimeSpan.FromSeconds(2));
+                                    break;
+                                }
+                            }
+                            Log.Warn("Client", $"Invalid warp action '{raw}', expected warp:<location>:<x>,<y>.");
+                            break;
+
+                        default:
+                            Log.Warn("Client", $"Ignoring unknown action '{raw}'.");
+                            break;
+                    }
+                }
+
+                DumpProbeState(options.ShopId);
+                return 0;
+            }
+
+            if (options.TakeChestKeys.Count > 0)
+            {
+                foreach (string key in options.TakeChestKeys)
+                {
+                    if (!TryTakeKeyFromNearestChest(key))
+                    {
+                        Log.Error("Client", $"--take-chest-key: '{key}' not found in the nearest chest.");
+                        return 7;
+                    }
+                    RunIdle(client, TimeSpan.FromSeconds(2));
+                }
+                DumpProbeState(options.ShopId);
+                return 0;
+            }
+
+            if (options.TakeChest)
+            {
+                if (!TryTakeFromNearestChest())
+                {
+                    Log.Error("Client", "--take-chest: no chest with items within 3 tiles.");
+                    return 6;
+                }
+                RunIdle(client, TimeSpan.FromSeconds(2));
+                DumpProbeState(options.ShopId);
+                return 0;
             }
 
             if (options.SleepSeconds > 0)
@@ -173,6 +286,166 @@ namespace ValleyClient
 
             Log.Info("Client", passed ? "RESULT: PASS" : "RESULT: FAIL");
             return passed ? 0 : 1;
+        }
+
+        /// <summary>
+        /// Prints the replicated state used by the menu probes: quest log text, mailbox ids,
+        /// nearby chest contents and NPC dialogue. Everything here came from the server.
+        /// </summary>
+        private static void DumpProbeState(string? shopId = null)
+        {
+            Log.Info("Probe", "===== CLIENT STATE =====");
+            foreach (Quest quest in Game1.player.questLog)
+            {
+                Log.Info("Probe", $"quest id={quest.id.Value} type={quest.questType.Value} " +
+                                   $"title='{quest.questTitle}' desc='{quest.questDescription}' obj='{quest.currentObjective}'");
+            }
+
+            Log.Info("Probe", "mailbox=" + string.Join(", ", Game1.player.mailbox));
+            Log.Info("Probe", "specialOrders=" + string.Join(", ", Game1.player.team.specialOrders
+                .Where(order => order != null)
+                .Select(order => $"{order.questKey.Value}:{order.GetName()}:{order.questState.Value}")));
+
+            if (!string.IsNullOrWhiteSpace(shopId))
+            {
+                try
+                {
+                    var stock = StardewValley.Internal.ShopBuilder.GetShopStock(shopId!);
+                    Log.Info("Probe", $"shop {shopId} count={stock.Count} " +
+                        string.Join(", ", stock.Take(8)
+                            .Select(entry => $"{entry.Key.QualifiedItemId}={entry.Value.Price}")));
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("Probe", $"shop {shopId} failed: {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+            Log.Info("Probe", "inventory=" + string.Join(", ",
+                Game1.player.Items.Where(item => item != null).Select(item => $"{item.QualifiedItemId}x{item.Stack}")));
+            Log.Info("Probe", $"player money={Game1.player.team.money.Value} stamina={Game1.player.Stamina:0} " +
+                               $"health={Game1.player.health}");
+            Log.Info("Probe", $"world time={Game1.timeOfDay} season={Game1.currentSeason} day={Game1.dayOfMonth} " +
+                               $"raining={Game1.isRaining}");
+            Log.Info("Probe", $"location={Game1.currentLocation?.NameOrUniqueName ?? "?"} " +
+                               $"tile=({Game1.player.TilePoint.X},{Game1.player.TilePoint.Y})");
+
+            if (Game1.currentLocation?.animals is { } animals && animals.Count() > 0)
+            {
+                Log.Info("Probe", "animals=" + string.Join(", ",
+                    animals.Values.Select(animal =>
+                        $"{animal.Name}:{animal.type.Value}:({animal.TilePoint.X},{animal.TilePoint.Y})")));
+            }
+
+            if (Game1.currentLocation is Farm farm)
+            {
+                foreach (StardewValley.Buildings.Building building in farm.buildings.Take(6))
+                {
+                    GameLocation? indoors = null;
+                    try { indoors = building.GetIndoors(); } catch { }
+                    Log.Info("Probe", $"building {building.buildingType.Value} " +
+                        $"at ({building.tileX.Value},{building.tileY.Value}) " +
+                        $"indoors={indoors?.NameOrUniqueName ?? "<none>"} " +
+                        $"animals={indoors?.animals?.Count() ?? 0}");
+                }
+            }
+
+            GameLocation? location = Game1.currentLocation;
+            if (location != null)
+            {
+                foreach (Chest chest in location.objects.Values.OfType<Chest>().Take(4))
+                {
+                    string items = string.Join(", ", chest.Items.Select(item => $"{item?.QualifiedItemId}x{item?.Stack}"));
+                    Log.Info("Probe", $"chest ({chest.TileLocation.X},{chest.TileLocation.Y}) items={items}");
+                }
+
+                foreach (NPC npc in location.characters.OfType<NPC>().Take(4))
+                {
+                    string dialogue = npc.CurrentDialogue == null
+                        ? "<null>"
+                        : string.Join(" | ", npc.CurrentDialogue.Select(line =>
+                            string.Join(" / ", line.dialogues.Select(entry => entry.Text))));
+                    string table = npc.Dialogue != null && npc.Dialogue.TryGetValue("vr_probe", out string? probeLine)
+                        ? probeLine
+                        : "<none>";
+                    Log.Info("Probe", $"npc {npc.Name} at ({npc.TilePoint.X},{npc.TilePoint.Y}) " +
+                                       $"dialogue={dialogue} dialogueData={table}");
+                }
+            }
+
+            Log.Info("Probe", "===== END CLIENT STATE =====");
+        }
+
+        /// <summary>
+        /// Takes the first item out of the nearest chest and puts it into the backpack, which is
+        /// exactly what a vanilla client does when the player clicks an item in the chest UI.
+        /// </summary>
+        private static bool TryTakeFromNearestChest()
+        {
+            GameLocation? location = Game1.currentLocation;
+            if (location?.objects == null || Game1.player == null)
+                return false;
+
+            var playerTile = Game1.player.TilePoint;
+            Chest? nearest = null;
+            int bestDistance = int.MaxValue;
+            foreach (Chest chest in location.objects.Values.OfType<Chest>())
+            {
+                if (chest?.Items == null || chest.Items.Count == 0)
+                    continue;
+                int dx = Math.Abs((int)chest.TileLocation.X - playerTile.X);
+                int dy = Math.Abs((int)chest.TileLocation.Y - playerTile.Y);
+                int distance = dx + dy;
+                if (distance <= 3 && distance < bestDistance)
+                {
+                    nearest = chest;
+                    bestDistance = distance;
+                }
+            }
+
+            if (nearest == null)
+                return false;
+
+            Item item = nearest.Items[0];
+            nearest.Items.RemoveAt(0);
+            Game1.player.addItemToInventory(item);
+            Log.Info("Client", $"--take-chest: took {item.QualifiedItemId}x{item.Stack} " +
+                               $"from ({nearest.TileLocation.X},{nearest.TileLocation.Y})");
+            return true;
+        }
+
+        private static bool TryTakeKeyFromNearestChest(string key)
+        {
+            GameLocation? location = Game1.currentLocation;
+            if (location?.objects == null || Game1.player == null)
+                return false;
+
+            var playerTile = Game1.player.TilePoint;
+            foreach (Chest chest in location.objects.Values.OfType<Chest>())
+            {
+                if (chest?.Items == null || chest.Items.Count == 0)
+                    continue;
+                int dx = Math.Abs((int)chest.TileLocation.X - playerTile.X);
+                int dy = Math.Abs((int)chest.TileLocation.Y - playerTile.Y);
+                if (dx + dy > 3)
+                    continue;
+
+                for (int i = 0; i < chest.Items.Count; i++)
+                {
+                    Item item = chest.Items[i];
+                    if (item == null ||
+                        !item.modData.TryGetValue("ValleyRain.ChestMenu.Option", out string? optionKey) ||
+                        !string.Equals(optionKey, key, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    chest.Items[i] = null;
+                    Game1.player.addItemToInventory(item);
+                    Log.Info("Client", $"--take-chest-key: took key='{key}' {item.QualifiedItemId}x{item.Stack} " +
+                                       $"from ({chest.TileLocation.X},{chest.TileLocation.Y})");
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool TryOpenNearestChest()
@@ -297,6 +570,29 @@ namespace ValleyClient
             /// <summary>Open the nearest chest within 3 tiles to exercise server-side container locks.</summary>
             public bool OpenChest { get; private set; }
 
+            /// <summary>Print replicated quest/mail/chest/dialogue state after joining, then exit.</summary>
+            public bool DumpState { get; private set; }
+
+            /// <summary>Optional shop id to dump with --dump-state (e.g. SeedShop).</summary>
+            public string? ShopId { get; private set; }
+
+            /// <summary>Open the shop UI after joining (vanilla client path).</summary>
+            public bool OpenShop { get; private set; }
+
+            /// <summary>Take the first item out of the nearest chest (simulates a menu selection).</summary>
+            public bool TakeChest { get; private set; }
+
+            /// <summary>Option keys to take from the nearest chest, in order.</summary>
+            public List<string> TakeChestKeys { get; } = new();
+
+            /// <summary>Ordered scripted actions: <c>take:key</c>, <c>chat:text</c>, <c>wait:seconds</c>.</summary>
+            public List<string> Actions { get; } = new();
+
+            /// <summary>Optional location to warp to before idling (for NPC/location probes).</summary>
+            public string? WarpLocation { get; private set; }
+            public int WarpX { get; private set; }
+            public int WarpY { get; private set; }
+
             public List<string> Chats { get; } = new();
 
             public ClientArgs(string[] args)
@@ -351,6 +647,30 @@ namespace ValleyClient
                             break;
                         case "--open-chest":
                             OpenChest = true;
+                            break;
+                        case "--dump-state":
+                            DumpState = true;
+                            break;
+                        case "--shop" when i + 1 < args.Length:
+                            ShopId = args[++i];
+                            break;
+                        case "--open-shop" when i + 1 < args.Length:
+                            ShopId = args[++i];
+                            OpenShop = true;
+                            break;
+                        case "--take-chest":
+                            TakeChest = true;
+                            break;
+                        case "--take-chest-key" when i + 1 < args.Length:
+                            TakeChestKeys.Add(args[++i]);
+                            break;
+                        case "--action" when i + 1 < args.Length:
+                            Actions.Add(args[++i]);
+                            break;
+                        case "--warp" when i + 3 < args.Length:
+                            WarpLocation = args[++i];
+                            WarpX = int.Parse(args[++i]);
+                            WarpY = int.Parse(args[++i]);
                             break;
                         default:
                             Log.Warn("Client", $"Ignoring unknown argument '{args[i]}'.");

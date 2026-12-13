@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using StardewValley;
+using ValleyRain.Smapi;
 
 namespace ValleyRain.Cli.Tui
 {
@@ -46,6 +47,7 @@ namespace ValleyRain.Cli.Tui
             public IReadOnlyList<PlayerRow> Players { get; init; } = Array.Empty<PlayerRow>();
             public IReadOnlyList<SettingSnapshot> Settings { get; init; } = Array.Empty<SettingSnapshot>();
             public IReadOnlyList<PluginRow> Plugins { get; init; } = Array.Empty<PluginRow>();
+            public IReadOnlyList<ModRow> Mods { get; init; } = Array.Empty<ModRow>();
             public int Online { get; init; }
             public int MaxFarmhands { get; init; }
             public string Calendar { get; init; } = "";
@@ -74,6 +76,27 @@ namespace ValleyRain.Cli.Tui
             public bool IsBundle { get; init; }
             public PluginStatus Status { get; init; }
             public bool LoadingEnabled { get; init; }
+        }
+
+        /// <summary>One installed SMAPI mod, as shown on the dashboard's mod page.</summary>
+        public sealed class ModRow
+        {
+            public string Id { get; init; } = "";
+            public string Name { get; init; } = "";
+            public string Version { get; init; } = "";
+            public string Author { get; init; } = "";
+            public string Description { get; init; } = "";
+            public string Folder { get; init; } = "";
+            public string DirectoryPath { get; init; } = "";
+            public string Error { get; init; } = "";
+            public string Commands { get; init; } = "";
+            public string Dependencies { get; init; } = "";
+            public string Unmet { get; init; } = "";
+            public string ConfigPath { get; init; } = "";
+            public bool HasConfig { get; init; }
+            public bool Loaded { get; init; }
+            public bool Disabled { get; init; }
+            public string Status => Loaded ? "Loaded" : Disabled ? "Disabled" : "Failed";
         }
 
         /// <summary>One top-level key of a plugin's <c>config.json</c>.</summary>
@@ -189,6 +212,7 @@ namespace ValleyRain.Cli.Tui
                 Players = players,
                 Settings = CaptureSettings(),
                 Plugins = CapturePlugins(),
+                Mods = CaptureMods(),
                 Online = SafeOnline(server),
                 MaxFarmhands = maxFarmhands,
                 Calendar = CalendarText(),
@@ -252,6 +276,47 @@ namespace ValleyRain.Cli.Tui
             }
         }
 
+        private static IReadOnlyList<ModRow> CaptureMods()
+        {
+            try
+            {
+                IReadOnlyList<SmapiModInfo> mods = SmapiModManager.Snapshot();
+                var rows = new List<ModRow>(mods.Count);
+                foreach (SmapiModInfo mod in mods)
+                {
+                    SmapiModDependencyInfo[] unmet = mod.Dependencies
+                        .Where(dependency => !dependency.Satisfied)
+                        .ToArray();
+
+                    rows.Add(new ModRow
+                    {
+                        Id = mod.Id,
+                        Name = mod.Name,
+                        Version = mod.Version,
+                        Author = mod.Author,
+                        Description = mod.Description,
+                        Folder = mod.Folder,
+                        DirectoryPath = mod.DirectoryPath,
+                        Error = mod.Error,
+                        Commands = string.Join(", ", mod.Commands),
+                        Dependencies = string.Join(", ", mod.Dependencies.Select(dependency =>
+                            dependency.Spec + (dependency.Satisfied ? "" : "（未满足）"))),
+                        Unmet = string.Join("；", unmet.Select(dependency => $"{dependency.Spec}：{dependency.Problem}")),
+                        ConfigPath = mod.ConfigPath,
+                        HasConfig = mod.HasConfig,
+                        Loaded = mod.Loaded,
+                        Disabled = mod.Disabled
+                    });
+                }
+
+                return rows;
+            }
+            catch
+            {
+                return Array.Empty<ModRow>();
+            }
+        }
+
         /// <summary>Reads the top-level keys of a plugin's <c>config.json</c> for the TUI editor.</summary>
         public static IReadOnlyList<ConfigEntry> ReadPluginConfig(string dataPath)
         {
@@ -278,9 +343,15 @@ namespace ValleyRain.Cli.Tui
         }
 
         /// <summary>Recent log lines emitted under <c>Plugin:&lt;name&gt;</c>.</summary>
-        public static string[] ReadPluginLogs(string pluginName, int max = 400)
+        public static string[] ReadPluginLogs(string pluginName, int max = 400) =>
+            ReadCategoryLogs("Plugin:" + pluginName, max);
+
+        /// <summary>Recent log lines emitted under <c>SMAPI:&lt;id&gt;</c>.</summary>
+        public static string[] ReadModLogs(string modId, int max = 400) =>
+            ReadCategoryLogs("SMAPI:" + modId, max);
+
+        private static string[] ReadCategoryLogs(string category, int max)
         {
-            string category = "Plugin:" + pluginName;
             var lines = new List<string>();
             foreach (LogEntryEventArgs entry in LogsSnapshot())
             {

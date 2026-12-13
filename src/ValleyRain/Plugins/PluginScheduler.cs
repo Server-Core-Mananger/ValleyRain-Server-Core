@@ -129,15 +129,32 @@ namespace ValleyRain
         {
             lock (Sync)
             {
+                bool removed = false;
                 foreach (Guid id in _jobs.Values
                              .Where(job => string.Equals(job.Plugin, plugin, StringComparison.OrdinalIgnoreCase))
                              .Select(job => job.Id)
                              .ToArray())
                 {
                     if (_jobs.Remove(id, out Job? job))
+                    {
                         job.Cancelled = true;
+                        removed = true;
+                    }
                 }
                 _daily.RemoveAll(job => string.Equals(job.Plugin, plugin, StringComparison.OrdinalIgnoreCase));
+
+                // PriorityQueue cannot remove an item in place. Rebuild it so a cancelled job
+                // does not keep its Action (and the plugin's load context) alive until its
+                // original due time — a 5 minute interval would otherwise pin the plugin.
+                if (removed && _queue.Count > 0)
+                {
+                    (Job Element, long Priority)[] remaining = _queue.UnorderedItems
+                        .Where(item => !string.Equals(item.Element.Plugin, plugin, StringComparison.OrdinalIgnoreCase))
+                        .ToArray();
+                    _queue.Clear();
+                    foreach ((Job job, long priority) in remaining)
+                        _queue.Enqueue(job, priority);
+                }
             }
         }
 

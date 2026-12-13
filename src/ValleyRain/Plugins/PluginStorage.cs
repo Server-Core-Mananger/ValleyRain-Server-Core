@@ -50,6 +50,10 @@ namespace ValleyRain
         private Dictionary<string, JsonElement>? _values;
         private bool _dirty;
 
+        // Plugin-owned values use the host mapper so System.Text.Json's process-wide
+        // reflection caches cannot pin the plugin's AssemblyLoadContext across reloads.
+        private readonly PluginJsonSerializer _json = new();
+
         public PluginStorage(string dataDirectory, string pluginName)
         {
             _path = Path.Combine(dataDirectory, "storage.json");
@@ -108,7 +112,7 @@ namespace ValleyRain
 
                 try
                 {
-                    return JsonSerializer.Deserialize<T>(element.GetRawText());
+                    return _json.Deserialize<T>(element.GetRawText());
                 }
                 catch (Exception ex)
                 {
@@ -137,7 +141,8 @@ namespace ValleyRain
 
             lock (_sync)
             {
-                Values[key] = JsonSerializer.SerializeToElement(value);
+                using JsonDocument document = JsonDocument.Parse(_json.Serialize(value, indented: false));
+                Values[key] = document.RootElement.Clone();
                 _dirty = true;
             }
         }

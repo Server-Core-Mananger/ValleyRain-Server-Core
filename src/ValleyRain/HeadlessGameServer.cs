@@ -15,6 +15,7 @@ using StardewValley.Network;
 using StardewValley.Network.Dedicated;
 using StardewValley.Objects;
 using StardewValley.SaveSerialization;
+using ValleyRain.Smapi;
 
 namespace ValleyRain
 {
@@ -37,6 +38,9 @@ namespace ValleyRain
         private readonly Dictionary<long, NetConnection> _peersByFarmer = new();
         private readonly Dictionary<NetConnection, long> _farmersByPeer = new();
         private readonly HashSet<NetConnection> _waitingForAvailabilityLobby = new();
+        private readonly Dictionary<NetConnection, long> _peerLastPacketMs = new();
+        private readonly Dictionary<NetConnection, long> _lobbySinceMs = new();
+        private readonly Dictionary<long, long> _sessionStartedMs = new();
 
         private long _packetsSent;
         private long _packetsReceived;
@@ -105,6 +109,12 @@ namespace ValleyRain
                 ? conn.AverageRoundtripTime / 2f * 1000f
                 : -1f;
 
+        /// <summary>How long the player has been connected in this session, or null when offline.</summary>
+        public TimeSpan? GetSessionDuration(long farmerId) =>
+            _sessionStartedMs.TryGetValue(farmerId, out long startedMs)
+                ? TimeSpan.FromMilliseconds(Environment.TickCount64 - startedMs)
+                : null;
+
         public bool isGameAvailable()
         {
             bool inIntro = Game1.currentMinigame is Intro || Game1.Date.DayOfMonth == 0;
@@ -143,6 +153,11 @@ namespace ValleyRain
             {
                 _packetsReceived++;
                 _bytesReceived += inc.LengthBytes;
+
+                // Track liveness per connection so silent/crashed clients can be cleaned up even
+                // when Lidgren's own timeout has not fired yet.
+                if (inc.SenderConnection != null)
+                    _peerLastPacketMs[inc.SenderConnection] = Environment.TickCount64;
                 try
                 {
                     switch (inc.MessageType)
@@ -181,9 +196,72 @@ namespace ValleyRain
                 _waitingForAvailabilityLobby.Clear();
                 foreach (NetConnection conn in readyConnections)
                 {
+                    _lobbySinceMs.Remove(conn);
                     if (conn.Status == NetConnectionStatus.Connected && !_farmersByPeer.ContainsKey(conn))
                         SendAvailableFarmhandsToConnection(conn);
                 }
+            }
+
+            EnforceConnectionTimeouts();
+        }
+
+        /// <summary>
+        /// Closes connections that never finished joining and reclaims sessions whose client went
+        /// silent (crashed network stack, suspended laptop, dropped Wi-Fi) instead of holding the
+        /// farmhand slot until Lidgren's own timeout fires.
+        /// </summary>
+        private void EnforceConnectionTimeouts()
+        {
+            if (ServerConfig.Current?.Simulation == null)
+                return;
+
+            long nowMs = Environment.TickCount64;
+            int joinTimeoutMs = ServerConfig.Current.Simulation.JoinTimeoutSeconds * 1000;
+            int silenceTimeoutMs = ServerConfig.Current.Simulation.PeerSilenceTimeoutSeconds * 1000;
+
+            if (joinTimeoutMs > 0 && _waitingForAvailabilityLobby.Count > 0)
+            {
+                foreach (NetConnection conn in _waitingForAvailabilityLobby.ToList())
+                {
+                    if (!_lobbySinceMs.TryGetValue(conn, out long since))
+                    {
+                        _lobbySinceMs[conn] = nowMs;
+                        continue;
+                    }
+
+                    if (nowMs - since < joinTimeoutMs)
+                        continue;
+
+                    Log.Warn("Net", $"Closing lobby connection from {conn.RemoteEndPoint?.Address}: no join within {joinTimeoutMs / 1000}s.");
+                    _waitingForAvailabilityLobby.Remove(conn);
+                    _lobbySinceMs.Remove(conn);
+                    try { conn.Disconnect("join timeout"); } catch { }
+                }
+            }
+
+            if (silenceTimeoutMs <= 0)
+                return;
+
+            foreach (var kvp in _peersByFarmer.ToList())
+            {
+                NetConnection conn = kvp.Value;
+                if (conn.Status != NetConnectionStatus.Connected)
+                    continue;
+
+                if (!_peerLastPacketMs.TryGetValue(conn, out long lastMs))
+                {
+                    _peerLastPacketMs[conn] = nowMs;
+                    continue;
+                }
+
+                if (nowMs - lastMs < silenceTimeoutMs)
+                    continue;
+
+                Game1.otherFarmers.TryGetValue(kvp.Key, out Farmer? silentFarmer);
+                Log.Warn("Net",
+                    $"Player '{silentFarmer?.Name ?? kvp.Key.ToString()}' ({kvp.Key}) sent no packets for {silenceTimeoutMs / 1000}s; disconnecting.");
+                _peerLastPacketMs.Remove(conn);
+                try { conn.Disconnect("client timeout"); } catch { }
             }
         }
 
@@ -450,11 +528,14 @@ namespace ValleyRain
             if (status == NetConnectionStatus.Connected)
             {
                 Log.Info("Net", $"Connection established from {inc.SenderEndPoint}.");
+                _peerLastPacketMs[conn] = Environment.TickCount64;
                 SendAvailableFarmhandsToConnection(conn);
             }
             else if (status is NetConnectionStatus.Disconnecting or NetConnectionStatus.Disconnected)
             {
                 _waitingForAvailabilityLobby.Remove(conn);
+                _lobbySinceMs.Remove(conn);
+                _peerLastPacketMs.Remove(conn);
                 HandlePeerDisconnected(conn, reason);
             }
         }
@@ -465,6 +546,7 @@ namespace ValleyRain
             {
                 SendRaw(conn, new OutgoingMessage(MessageIds.ConnectionMessage, Game1.player, "Strings\\UI:Client_WaitForHostAvailability"));
                 _waitingForAvailabilityLobby.Add(conn);
+                _lobbySinceMs.TryAdd(conn, Environment.TickCount64);
                 return;
             }
 
@@ -550,6 +632,14 @@ namespace ValleyRain
             {
                 MockLidgrenMessageUtils.ReadStreamToMessage(stream, incomingMsg);
 
+                ServerEvents.RaisePacketReceived(new PacketReceivedEventArgs
+                {
+                    MessageType = incomingMsg.MessageType,
+                    FarmerId = incomingMsg.FarmerID,
+                    Address = inc.SenderEndPoint?.Address?.ToString() ?? "",
+                    PayloadBytes = Math.Max(0, inc.LengthBits / 8)
+                });
+
                 // Case A: Connection is already an authenticated active player matching FarmerID
                 if (_farmersByPeer.TryGetValue(sender, out long boundFarmerId) && boundFarmerId == incomingMsg.FarmerID)
                 {
@@ -593,6 +683,24 @@ namespace ValleyRain
                 Log.Warn("Join", $"Rejecting join for {id}: server is at MaxFarmhands ({ServerConfig.Current.World.MaxFarmhands}).");
                 SendAvailableFarmhandsToConnection(sender);
                 return;
+            }
+
+            // A client that crashed and reconnects right away would otherwise be rejected as "already
+            // claimed" until Lidgren times the dead connection out. Reclaim silent sessions first.
+            if (_peersByFarmer.TryGetValue(id, out NetConnection? staleConn) &&
+                staleConn.Status == NetConnectionStatus.Connected &&
+                IsSessionStale(staleConn))
+            {
+                Log.Warn("Join", $"Reclaiming stale session of farmhand {id} ({staleConn.RemoteEndPoint?.Address}): " +
+                                 $"no packets for {ServerConfig.Current.Simulation.StaleSessionReclaimMilliseconds}ms.");
+                HandlePeerDisconnected(staleConn, "stale session reclaimed");
+            }
+
+            // Same story for an orphaned farmer left behind by a dropped connection with no live peer.
+            if (!_peersByFarmer.ContainsKey(id) && Game1.otherFarmers.ContainsKey(id) && !mp.isDisconnecting(id))
+            {
+                Log.Warn("Join", $"Clearing orphaned session of farmhand {id} left by a dropped connection.");
+                try { mp.playerDisconnected(id); } catch (Exception ex) { Log.Warn("Join", $"playerDisconnected({id}) threw: {ex.Message}"); }
             }
 
             // CRITICAL: Reject duplicate claims if another client already activated this farmhand!
@@ -653,7 +761,8 @@ namespace ValleyRain
             var joiningEvent = new PlayerJoiningEventArgs
             {
                 PlayerName = joiningFarmer.Name,
-                PlayerId = id
+                PlayerId = id,
+                Address = sender.RemoteEndPoint?.Address?.ToString() ?? ""
             };
             ServerEvents.RaisePlayerJoining(joiningEvent);
             if (joiningEvent.Cancel)
@@ -673,6 +782,9 @@ namespace ValleyRain
             _peersByFarmer[id] = sender;
             _farmersByPeer[sender] = id;
             _waitingForAvailabilityLobby.Remove(sender);
+            _lobbySinceMs.Remove(sender);
+            _peerLastPacketMs[sender] = Environment.TickCount64;
+            _sessionStartedMs[id] = Environment.TickCount64;
             AccessControl.OnJoin(id);
 
             Game1.updateCellarAssignments();
@@ -732,7 +844,11 @@ namespace ValleyRain
             ServerEvents.RaisePlayerJoined(new PlayerEventArgs
             {
                 PlayerName = farmer.Name,
-                PlayerId = farmerId
+                PlayerId = farmerId,
+                Address = _peersByFarmer.TryGetValue(farmerId, out NetConnection? conn) &&
+                          conn.RemoteEndPoint != null
+                    ? conn.RemoteEndPoint.Address.ToString()
+                    : ""
             });
 
             ServerConfig.HostSection host = ServerConfig.Current.Host;
@@ -785,6 +901,16 @@ namespace ValleyRain
                     if (_peersByFarmer.TryGetValue(message.FarmerID, out NetConnection? conn))
                         HandlePeerDisconnected(conn, "client disconnect packet");
                     return; // HandlePeerDisconnected already broadcasts Message 19 to peers.
+
+                case MessageIds.SmapiModMessage:
+                    // SMAPI mod message envelope: deliver to server mods and forward to other SMAPI peers.
+                    SmapiModNetwork.HandleIncomingMessage(message.FarmerID, message.Reader.ReadString());
+                    return;
+
+                case MessageIds.SmapiModContext:
+                    // SMAPI context handshake: records the client's mod list.
+                    SmapiModNetwork.HandleIncomingContext(message.FarmerID, message.Reader.ReadString());
+                    return;
 
                 default:
                     mp.processIncomingMessage(message);
@@ -1047,13 +1173,32 @@ namespace ValleyRain
             }
         }
 
+        /// <summary>
+        /// True when the connection has sent nothing for longer than
+        /// <c>Simulation.StaleSessionReclaimMilliseconds</c>, which means the client is gone and its
+        /// farmhand slot can be handed to a reconnecting client.
+        /// </summary>
+        private bool IsSessionStale(NetConnection conn)
+        {
+            int reclaimMs = ServerConfig.Current.Simulation.StaleSessionReclaimMilliseconds;
+            if (reclaimMs <= 0 || !_peerLastPacketMs.TryGetValue(conn, out long lastMs))
+                return false;
+
+            return Environment.TickCount64 - lastMs >= reclaimMs;
+        }
+
         private void HandlePeerDisconnected(NetConnection conn, string reason)
         {
+            _peerLastPacketMs.Remove(conn);
+            _lobbySinceMs.Remove(conn);
+
             if (!_farmersByPeer.TryGetValue(conn, out long farmerId))
                 return;
 
+            string address = conn.RemoteEndPoint?.Address?.ToString() ?? "";
             _farmersByPeer.Remove(conn);
             _peersByFarmer.Remove(farmerId);
+            _sessionStartedMs.Remove(farmerId);
             AccessControl.OnLeave(farmerId);
 
             Game1.otherFarmers.TryGetValue(farmerId, out Farmer? disconnectedFarmer);
@@ -1089,7 +1234,9 @@ namespace ValleyRain
                 ServerEvents.RaisePlayerLeft(new PlayerEventArgs
                 {
                     PlayerName = disconnectedFarmer.Name,
-                    PlayerId = farmerId
+                    PlayerId = farmerId,
+                    Address = address,
+                    Reason = reason
                 });
 
                 if (ServerConfig.Current.Host.AnnounceJoinLeave)

@@ -9,6 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Compile-time reference only: at runtime the host already has ValleyRain.dll loaded,
          so the plugin folder must contain nothing but the plugin assembly. -->
     <ProjectReference Include="..\..\src\ValleyRain\ValleyRain.csproj">

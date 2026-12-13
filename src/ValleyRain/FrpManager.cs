@@ -107,8 +107,7 @@ namespace ValleyRain
             if (!string.IsNullOrWhiteSpace(configured))
                 return ResolvePath(configured);
 
-            string bundled = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "frp",
-                OperatingSystem.IsWindows() ? "frpc.exe" : "frpc");
+            string bundled = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "frp", "frpc.exe");
             return File.Exists(bundled) ? bundled : "";
         }
 
@@ -190,8 +189,6 @@ namespace ValleyRain
 
                 try
                 {
-                    EnsureExecutablePermission(exe);
-
                     var startInfo = new ProcessStartInfo
                     {
                         FileName = exe,
@@ -256,23 +253,6 @@ namespace ValleyRain
 
                 Log.Info("Frp", message);
                 return true;
-            }
-        }
-
-        private static void EnsureExecutablePermission(string path)
-        {
-            if (OperatingSystem.IsWindows())
-                return;
-
-            try
-            {
-                File.SetUnixFileMode(path,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                    UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                    UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-            }
-            catch
-            {
             }
         }
 

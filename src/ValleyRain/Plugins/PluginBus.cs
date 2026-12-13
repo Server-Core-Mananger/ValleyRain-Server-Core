@@ -143,6 +143,9 @@ namespace ValleyRain
             int delivered = 0;
             foreach (Subscription subscription in targets)
             {
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                long allocStart = GC.GetAllocatedBytesForCurrentThread();
+                bool failed = false;
                 try
                 {
                     subscription.Handler(message);
@@ -150,7 +153,14 @@ namespace ValleyRain
                 }
                 catch (Exception ex)
                 {
+                    failed = true;
                     Log.Error("Plugins", $"Plugin '{subscription.Owner}' threw while handling message on '{channel}'", ex);
+                }
+                finally
+                {
+                    PluginProfiler.Record(subscription.Owner, PluginActivityKind.Message, channel,
+                        System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds, failed,
+                        GC.GetAllocatedBytesForCurrentThread() - allocStart);
                 }
             }
             return delivered;

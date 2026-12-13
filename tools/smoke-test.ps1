@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   ValleyRain smoke regression: build, start the server, run a few commands and assert output.
@@ -85,6 +85,7 @@ $commands = @(
     'web status',
     'web on 24644',
     'web off',
+    'plugins profile',
     'stop'
 )
 
@@ -93,6 +94,7 @@ $required = @(
     'frpc',
     'Access.WhitelistEnabled',
     'WebUI',
+    '插件性能剖析',
     'Goodbye',
     'Saved world'
 )

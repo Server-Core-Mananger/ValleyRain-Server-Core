@@ -19,6 +19,7 @@ namespace ValleyRain
     internal sealed class PluginPackageRuntime
     {
         private int _references;
+        private bool _unloaded;
 
         public PluginPackageRuntime(string packagePath, string stem, PluginManifest manifest, PackageLoadContext context)
         {
@@ -40,11 +41,15 @@ namespace ValleyRain
         {
             if (_references > 0)
                 _references--;
-            if (_references > 0)
+            if (_references > 0 || _unloaded)
                 return;
 
+            _unloaded = true;
             try { Context.Unload(); }
             catch (Exception ex) { Log.Warn("Plugins", $"Could not unload package '{Stem}': {ex.Message}"); }
+
+            // The probe only keeps a weak reference, so it cannot itself pin the context.
+            PluginHost.TrackUnloadedContext(Stem, Context);
         }
     }
 
@@ -126,12 +131,11 @@ namespace ValleyRain
             runtime = null;
             string fileName = Path.GetFileName(packagePath);
             string stem = Path.GetFileNameWithoutExtension(packagePath);
-            var loaded = new List<LoadedPlugin>();
 
+            var assemblies = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             try
             {
                 using ZipArchive zip = ZipFile.OpenRead(packagePath);
-                var assemblies = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
                 foreach (ZipArchiveEntry entry in zip.Entries)
                 {
                     if (entry.Name.Length == 0 || !entry.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
@@ -142,19 +146,103 @@ namespace ValleyRain
                     stream.CopyTo(buffer);
                     assemblies[Path.GetFileNameWithoutExtension(entry.Name)] = buffer.ToArray();
                 }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return new List<LoadedPlugin>();
+            }
 
+            return LoadAssemblies(packagePath, fileName, stem, assemblies, packageDataDirectory, manifest, skipNames,
+                out error, out runtime);
+        }
+
+        /// <summary>
+        /// Development mode: a folder holding <c>plugin.json</c> and one or more DLLs is a
+        /// package, so a freshly built plugin can be loaded without packing a <c>.vsp</c>.
+        /// </summary>
+        public static bool IsDevelopmentPackage(string directory)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+                    return false;
+                if (!File.Exists(Path.Combine(directory, "plugin.json")))
+                    return false;
+                return Directory.EnumerateFiles(directory, "*.dll", SearchOption.TopDirectoryOnly).Any();
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Loads a package from a development folder (dll files at its root).</summary>
+        public static List<LoadedPlugin> LoadAllFromDirectory(
+            string directory,
+            string packageDataDirectory,
+            PluginManifest manifest,
+            ISet<string>? skipNames,
+            out string? error,
+            out PluginPackageRuntime? runtime)
+        {
+            error = null;
+            runtime = null;
+            string stem = new DirectoryInfo(directory).Name;
+
+            var assemblies = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (string dll in Directory.EnumerateFiles(directory, "*.dll", SearchOption.TopDirectoryOnly))
+                    assemblies[Path.GetFileNameWithoutExtension(dll)] = File.ReadAllBytes(dll);
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return new List<LoadedPlugin>();
+            }
+
+            return LoadAssemblies(directory, stem, stem, assemblies, packageDataDirectory, manifest, skipNames,
+                out error, out runtime);
+        }
+
+        private static List<LoadedPlugin> LoadAssemblies(
+            string sourcePath,
+            string sourceLabel,
+            string stem,
+            Dictionary<string, byte[]> assemblies,
+            string packageDataDirectory,
+            PluginManifest manifest,
+            ISet<string>? skipNames,
+            out string? error,
+            out PluginPackageRuntime? runtime)
+        {
+            error = null;
+            runtime = null;
+            var loaded = new List<LoadedPlugin>();
+
+            try
+            {
                 if (assemblies.Count == 0)
                 {
                     error = "插件包中没有 DLL";
                     return loaded;
                 }
 
-                var context = new PackageLoadContext(fileName, assemblies);
+                var context = new PackageLoadContext(sourceLabel, assemblies);
                 var types = new List<Type>();
                 foreach (var pair in assemblies)
                 {
                     if (HostAssemblies.Contains(pair.Key))
                         continue;
+
+                    // 共享契约已由 plugins/.shared 提供：包内同名副本必须跳过，否则会先在
+                    // 本包上下文里载入一份私有副本，类型标识就与其它插件不一致了。
+                    if (SharedContractHost.Provides(pair.Key))
+                    {
+                        Log.Debug("Plugins", $"{sourceLabel}: '{pair.Key}.dll' 由 plugins/.shared 提供，忽略包内副本。");
+                        continue;
+                    }
 
                     try
                     {
@@ -163,7 +251,7 @@ namespace ValleyRain
                     }
                     catch (Exception ex)
                     {
-                        Log.Warn("Plugins", $"{fileName}: could not load '{pair.Key}.dll': {ex.Message}");
+                        Log.Warn("Plugins", $"{sourceLabel}: could not load '{pair.Key}.dll': {ex.Message}");
                     }
                 }
 
@@ -192,7 +280,7 @@ namespace ValleyRain
                             string.Equals(candidate.FullName, entry.EntryType, StringComparison.Ordinal));
                         if (type == null)
                         {
-                            Log.Warn("Plugins", $"{fileName}: 找不到入口类型 '{entry.EntryType}'，跳过该子插件。");
+                            Log.Warn("Plugins", $"{sourceLabel}: 找不到入口类型 '{entry.EntryType}'，跳过该子插件。");
                             continue;
                         }
 
@@ -230,7 +318,7 @@ namespace ValleyRain
                     return loaded;
                 }
 
-                runtime = new PluginPackageRuntime(packagePath, stem, manifest, context);
+                runtime = new PluginPackageRuntime(sourcePath, stem, manifest, context);
                 bool single = !manifest.IsBundle;
                 foreach ((Type type, PluginManifest effective) in resolved)
                 {
@@ -253,7 +341,7 @@ namespace ValleyRain
                         Version = string.IsNullOrWhiteSpace(effective.Version) ? instance.Version : effective.Version,
                         Author = string.IsNullOrWhiteSpace(effective.Author) ? instance.Author : effective.Author,
                         DirectoryName = stem,
-                        SourcePath = packagePath,
+                        SourcePath = sourcePath,
                         Manifest = effective,
                         Instance = instance,
                         Runtime = runtime,
@@ -323,6 +411,10 @@ namespace ValleyRain
                 if (string.Equals(loaded.GetName().Name, assemblyName.Name, StringComparison.OrdinalIgnoreCase))
                     return loaded;
             }
+
+            // 共享契约优先于包内副本：同一份契约在所有插件包里必须是同一个 Type。
+            if (SharedContractHost.TryGetAssembly(assemblyName.Name, out Assembly? shared))
+                return shared;
 
             if (assemblyName.Name != null && _assemblies.TryGetValue(assemblyName.Name, out byte[]? bytes))
                 return LoadFromBytes(bytes);

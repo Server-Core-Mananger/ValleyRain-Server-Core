@@ -9,6 +9,8 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Buildings;
+using StardewValley.Locations;
 
 namespace ValleyRain
 {
@@ -83,6 +85,24 @@ namespace ValleyRain
                     : ServerChat.FormatPlaceholders(ServerConfig.Current.Host.Motd, null, ctx.Server))));
 
             CommandRegistry.Register(new ServerCommand(
+                name: "menu",
+                usage: "menu <next|prev|confirm|cancel|status>",
+                description: "操作当前打开的箱子选择菜单（游戏内输入 /menu ...）。",
+                handler: ctx =>
+                {
+                    string action = ctx.Arguments.Length > 0 ? ctx.Arguments[0] : "";
+                    if (action.Length == 0)
+                    {
+                        ctx.Output.Write("用法：/menu <next|prev|confirm|cancel|status>");
+                        return;
+                    }
+
+                    string? reply = PluginChestMenus.HandleChatAction(ctx.SenderName, ctx.SenderId, action);
+                    if (reply != null)
+                        ctx.Output.Write(reply);
+                }));
+
+            CommandRegistry.Register(new ServerCommand(
                 name: "version",
                 usage: "version",
                 description: "显示服务端版本与协议版本。",
@@ -129,6 +149,72 @@ namespace ValleyRain
                 usage: "backup [now|list|verify <文件名>|restore <文件名>]",
                 description: "备份当前世界、列出/校验备份，或把备份恢复到新的世界目录。",
                 handler: BackupCommand,
+                permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "savecheck",
+                usage: "savecheck",
+                description: "只读检查当前世界存档的完整性、农工位与备份情况。",
+                handler: SaveCheckCommand,
+                permission: CommandPermission.Operator,
+                aliases: new[] { "savedoctor" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "weather",
+                usage: "weather [today|tomorrow] <sun|rain|storm|wind|snow|greenrain>",
+                description: "查看或修改今天的天气，或设置明天的天气。",
+                handler: WeatherCommand,
+                permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "festival",
+                usage: "festival info",
+                description: "查看今天的节日信息（名称、地点、起止时间）。",
+                handler: FestivalCommand,
+                permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "event",
+                usage: "event end",
+                description: "强制收尾当前卡住的剧情事件。",
+                handler: EventCommand,
+                permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "mail",
+                usage: "mail <player> <邮件ID>",
+                description: "给玩家寄一封邮件（明天送达，不含附件）。",
+                handler: MailCommand,
+                permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "quest",
+                usage: "quest <player> <add|remove> <任务ID> | quest <player> list",
+                description: "查看、添加或移除玩家任务。",
+                handler: QuestCommand,
+                permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "achievement",
+                usage: "achievement <player> <成就ID|all>",
+                description: "解锁玩家成就（all 表示全部）。",
+                handler: AchievementCommand,
+                permission: CommandPermission.Operator,
+                aliases: new[] { "achievements" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "animal",
+                usage: "animal [list|remove <#序号>]",
+                description: "列出农场动物，或按序号移除一只动物。",
+                handler: AnimalCommand,
+                permission: CommandPermission.Operator,
+                aliases: new[] { "animals" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "crop",
+                usage: "crop clear [地图名]",
+                description: "清除指定地图（默认全部）上的所有作物。",
+                handler: CropCommand,
                 permission: CommandPermission.Operator));
 
             CommandRegistry.Register(new ServerCommand(
@@ -181,6 +267,22 @@ namespace ValleyRain
                 description: "以服务器身份向所有玩家广播消息。",
                 handler: SayCommand,
                 permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "announce",
+                usage: "announce <message> | announce @<player> <message>",
+                description: "以屏幕 HUD 提示向所有（或指定）玩家广播，不依赖聊天框与任何模组。",
+                handler: BroadcastCommand,
+                permission: CommandPermission.Operator,
+                aliases: new[] { "bc", "hud" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "msg",
+                usage: "msg <player> <message>",
+                description: "向指定玩家发送私聊消息。",
+                handler: MsgCommand,
+                permission: CommandPermission.Operator,
+                aliases: new[] { "pm", "whisper" }));
 
             CommandRegistry.Register(new ServerCommand(
                 name: "kick",
@@ -281,8 +383,23 @@ namespace ValleyRain
                 permission: CommandPermission.Operator));
 
             CommandRegistry.Register(new ServerCommand(
+                name: "buildperm",
+                usage: "buildperm [on|owned|off]",
+                description: "查看或设置农工移动建筑权限（默认 on）。",
+                handler: BuildPermCommand,
+                permission: CommandPermission.Operator));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "demolish",
+                usage: "demolish [list|<#序号>|<x,y>] [--force]",
+                description: "列出农场建筑，或在控制台安全拆除指定建筑。",
+                handler: DemolishCommand,
+                permission: CommandPermission.Operator,
+                aliases: new[] { "buildings" }));
+
+            CommandRegistry.Register(new ServerCommand(
                 name: "plugins",
-                usage: "plugins [list|install <包路径|URL|名字>|update <名字|all>|check-updates|reload <名字|all>|enable/disable <名字>|config <名字>|info <名字>|stats|perm [list|check <玩家>|grant <玩家> <节点>|revoke <玩家> <节点>]|doctor|search [关键词]|repo ...|delete <名字> confirm]",
+                usage: "plugins [list|install <包路径|URL|名字>|update <名字|all>|upgrade [名字|all]|check-updates|reload <名字|all>|enable/disable <名字>|config <名字>|info <名字>|stats|profile [top 数量|on|off|reset|baseline [clear]]|perm [...|temp|group|providers]|deps [名字]|doctor|selftest [名字]|search [关键词]|repo ...|history <名字>|rollback <名字> [#序号|版本]|preview <路径|URL>|delete <名字> confirm]",
                 description: "查看 / 在线安装 / 更新 / 热重载 / 启用 / 禁用 / 配置 / 统计 / 搜索 / 删除插件。",
                 handler: PluginsCommand,
                 permission: CommandPermission.Operator));
@@ -330,6 +447,26 @@ namespace ValleyRain
                 },
                 permission: CommandPermission.Operator,
                 aliases: new[] { "shutdown", "quit" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "restart",
+                usage: "restart",
+                description: "保存世界并重启服务端（Watchdog 或自拉起）。",
+                handler: ctx =>
+                {
+                    ctx.Output.Write("正在保存并重启服务器...");
+                    RequestRestart($"the restart command ({ctx.SenderName})");
+                },
+                permission: CommandPermission.Operator,
+                aliases: new[] { "reboot" }));
+
+            CommandRegistry.Register(new ServerCommand(
+                name: "service",
+                usage: "service [status|install]",
+                description: "查看或生成开机自启的计划任务 / systemd 单元脚本。",
+                handler: ServiceCommand,
+                permission: CommandPermission.Operator,
+                scope: CommandScope.ConsoleOnly));
         }
 
         // ------------------------------------------------------------------ dispatch
@@ -491,7 +628,11 @@ namespace ValleyRain
             string tile = $"{(int)(farmer.Position.X / 64f)},{(int)(farmer.Position.Y / 64f)}";
             int money = Game1.player.team.GetIndividualMoney(farmer);
             float ping = context.Server.getPingToClient(id);
-            context.Output.Write($"{farmer.Name}｜位置 {location} ({tile})｜金钱 {money:N0}g｜体力 {farmer.stamina:0}/{farmer.MaxStamina}｜延迟 {ping:0}ms｜ID {id}");
+            TimeSpan? session = context.Server.GetSessionDuration(id);
+            string onlineText = session == null
+                ? "在线 --"
+                : $"在线 {(session.Value.TotalHours >= 1 ? $"{(int)session.Value.TotalHours}h{session.Value.Minutes:00}m" : $"{(int)session.Value.TotalMinutes}m")}";
+            context.Output.Write($"{farmer.Name}｜位置 {location} ({tile})｜金钱 {money:N0}g｜体力 {farmer.stamina:0}/{farmer.MaxStamina}｜延迟 {ping:0}ms｜{onlineText}｜ID {id}");
         }
 
         private static void StatusCommand(CommandContext context)
@@ -721,6 +862,106 @@ namespace ValleyRain
             context.Output.Write("已广播。");
         }
 
+        /// <summary>
+        /// Sends a HUD notification (protocol message 21) so the text appears on screen instead of
+        /// only in the chat log. Accepts <c>@&lt;player&gt;</c> for a single recipient and <c>@a</c>
+        /// for everyone.
+        /// </summary>
+        private static void BroadcastCommand(CommandContext context)
+        {
+            string[] args = context.Arguments;
+            if (args.Length == 0)
+            {
+                context.Output.WriteError("用法：announce <message> | announce @<player> <message>");
+                return;
+            }
+
+            List<Farmer> targets;
+            int firstMessageArg = 0;
+
+            if (args[0].StartsWith("@", StringComparison.Ordinal) &&
+                !args[0].Equals("@a", StringComparison.OrdinalIgnoreCase))
+            {
+                string targetName = args[0][1..].Trim();
+                if (targetName.Length == 0 || args.Length < 2)
+                {
+                    context.Output.WriteError("用法：announce @<player> <message>");
+                    return;
+                }
+
+                if (!TryFindOnlineFarmer(context.Server, targetName, context.SenderId, out _, out Farmer? farmer) ||
+                    farmer == null ||
+                    !context.Server.ActivePeers.ContainsKey(farmer.UniqueMultiplayerID))
+                {
+                    context.Output.WriteError($"找不到在线玩家 '{targetName}'。");
+                    return;
+                }
+
+                targets = new List<Farmer> { farmer };
+                firstMessageArg = 1;
+            }
+            else
+            {
+                if (args[0].Equals("@a", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (args.Length < 2)
+                    {
+                        context.Output.WriteError("用法：announce @a <message>");
+                        return;
+                    }
+                    firstMessageArg = 1;
+                }
+
+                targets = Game1.otherFarmers.Values
+                    .Where(farmer => farmer != null &&
+                                     farmer.UniqueMultiplayerID != Game1.player.UniqueMultiplayerID &&
+                                     context.Server.ActivePeers.ContainsKey(farmer.UniqueMultiplayerID))
+                    .ToList();
+            }
+
+            string text = string.Join(" ", args[firstMessageArg..]).Trim();
+            if (text.Length == 0)
+            {
+                context.Output.WriteError("广播内容不能为空。");
+                return;
+            }
+
+            if (targets.Count == 0)
+            {
+                context.Output.WriteError("当前没有在线玩家。");
+                return;
+            }
+
+            foreach (Farmer target in targets)
+                ServerChat.SendHud(context.Server, target.UniqueMultiplayerID, text);
+
+            Log.Info("Chat", $"HUD broadcast -> {targets.Count} player(s): {text}");
+            context.Output.Write($"已向 {targets.Count} 名玩家发送屏幕提示。");
+        }
+
+        private static void MsgCommand(CommandContext context)
+        {
+            if (context.Arguments.Length < 2 ||
+                !TryFindOnlineFarmer(context.Server, context.Arguments[0], context.SenderId, out long id, out Farmer? farmer))
+            {
+                context.Output.WriteError("用法：msg <player> <message>");
+                return;
+            }
+
+            string text = context.ArgumentsText.Trim();
+            int split = text.IndexOf(' ');
+            string message = split >= 0 ? text[(split + 1)..].Trim() : "";
+            if (message.Length == 0)
+            {
+                context.Output.WriteError("用法：msg <player> <message>");
+                return;
+            }
+
+            ServerChat.SendTo(id, message);
+            Log.Info("Chat", $"[私聊 -> {farmer?.Name ?? id.ToString()}] {message}");
+            context.Output.Write($"已发送给 {farmer?.Name ?? id.ToString()}。");
+        }
+
         // ------------------------------------------------------------------ moderation
 
         private static void KickCommand(CommandContext context)
@@ -790,6 +1031,29 @@ namespace ValleyRain
             context.Output.Write($"已封禁 {Game1.bannedUsers.Count} 个 IP：");
             foreach (var kvp in Game1.bannedUsers)
                 context.Output.Write($"  {kvp.Key}（{kvp.Value}）");
+        }
+
+        private static void ServiceCommand(CommandContext context)
+        {
+            string sub = context.Arguments.Length == 0 ? "status" : context.Arguments[0].ToLowerInvariant();
+
+            switch (sub)
+            {
+                case "status":
+                    context.Output.Write(ServiceInstaller.StatusText());
+                    return;
+
+                case "install":
+                    if (ServiceInstaller.Install(out string message))
+                        context.Output.Write(message);
+                    else
+                        context.Output.WriteError(message);
+                    return;
+
+                default:
+                    context.Output.WriteError("用法：service [status|install]");
+                    return;
+            }
         }
 
         private static void WebCommand(CommandContext context)
@@ -1006,6 +1270,225 @@ namespace ValleyRain
                     }
                 });
             });
+        }
+
+        /// <summary>Resolves an online player first, then a saved farmhand slot (works while offline).</summary>
+        private static bool TryResolveAdminTarget(HeadlessGameServer server, string name, long senderId, out Farmer? farmer)
+        {
+            if (TryFindOnlineFarmer(server, name, senderId, out _, out farmer) && farmer != null)
+                return true;
+
+            farmer = null;
+            if (string.IsNullOrWhiteSpace(name))
+                return false;
+
+            foreach (var reference in Game1.netWorldState.Value.farmhandData.FieldDict.Values)
+            {
+                Farmer? candidate = reference.Value;
+                if (candidate == null)
+                    continue;
+                if (string.Equals(candidate.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    farmer = candidate;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void WeatherCommand(CommandContext context)
+        {
+            if (context.Arguments.Length == 0)
+            {
+                string current = Game1.netWorldState.Value.GetWeatherForLocation("Default").Weather ?? Game1.weather_sunny;
+                context.Output.Write($"当前天气：{ServerAdminActions.DisplayWeather(current)}");
+                context.Output.Write("用法：weather [today|tomorrow] <sun|rain|storm|wind|snow|greenrain>");
+                return;
+            }
+
+            bool tomorrow = false;
+            int weatherIndex = 0;
+            if (context.Arguments[0].Equals("tomorrow", StringComparison.OrdinalIgnoreCase))
+            {
+                tomorrow = true;
+                weatherIndex = 1;
+            }
+            else if (context.Arguments[0].Equals("today", StringComparison.OrdinalIgnoreCase))
+            {
+                weatherIndex = 1;
+            }
+
+            if (context.Arguments.Length <= weatherIndex)
+            {
+                context.Output.WriteError("用法：weather [today|tomorrow] <sun|rain|storm|wind|snow|greenrain>");
+                return;
+            }
+
+            string message = ServerAdminActions.SetWeather(context.Arguments[weatherIndex], tomorrow);
+            Log.Info("World", message);
+            context.Output.Write(message);
+        }
+
+        private static void FestivalCommand(CommandContext context)
+        {
+            if (!HeadlessEventCoordinator.IsFestivalDay)
+            {
+                context.Output.Write("今天不是节日。");
+                return;
+            }
+
+            context.Output.Write($"今天是 {HeadlessEventCoordinator.TodaysFestivalName}：地点 {Game1.whereIsTodaysFest}，" +
+                                 $"时间 {HeadlessEventCoordinator.FestivalStartTime:0000}-{HeadlessEventCoordinator.FestivalEndTime:0000}。");
+        }
+
+        private static void EventCommand(CommandContext context)
+        {
+            string sub = context.Arguments.Length > 0 ? context.Arguments[0].ToLowerInvariant() : "";
+            if (sub != "end")
+            {
+                context.Output.WriteError("用法：event end（强制结束当前剧情事件）");
+                return;
+            }
+
+            if (HeadlessEventCoordinator.ForceEndCurrentEvent(out string message))
+                context.Output.Write(message);
+            else
+                context.Output.WriteError(message);
+        }
+
+        private static void MailCommand(CommandContext context)
+        {
+            if (context.Arguments.Length < 2 ||
+                !TryResolveAdminTarget(context.Server, context.Arguments[0], context.SenderId, out Farmer? farmer) ||
+                farmer == null)
+            {
+                context.Output.WriteError("用法：mail <player> <邮件ID>");
+                return;
+            }
+
+            context.Output.Write(ServerAdminActions.SendMail(farmer, context.Arguments[1]));
+        }
+
+        private static void QuestCommand(CommandContext context)
+        {
+            if (context.Arguments.Length < 2 ||
+                !TryResolveAdminTarget(context.Server, context.Arguments[0], context.SenderId, out Farmer? farmer) ||
+                farmer == null)
+            {
+                context.Output.WriteError("用法：quest <player> <add|remove> <任务ID> | quest <player> list");
+                return;
+            }
+
+            string action = context.Arguments[1].ToLowerInvariant();
+            if (action == "list")
+            {
+                IReadOnlyList<string> lines = ServerAdminActions.ListQuests(farmer);
+                context.Output.Write($"{farmer.Name} 的任务（{lines.Count}）：");
+                if (lines.Count == 0)
+                    context.Output.Write("  （空）");
+                else
+                    foreach (string line in lines)
+                        context.Output.Write(line);
+                return;
+            }
+
+            if (context.Arguments.Length < 3)
+            {
+                context.Output.WriteError("用法：quest <player> <add|remove> <任务ID>");
+                return;
+            }
+
+            switch (action)
+            {
+                case "add":
+                    context.Output.Write(ServerAdminActions.AddQuest(farmer, context.Arguments[2]));
+                    return;
+                case "remove":
+                    context.Output.Write(ServerAdminActions.RemoveQuest(farmer, context.Arguments[2]));
+                    return;
+                default:
+                    context.Output.WriteError("用法：quest <player> <add|remove> <任务ID> | quest <player> list");
+                    return;
+            }
+        }
+
+        private static void AchievementCommand(CommandContext context)
+        {
+            if (context.Arguments.Length < 2 ||
+                !TryResolveAdminTarget(context.Server, context.Arguments[0], context.SenderId, out Farmer? farmer) ||
+                farmer == null)
+            {
+                context.Output.WriteError("用法：achievement <player> <成就ID|all>");
+                return;
+            }
+
+            context.Output.Write(ServerAdminActions.UnlockAchievement(farmer, context.Arguments[1]));
+        }
+
+        private static void AnimalCommand(CommandContext context)
+        {
+            string sub = context.Arguments.Length > 0 ? context.Arguments[0].ToLowerInvariant() : "list";
+
+            if (sub is "list" or "")
+            {
+                IReadOnlyList<string> lines = ServerAdminActions.ListAnimals();
+                context.Output.Write($"农场动物（{lines.Count}）：");
+                if (lines.Count == 0)
+                    context.Output.Write("  （空）");
+                else
+                    foreach (string line in lines)
+                        context.Output.Write(line);
+                return;
+            }
+
+            if (sub == "remove")
+            {
+                if (context.Arguments.Length < 2 || !int.TryParse(context.Arguments[1].TrimStart('#'), out int index))
+                {
+                    context.Output.WriteError("用法：animal remove <#序号>");
+                    return;
+                }
+
+                string message = ServerAdminActions.RemoveAnimal(index);
+                if (message.StartsWith("已移除", StringComparison.Ordinal))
+                    context.Output.Write(message);
+                else
+                    context.Output.WriteError(message);
+                return;
+            }
+
+            context.Output.WriteError("用法：animal [list|remove <#序号>]");
+        }
+
+        private static void CropCommand(CommandContext context)
+        {
+            string sub = context.Arguments.Length > 0 ? context.Arguments[0].ToLowerInvariant() : "";
+            if (sub != "clear")
+            {
+                context.Output.WriteError("用法：crop clear [地图名]");
+                return;
+            }
+
+            string? location = context.Arguments.Length > 1 ? context.Arguments[1] : null;
+            int removed = ServerAdminActions.ClearCrops(location);
+            Log.Info("World", $"清除作物：{removed} 处（地图={location ?? "全部"}）。");
+            context.Output.Write($"已清除 {removed} 处作物。");
+        }
+
+        private static void SaveCheckCommand(CommandContext context)
+        {
+            SaveHealthCheck.Report report = SaveHealthCheck.Inspect();
+            foreach (string line in SaveHealthCheck.Format(report))
+            {
+                if (line.StartsWith("  ✗", StringComparison.Ordinal))
+                    context.Output.WriteError(line.Trim());
+                else
+                    context.Output.Write(line);
+            }
+
+            Log.Info("Save", $"存档体检 '{report.WorldFolder}'：" +
+                             (report.Healthy ? "健康" : $"{report.Failures.Count} 个问题") +
+                             (report.Warnings.Count > 0 ? $"，{report.Warnings.Count} 项警告" : "") + "。");
         }
 
         private static void BackupCommand(CommandContext context)
@@ -1331,23 +1814,17 @@ namespace ValleyRain
                 return;
             }
 
-            Item? item = ItemRegistry.Create(itemId, count, 0, true);
-            if (item == null)
+            string? giveError = PluginGameActions.GiveItem(farmer, itemId, count);
+            if (giveError != null)
             {
-                context.Output.WriteError($"未知物品 ID：{itemId}。");
+                context.Output.WriteError(giveError);
                 return;
             }
 
-            Item? leftover = farmer.addItemToInventory(item);
-            if (leftover != null && leftover.Stack > 0)
-            {
-                Game1.createItemDebris(leftover, farmer.Position, -1, farmer.currentLocation);
-                context.Output.Write($"{farmer.Name} 背包已满，{leftover.DisplayName} 掉落在脚下。");
-            }
-            else
-            {
-                context.Output.Write($"已给予 {farmer.Name} {count}x {item.DisplayName}。");
-            }
+            bool remote = Game1.player == null || farmer.UniqueMultiplayerID != Game1.player.UniqueMultiplayerID;
+            context.Output.Write(remote
+                ? $"已向 {farmer.Name} 发放 {count}x {itemId}（远端玩家：物品掉在脚下，客户端自动拾取）。"
+                : $"已给予 {farmer.Name} {count}x {itemId}。");
             Log.Info("Commands", $"{context.SenderName} gave {count}x {itemId} to {farmer.Name} ({id}).");
         }
 
@@ -1437,6 +1914,89 @@ namespace ValleyRain
             context.Output.Write($"团队金币已设置为 {amount:N0}g。");
         }
 
+        private static void BuildPermCommand(CommandContext context)
+        {
+            FarmerTeam? team = Game1.player?.team;
+            if (team == null)
+            {
+                context.Output.WriteError("团队数据尚未初始化。");
+                return;
+            }
+
+            if (context.Arguments.Length == 0)
+            {
+                context.Output.Write($"当前建筑移动权限：{BuildingPermissionManager.FormatPermission(team.farmhandsCanMoveBuildings.Value)}");
+                return;
+            }
+
+            if (!BuildingPermissionManager.TryParsePermission(context.Arguments[0], out FarmerTeam.RemoteBuildingPermissions mode))
+            {
+                context.Output.WriteError("用法：buildperm <on|owned|off>");
+                return;
+            }
+
+            BuildingPermissionManager.SetPermission(mode);
+            Log.Info("Commands", $"建筑移动权限 -> {mode}。");
+            context.Output.Write($"建筑移动权限已设为 {BuildingPermissionManager.FormatPermission(mode)}。");
+        }
+
+        private static void DemolishCommand(CommandContext context)
+        {
+            Farm? farm = Game1.getFarm();
+            if (farm == null)
+            {
+                context.Output.WriteError("农场尚未加载。");
+                return;
+            }
+
+            string[] args = context.Arguments;
+            if (args.Length == 0 || args[0].Equals("list", StringComparison.OrdinalIgnoreCase))
+            {
+                List<Building> list = farm.buildings.ToList();
+                context.Output.Write($"农场建筑（{list.Count}）：");
+                if (list.Count == 0)
+                {
+                    context.Output.Write("  （空）");
+                    return;
+                }
+
+                for (int i = 0; i < list.Count; i++)
+                {
+                    Building building = list[i];
+                    string owner = "-";
+                    if (building.GetIndoors() is Cabin cabin && cabin.HasOwner && cabin.owner != null && cabin.owner.isCustomized.Value)
+                        owner = $"{cabin.owner.Name} ({cabin.OwnerId})";
+                    else if (building.owner.Value != 0)
+                        owner = Game1.GetPlayer(building.owner.Value)?.Name ?? building.owner.Value.ToString();
+
+                    context.Output.Write($"  #{i + 1} {BuildingPermissionManager.DescribeBuilding(building)} 主人={owner}");
+                }
+                return;
+            }
+
+            bool force = args.Any(arg => arg.Equals("--force", StringComparison.OrdinalIgnoreCase));
+            string selector = string.Join(" ", args.Where(arg => !arg.Equals("--force", StringComparison.OrdinalIgnoreCase)));
+            if (!BuildingPermissionManager.TrySelectBuilding(farm, selector, out Building? target, out string error) || target == null)
+            {
+                context.Output.WriteError(error);
+                return;
+            }
+
+            if (!BuildingPermissionManager.TryDemolishBuildingAuthoritatively(
+                    farm,
+                    target,
+                    allowCustomizedCabin: force,
+                    out string summary,
+                    out string? demolishError))
+            {
+                context.Output.WriteError($"无法拆除：{demolishError}");
+                return;
+            }
+
+            Log.Info("Commands", $"已拆除建筑：{summary}");
+            context.Output.Write($"已拆除：{summary}");
+        }
+
         private static void PluginsCommand(CommandContext context)
         {
             string sub = context.Arguments.Length > 0 ? context.Arguments[0].ToLowerInvariant() : "";
@@ -1490,9 +2050,24 @@ namespace ValleyRain
                     PluginStats(context, name);
                     return;
 
+                case "profile":
+                case "profiler":
+                    PluginProfileCommand(context);
+                    return;
+
                 case "doctor":
                 case "diagnostics":
                     PluginDoctor(context);
+                    return;
+
+                case "deps":
+                case "dependencies":
+                    PluginDependencyCommand(context, name);
+                    return;
+
+                case "selftest":
+                case "test":
+                    PluginSelfTest(context, name);
                     return;
 
                 case "search":
@@ -1507,6 +2082,22 @@ namespace ValleyRain
 
                 case "update":
                     UpdatePlugins(context, name);
+                    return;
+
+                case "upgrade":
+                    PluginUpgrade(context, name);
+                    return;
+
+                case "history":
+                    PluginHistory(context, name);
+                    return;
+
+                case "rollback":
+                    PluginRollback(context, name, context.Arguments.Length > 2 ? context.Arguments[2] : null);
+                    return;
+
+                case "preview":
+                    PluginPreview(context, name);
                     return;
 
                 case "check-updates":
@@ -1549,7 +2140,7 @@ namespace ValleyRain
                     return;
 
                 default:
-                    context.Output.WriteError("用法：plugins [list | install <包路径|URL|名字> | update <名字|all> | check-updates | reload <名字|all> | enable/disable <名字> | config <名字> [get|set|unset] | info <名字> | stats [名字] | doctor | search [关键词] | repo list|add|remove | delete <名字> confirm]");
+                    context.Output.WriteError("用法：plugins [list | install <包路径|URL|名字> | update <名字|all> | upgrade [名字|all] | check-updates | reload <名字|all> | enable/disable <名字> | config <名字> [get|set|unset] | info <名字> | stats [名字] | profile [top 数量|on|off|reset|baseline [clear]] | perm [...] | deps [名字] | doctor | selftest [名字] | search [关键词] | repo list|add|remove | delete <名字> confirm]");
                     return;
             }
         }
@@ -1710,43 +2301,249 @@ namespace ValleyRain
                     lines.Add($"{target.Name}: v{target.Version} -> v{info.Version}");
                 }
 
-                Program.RunOnMainThread(() =>
+                Program.RunOnMainThread(() => ApplyDownloadedUpdates(lines, pending, output));
+            });
+        }
+
+        /// <summary>
+        /// Replaces downloaded packages on the simulation thread and reloads them; a package that
+        /// fails to load is rolled back to the previous file so a broken update never sticks.
+        /// </summary>
+        private static void ApplyDownloadedUpdates(
+            List<string> lines,
+            List<(string Stem, string Temp, string Version)> pending,
+            ICommandOutput output)
+        {
+            foreach ((string stem, string temp, string version) in pending)
+            {
+                string? replaceError = PluginHost.ReplacePackage(ServerConfig.Current, stem, temp, out string? backup);
+                PluginInstaller.TryDelete(temp);
+                if (replaceError != null)
                 {
-                    foreach ((string stem, string temp, string version) in pending)
+                    lines.Add($"{stem}: {replaceError}");
+                    continue;
+                }
+
+                string? loadError = PluginHost.LoadInstalled(ServerConfig.Current, stem);
+                if (loadError == null)
+                {
+                    if (backup != null)
+                        PluginInstaller.TryDelete(backup);
+                    continue;
+                }
+
+                if (PluginHost.RestorePackage(stem, backup))
+                {
+                    string? rollbackError = PluginHost.LoadInstalled(ServerConfig.Current, stem);
+                    lines.Add(rollbackError == null
+                        ? $"{stem}: v{version} 加载失败，已回滚到旧版本。"
+                        : $"{stem}: v{version} 加载失败，回滚后旧版本仍加载失败：{rollbackError}");
+                }
+                else
+                {
+                    lines.Add($"{stem}: 已下载 v{version} 但加载失败：{loadError}");
+                }
+            }
+
+            foreach (string line in lines)
+                output.Write(line);
+            output.Write(pending.Count == 0 ? "没有需要更新的插件。" : $"更新完成：{pending.Count} 个包已替换并重载。");
+        }
+
+        /// <summary>
+        /// Updates installed packages from the configured repositories (<c>plugins/repositories.json</c>),
+        /// which covers plugins that do not declare a manifest <c>updateUrl</c>.
+        /// </summary>
+        private static void PluginHistory(CommandContext context, string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                context.Output.WriteError("用法：plugins history <插件名>");
+                return;
+            }
+
+            IReadOnlyList<PluginHost.PackageHistoryEntry> history = PluginHost.ListPackageHistory(name);
+            if (history.Count == 0)
+            {
+                context.Output.Write($"'{name}' 没有历史版本（只会在 update/upgrade 覆盖前自动归档）。");
+                return;
+            }
+
+            context.Output.Write($"'{name}' 的历史版本（{history.Count}，新→旧）：");
+            foreach (PluginHost.PackageHistoryEntry entry in history)
+            {
+                context.Output.Write($"  #{entry.Index} v{entry.Version} {entry.FileName}（{entry.CreatedLocal:yyyy-MM-dd HH:mm:ss}）");
+            }
+        }
+
+        private static void PluginRollback(CommandContext context, string? name, string? selector)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                context.Output.WriteError("用法：plugins rollback <插件名> [#序号|版本]");
+                return;
+            }
+
+            string? stem = PluginHost.RollbackPackage(name, selector, out string message);
+            if (stem == null)
+            {
+                context.Output.WriteError(message);
+                return;
+            }
+
+            context.Output.Write(message);
+
+            string? reloadError = PluginHost.Reload(ServerConfig.Current, stem);
+            if (reloadError == null)
+                context.Output.Write($"'{stem}' 已回滚并热重载。");
+            else
+                context.Output.WriteError($"回滚包已写入，但热重载失败：{reloadError}");
+        }
+
+        private static void PluginPreview(CommandContext context, string? source)
+        {
+            if (string.IsNullOrWhiteSpace(source))
+            {
+                context.Output.WriteError("用法：plugins preview <本地包路径|URL>");
+                return;
+            }
+
+            string? tempPath = null;
+            string packagePath = source.Trim();
+
+            try
+            {
+                if (PluginInstaller.IsUrl(packagePath))
+                {
+                    context.Output.Write($"下载中：{packagePath}");
+                    string? downloadError = PluginInstaller.Download(packagePath, out tempPath);
+                    if (downloadError != null)
                     {
-                        string? replaceError = PluginHost.ReplacePackage(ServerConfig.Current, stem, temp, out string? backup);
-                        PluginInstaller.TryDelete(temp);
-                        if (replaceError != null)
-                        {
-                            lines.Add($"{stem}: {replaceError}");
-                            continue;
-                        }
+                        context.Output.WriteError(downloadError);
+                        return;
+                    }
+                    packagePath = tempPath!;
+                }
 
-                        string? loadError = PluginHost.LoadInstalled(ServerConfig.Current, stem);
-                        if (loadError == null)
-                        {
-                            if (backup != null)
-                                PluginInstaller.TryDelete(backup);
-                            continue;
-                        }
+                if (!File.Exists(packagePath))
+                {
+                    context.Output.WriteError($"找不到插件包：{packagePath}");
+                    return;
+                }
 
-                        if (PluginHost.RestorePackage(stem, backup))
-                        {
-                            string? rollbackError = PluginHost.LoadInstalled(ServerConfig.Current, stem);
-                            lines.Add(rollbackError == null
-                                ? $"{stem}: v{version} 加载失败，已回滚到旧版本。"
-                                : $"{stem}: v{version} 加载失败，回滚后旧版本仍加载失败：{rollbackError}");
-                        }
-                        else
-                        {
-                            lines.Add($"{stem}: 已下载 v{version} 但加载失败：{loadError}");
-                        }
+                string? validationError = PluginInstaller.Validate(packagePath);
+                if (validationError != null)
+                {
+                    context.Output.WriteError(validationError);
+                    return;
+                }
+
+                PluginManifest manifest = PluginPackage.ReadManifest(packagePath, Path.GetFileNameWithoutExtension(packagePath));
+                bool trusted = PluginTrust.IsTrusted(packagePath, out string sha256, out string? trustError);
+
+                context.Output.Write($"插件包预览：{Path.GetFileName(packagePath)}（{new FileInfo(packagePath).Length / 1024} KB）");
+                context.Output.Write($"  名称：{manifest.Name}");
+                context.Output.Write($"  版本：{manifest.Version}");
+                context.Output.Write($"  作者：{manifest.Author}");
+                context.Output.Write($"  API：{manifest.ApiVersion}｜最低服务端：{manifest.MinimumServerVersion ?? "-"}");
+                context.Output.Write($"  权限：{(manifest.Permissions.Count == 0 ? "（无）" : string.Join(", ", manifest.Permissions))}");
+                context.Output.Write($"  依赖：{(manifest.Dependencies.Count == 0 ? "（无）" : string.Join(", ", manifest.Dependencies))}");
+                if (manifest.SoftDependencies.Count > 0)
+                    context.Output.Write($"  软依赖：{string.Join(", ", manifest.SoftDependencies)}");
+                context.Output.Write($"  SHA-256：{sha256}");
+                context.Output.Write($"  信任：{(trusted ? "通过" : trustError ?? "未通过")}");
+                context.Output.Write($"  内容：{(manifest.IsBundle ? $"插件包（{manifest.Plugins.Count} 个子插件）" : "单插件")}");
+
+                string installedPath = Path.Combine(
+                    ServerConfig.Current.Plugins.ResolvePluginsRoot(),
+                    PluginPackage.SanitizeFolderName(manifest.Name) + ".vsp");
+
+                if (File.Exists(installedPath))
+                {
+                    try
+                    {
+                        PluginManifest installed = PluginPackage.ReadManifest(installedPath, manifest.Name);
+                        int compare = PluginVersion.Compare(manifest.Version, installed.Version);
+                        string state = compare > 0 ? "可升级" : compare == 0 ? "版本相同" : "低于已安装版本";
+                        context.Output.Write($"  已安装：v{installed.Version}（{state}）");
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Output.Write($"  已安装：存在，但读取当前版本失败：{ex.Message}");
+                    }
+                }
+                else
+                {
+                    context.Output.Write("  已安装：否（全新安装）");
+                }
+
+                context.Output.Write("预览不会修改任何文件；确认后执行 plugins install <路径|URL>。");
+            }
+            finally
+            {
+                if (tempPath != null)
+                    PluginInstaller.TryDelete(tempPath);
+            }
+        }
+
+        private static void PluginUpgrade(CommandContext context, string? name)
+        {
+            var targets = PluginHost.Discovered
+                .Where(plugin => string.IsNullOrWhiteSpace(name) ||
+                                 string.Equals(name, "all", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(plugin.Name, name, StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(plugin.PackageName, name, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(plugin => plugin.PackageName, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .ToArray();
+
+            if (targets.Length == 0)
+            {
+                context.Output.Write("没有找到已安装的插件。");
+                return;
+            }
+
+            context.Output.Write($"正在从仓库检查 {targets.Length} 个插件的更新…");
+            var snapshot = targets.Select(plugin => new
+            {
+                plugin.Name,
+                plugin.PackageName,
+                plugin.Version
+            }).ToArray();
+
+            ICommandOutput output = context.Output;
+            Task.Run(() =>
+            {
+                var lines = new List<string>();
+                var pending = new List<(string Stem, string Temp, string Version)>();
+
+                foreach (var target in snapshot)
+                {
+                    string? resolveError = PluginRepository.Resolve(target.Name, out PluginRepositoryEntry? entry);
+                    if (entry == null)
+                    {
+                        lines.Add($"{target.PackageName}: {resolveError}");
+                        continue;
                     }
 
-                    foreach (string line in lines)
-                        output.Write(line);
-                    output.Write(pending.Count == 0 ? "没有需要更新的插件。" : $"更新完成：{pending.Count} 个包已替换并重载。");
-                });
+                    if (PluginVersion.Compare(entry.Version, target.Version) <= 0)
+                    {
+                        lines.Add($"{target.PackageName}: 已是最新版本 v{target.Version}");
+                        continue;
+                    }
+
+                    string? error = PluginInstaller.Download(entry.Url, out string? temp, entry.Sha256);
+                    if (error != null)
+                    {
+                        lines.Add($"{target.PackageName}: {error}");
+                        continue;
+                    }
+
+                    pending.Add((target.PackageName, temp!, entry.Version));
+                    lines.Add($"{target.PackageName}: v{target.Version} -> v{entry.Version}");
+                }
+
+                Program.RunOnMainThread(() => ApplyDownloadedUpdates(lines, pending, output));
             });
         }
 
@@ -2054,7 +2851,8 @@ namespace ValleyRain
                 context.Output.Write($"  {label} {plugin.Name}{version}{bundle}{detail}");
             }
 
-            context.Output.Write("提示：plugins install <路径|URL> 安装；plugins update <名字|all> 更新；plugins check-updates 检查更新；" +
+            context.Output.Write("提示：plugins install <路径|URL> 安装；plugins update <名字|all> 按 updateUrl 更新；" +
+                                 "plugins upgrade [名字|all] 从仓库更新；plugins check-updates 检查更新；" +
                 "plugins config <名字> 查看配置；plugins info <名字> 查看详情；plugins perm 管理玩家权限节点；plugins delete <名字> confirm 删除插件包。");
         }
 
@@ -2171,7 +2969,14 @@ namespace ValleyRain
                         string description = string.IsNullOrWhiteSpace(info.Description)
                             ? ""
                             : $" - {info.Description}";
-                        rows.Add($"  {info.Node}｜{(info.DefaultValue ? "默认允许" : "默认拒绝")}｜{plugin.Name}{description}");
+                        string fallback = info.Default switch
+                        {
+                            PermissionDefault.True => "默认允许",
+                            PermissionDefault.Operator => "仅 OP",
+                            PermissionDefault.NotOperator => "非 OP",
+                            _ => "默认拒绝"
+                        };
+                        rows.Add($"  {info.Node}｜{fallback}｜{plugin.Name}{description}");
                     }
                 }
 
@@ -2185,6 +2990,27 @@ namespace ValleyRain
                 foreach (string row in rows)
                     context.Output.Write(row);
                 context.Output.Write("用法：plugins perm grant|revoke <玩家> <节点>；plugins perm check <玩家>");
+                return;
+            }
+
+            if (verb == "group" || verb == "groups")
+            {
+                PluginPermissionGroupCommand(context, args);
+                return;
+            }
+
+            if (verb == "temp")
+            {
+                PluginPermissionTempCommand(context, args);
+                return;
+            }
+
+            if (verb == "providers")
+            {
+                IReadOnlyList<string> providers = PluginPermissionProviders.Names;
+                context.Output.Write(providers.Count == 0
+                    ? "没有插件注册外部权限提供者。"
+                    : $"外部权限提供者（{providers.Count}）：{string.Join(", ", providers)}");
                 return;
             }
 
@@ -2222,7 +3048,7 @@ namespace ValleyRain
 
             if (verb != "grant" && verb != "revoke")
             {
-                context.Output.WriteError("用法：plugins perm [list|check <玩家>|grant <玩家> <节点>|revoke <玩家> <节点>]");
+                context.Output.WriteError("用法：plugins perm [list|check <玩家>|grant <玩家> <节点>|revoke <玩家> <节点>|temp <插件> <玩家> <节点> <秒>|group <插件> ...|providers]");
                 return;
             }
 
@@ -2270,7 +3096,261 @@ namespace ValleyRain
                 : $"已撤销 {target} 的权限节点 '{node}'。");
         }
 
+        /// <summary>
+        /// <c>plugins perm group &lt;插件&gt; ...</c>：管理该插件的权限组（节点、父组、成员）。
+        /// </summary>
+        private static void PluginPermissionGroupCommand(CommandContext context, string[] args)
+        {
+            const string usage =
+                "用法：plugins perm group <插件> <list|create <组>|delete <组>|grant <组> <节点>|" +
+                "revoke <组> <节点>|inherit <组> <父组>|uninherit <组> <父组>|add <组> <玩家>|remove <组> <玩家>>";
+
+            if (args.Length < 2)
+            {
+                context.Output.WriteError(usage);
+                return;
+            }
+
+            string pluginName = args[0];
+            string sub = args[1].Trim().ToLowerInvariant();
+            LoadedPlugin? plugin = PluginHost.FindLoaded(pluginName);
+            IPermissionService? permissions = plugin?.Context?.PermissionService;
+            if (permissions == null)
+            {
+                context.Output.WriteError($"插件 '{pluginName}' 未加载或没有权限服务。");
+                return;
+            }
+
+            switch (sub)
+            {
+                case "list":
+                {
+                    IReadOnlyList<PluginPermissionGroupInfo> groups = permissions.Groups;
+                    if (groups.Count == 0)
+                    {
+                        context.Output.Write($"{pluginName} 没有权限组。");
+                        return;
+                    }
+
+                    context.Output.Write($"{pluginName} 权限组（{groups.Count}）：");
+                    foreach (PluginPermissionGroupInfo group in groups)
+                    {
+                        context.Output.Write($"  {group.Name}｜节点 {group.Nodes.Count}｜父组 {(group.Parents.Count == 0 ? "—" : string.Join(", ", group.Parents))}" +
+                                             $"｜成员 {(group.Players.Count == 0 ? "—" : string.Join(", ", group.Players))}" +
+                                             (string.IsNullOrWhiteSpace(group.Description) ? "" : $"｜{group.Description}"));
+                    }
+                    return;
+                }
+
+                case "create":
+                case "delete":
+                    if (args.Length < 3)
+                    {
+                        context.Output.WriteError(usage);
+                        return;
+                    }
+                    bool created = sub == "create"
+                        ? permissions.CreateGroup(args[2])
+                        : permissions.DeleteGroup(args[2]);
+                    context.Output.Write(created
+                        ? $"已{(sub == "create" ? "创建" : "删除")}权限组 '{args[2]}'。"
+                        : $"操作失败：权限组 '{args[2]}' 不存在或已存在。");
+                    return;
+
+                case "grant":
+                case "revoke":
+                case "inherit":
+                case "uninherit":
+                    if (args.Length < 4)
+                    {
+                        context.Output.WriteError(usage);
+                        return;
+                    }
+                    bool ok = sub switch
+                    {
+                        "grant" => permissions.GroupGrant(args[2], args[3]),
+                        "revoke" => permissions.GroupRevoke(args[2], args[3]),
+                        "inherit" => permissions.GroupInherit(args[2], args[3]),
+                        _ => permissions.GroupUninherit(args[2], args[3])
+                    };
+                    context.Output.Write(ok ? $"已更新权限组 '{args[2]}'。" : "操作失败：请检查组/节点/父组是否存在。");
+                    return;
+
+                case "add":
+                case "remove":
+                    if (args.Length < 4)
+                    {
+                        context.Output.WriteError(usage);
+                        return;
+                    }
+                    bool changed = sub == "add"
+                        ? permissions.AddToGroup(args[3], args[2])
+                        : permissions.RemoveFromGroup(args[3], args[2]);
+                    context.Output.Write(changed
+                        ? $"已{(sub == "add" ? "加入" : "移出")}权限组 '{args[2]}'：{args[3]}。"
+                        : "操作失败：请检查组是否存在或成员是否已在该组。");
+                    return;
+
+                default:
+                    context.Output.WriteError(usage);
+                    return;
+            }
+        }
+
+        /// <summary><c>plugins perm temp &lt;插件&gt; &lt;玩家&gt; &lt;节点&gt; &lt;秒&gt;</c>：临时授权。</summary>
+        private static void PluginPermissionTempCommand(CommandContext context, string[] args)
+        {
+            const string usage = "用法：plugins perm temp <插件> <玩家> <节点> <秒数>";
+            if (args.Length < 4)
+            {
+                context.Output.WriteError(usage);
+                return;
+            }
+
+            LoadedPlugin? plugin = PluginHost.FindLoaded(args[0]);
+            IPermissionService? permissions = plugin?.Context?.PermissionService;
+            if (permissions == null)
+            {
+                context.Output.WriteError($"插件 '{args[0]}' 未加载或没有权限服务。");
+                return;
+            }
+
+            if (!int.TryParse(args[3], out int seconds) || seconds < 1 || seconds > 86400)
+            {
+                context.Output.WriteError("秒数需在 1-86400 之间。");
+                return;
+            }
+
+            permissions.Attach(args[1], args[2], TimeSpan.FromSeconds(seconds));
+            context.Output.Write($"已临时授予 {args[1]} 节点 '{args[2]}'（{seconds} 秒）。");
+        }
+
+        /// <summary>Prints or controls the plugin activity profiler (<c>plugins profile</c>).</summary>
+        private static void PluginProfileCommand(CommandContext context)
+        {
+            string action = context.Arguments.Length > 1 ? context.Arguments[1].Trim().ToLowerInvariant() : "";
+            ServerConfig.PluginSection config = ServerConfig.Current.Plugins;
+
+            switch (action)
+            {
+                case "on":
+                case "enable":
+                    PluginProfiler.Configure(true, config.SlowOperationMs,
+                        config.SlowAlertEnabled, config.SlowAlertCount, config.SlowAlertWindowSeconds);
+                    context.Output.Write("插件性能剖析已开启。");
+                    return;
+
+                case "off":
+                case "disable":
+                    PluginProfiler.Configure(false, config.SlowOperationMs,
+                        config.SlowAlertEnabled, config.SlowAlertCount, config.SlowAlertWindowSeconds);
+                    context.Output.Write("插件性能剖析已暂停（数据保留，plugins profile reset 可清空）。");
+                    return;
+
+                case "reset":
+                case "clear":
+                    PluginProfiler.Reset();
+                    context.Output.Write("插件性能剖析数据已清空（性能基线保留）。");
+                    return;
+
+                case "baseline":
+                case "base":
+                    string baselineAction = context.Arguments.Length > 2
+                        ? context.Arguments[2].Trim().ToLowerInvariant()
+                        : "";
+                    if (baselineAction is "clear" or "reset" or "remove")
+                    {
+                        PluginProfiler.ClearBaseline();
+                        context.Output.Write("性能基线已清除。");
+                        return;
+                    }
+
+                    int saved = PluginProfiler.SaveBaseline();
+                    if (saved == 0)
+                    {
+                        context.Output.Write("当前没有剖析数据：先运行插件命令或等待事件，再保存基线。");
+                        return;
+                    }
+
+                    context.Output.Write($"已保存性能基线：{saved} 项活动（{DateTime.Now:HH:mm:ss}）。" +
+                                         "改完插件后运行 plugins profile reset 重新累计，再运行 plugins profile 对比平均耗时。");
+                    return;
+            }
+
+            int top = 10;
+            string topText = action;
+            if (action == "top" && context.Arguments.Length > 2)
+                topText = context.Arguments[2];
+
+            if (!string.IsNullOrWhiteSpace(topText) && (!int.TryParse(topText, out top) || top <= 0))
+            {
+                context.Output.WriteError("用法：plugins profile [top 数量|on|off|reset|baseline [clear]]");
+                return;
+            }
+
+            foreach (string line in PluginProfiler.Report(top))
+                context.Output.Write(line);
+        }
+
         /// <summary>Prints a consolidated health report for the plugin subsystem.</summary>
+        /// <summary>
+        /// Runs plugin self-tests against their real context (<c>plugins selftest [插件]</c>).
+        /// Each plugin registers cases with <c>context.Tests.Register</c>.
+        /// </summary>
+        private static void PluginSelfTest(CommandContext context, string? name)
+        {
+            var targets = new List<LoadedPlugin>();
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                LoadedPlugin? plugin = PluginHost.FindLoaded(name);
+                if (plugin == null)
+                {
+                    context.Output.WriteError($"插件 '{name}' 未加载。");
+                    return;
+                }
+                targets.Add(plugin);
+            }
+            else
+            {
+                targets.AddRange(PluginHost.Loaded);
+            }
+
+            int pass = 0, fail = 0, total = 0;
+            foreach (LoadedPlugin plugin in targets)
+            {
+                IPluginTestService? tests = plugin.Context?.Tests;
+                if (tests == null || tests.Names.Count == 0)
+                {
+                    context.Output.Write($"  {plugin.Name}：没有注册自检。");
+                    continue;
+                }
+
+                IReadOnlyList<PluginTestResult> results = tests.RunAll();
+                context.Output.Write($"  {plugin.Name}：");
+                foreach (PluginTestResult result in results)
+                {
+                    total++;
+                    if (result.Passed)
+                        pass++;
+                    else
+                        fail++;
+
+                    string line = $"    [{(result.Passed ? "PASS" : "FAIL")}] {result.Name} · {result.DurationMs:0.0}ms" +
+                                  (result.Passed ? "" : $"：{result.Message}");
+                    context.Output.Write(result.Passed ? line : Style.Paint(line, Style.Red));
+                }
+            }
+
+            context.Output.Write($"SELFTEST SUMMARY pass={pass} fail={fail} total={total}");
+        }
+
+        private static void PluginDependencyCommand(CommandContext context, string? filter)
+        {
+            DependencyReport report = PluginDependencyGraph.Analyze();
+            foreach (string line in PluginDependencyGraph.Describe(report, filter))
+                context.Output.Write(line);
+        }
+
         private static void PluginDoctor(CommandContext context)
         {
             ServerConfig.PluginSection config = ServerConfig.Current.Plugins;
@@ -2280,9 +3360,69 @@ namespace ValleyRain
             context.Output.Write("插件系统诊断：");
             context.Output.Write($"  目录：{PluginHost.RootDirectory}");
             context.Output.Write($"  启用：{config.Enabled} · 自动重载：{config.AutoReload} · 强制显式权限：{config.RequireExplicitPermissions}");
+            context.Output.Write($"  开发目录模式：{config.DevelopmentMode} · 级联重载：{config.CascadeReload} · 错误熔断：{config.AutoDisableOnError}（{config.ErrorThreshold}/{config.ErrorWindowSeconds}s）");
             context.Output.Write($"  已发现 {discovered.Count} 个条目，已加载 {loaded.Count} 个插件，失败 {discovered.Count(p => p.Status == PluginStatus.Failed)} 个。");
             context.Output.Write($"  插件包/加载上下文：{loaded.Select(p => p.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).Count()} · " +
                                  $"事件订阅：{PluginBus.SubscriptionCount} · 定时任务：{loaded.Sum(p => PluginScheduler.CountFor(p.Name))}");
+
+            (int hardDeps, int softDeps, int orderConstraints, IReadOnlyList<string> depCycles, IReadOnlyList<string> depProblems) =
+                PluginHost.DependencySummary();
+            context.Output.Write($"  依赖关系：硬依赖 {hardDeps} · 软依赖 {softDeps} · 顺序约束 {orderConstraints} · " +
+                                 $"循环 {depCycles.Count} · 未满足 {depProblems.Count}");
+            foreach (string cycle in depCycles)
+                context.Output.Write(Style.Paint($"    依赖循环 {cycle}", Style.Red));
+            foreach (string problem in depProblems)
+                context.Output.Write($"    依赖问题：{problem}");
+
+            DependencyReport dependencyReport = PluginDependencyGraph.Analyze();
+            context.Output.Write($"  依赖仲裁：版本冲突 {dependencyReport.Conflicts.Count} · " +
+                                 $"重复提供方 {dependencyReport.DuplicateProviders.Count}");
+            foreach (DependencyConflict conflict in dependencyReport.Conflicts.Take(3))
+                context.Output.Write(Style.Paint($"    版本冲突 {conflict.Name}：{conflict.Detail}", Style.Red));
+            foreach (string duplicate in dependencyReport.DuplicateProviders.Take(3))
+                context.Output.Write(Style.Paint($"    重复提供方 {duplicate}", Style.Red));
+
+            int selfTests = loaded.Sum(plugin => plugin.Context?.Tests.Names.Count ?? 0);
+            int lastFailures = loaded.Sum(plugin =>
+                plugin.Context?.Tests.LastResults.Count(result => !result.Passed) ?? 0);
+            if (selfTests > 0)
+            {
+                context.Output.Write(lastFailures == 0
+                    ? $"  插件自检：{selfTests} 个用例（plugins selftest 运行）"
+                    : Style.Paint($"  插件自检：{selfTests} 个用例，上次运行 {lastFailures} 个失败", Style.Red));
+            }
+
+            (int pendingProbes, int leakedProbes, IReadOnlyList<string> leakedNames) = PluginHost.GetUnloadProbeSummary();
+            context.Output.Write($"  卸载上下文检测：待检 {pendingProbes} · 泄漏 {leakedProbes}" +
+                                 (leakedNames.Count > 0 ? $"（{string.Join(", ", leakedNames)}）" : ""));
+
+            string contractDirectory = SharedContractHost.DirectoryPath.Length > 0
+                ? SharedContractHost.DirectoryPath
+                : Path.Combine(PluginHost.RootDirectory, SharedContractHost.FolderName);
+            IReadOnlyList<string> contracts = SharedContractHost.Describe();
+            context.Output.Write(contracts.Count == 0
+                ? $"  共享契约：无（{contractDirectory} 为空或不存在）"
+                : $"  共享契约：{contracts.Count} 个（{string.Join(" · ", contracts)}）");
+
+            IReadOnlyList<string> typedServices = PluginServices.DescribeTypedServices();
+            context.Output.Write(typedServices.Count == 0
+                ? "  类型化服务：0 个"
+                : $"  类型化服务：{typedServices.Count} 个（{string.Join("；", typedServices)}）");
+            context.Output.Write($"  性能剖析：{(PluginProfiler.Enabled ? "记录中" : "已暂停")} · " +
+                                 $"慢调用阈值 {PluginProfiler.SlowThresholdMs}ms · " +
+                                 $"告警 {(PluginProfiler.AlertEnabled ? $"开（{PluginProfiler.AlertWindowSeconds}s 内 ≥{PluginProfiler.AlertCount} 次）" : "关")}" +
+                                 (PluginProfiler.HasBaseline ? $" · 基线 {PluginProfiler.BaselineAt:HH:mm:ss}" : "") +
+                                 "（plugins profile 查看详情）");
+
+            IReadOnlyList<PluginSlowAlert> alerts = PluginProfiler.RecentAlerts(3);
+            if (alerts.Count > 0)
+            {
+                PluginSlowAlert latest = alerts[0];
+                context.Output.Write(Style.Paint(
+                    $"  慢调用告警：累计 {PluginProfiler.AlertTotal} 条 · 最近 {latest.RaisedAt:HH:mm:ss} " +
+                    $"{latest.Plugin} · {PluginProfiler.KindLabel(latest.Kind)} {latest.Name}" +
+                    $"（{latest.WindowSeconds}s 内 {latest.SlowInWindow} 次）", Style.Red));
+            }
 
             foreach (LoadedPlugin plugin in loaded)
             {

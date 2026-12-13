@@ -66,6 +66,7 @@ namespace ValleyRain
                     FileName = processPath,
                     UseShellExecute = false
                 };
+                startInfo.Environment["VALLEY_WATCHDOG"] = "1";
                 foreach (string argument in childArguments)
                     startInfo.ArgumentList.Add(argument);
 
@@ -100,8 +101,11 @@ namespace ValleyRain
                     }
 
                     TimeSpan ran = DateTime.UtcNow - startedAt;
+                    bool requestedRestart = process.ExitCode == Relauncher.WatchdogRestartExitCode;
                     restarts++;
-                    rapidCrashes = ran.TotalSeconds >= 300 ? 0 : rapidCrashes + 1;
+                    rapidCrashes = requestedRestart || ran.TotalSeconds >= 300 ? 0 : rapidCrashes + 1;
+                    if (requestedRestart)
+                        restarts = 0;
 
                     if (maxRestarts > 0 && restarts > maxRestarts)
                     {
@@ -110,13 +114,15 @@ namespace ValleyRain
                     }
 
                     int wait = delay;
-                    if (rapidCrashes > 0)
+                    if (!requestedRestart && rapidCrashes > 0)
                     {
                         int grown = delay <= 0 ? 1 : delay * (int)Math.Pow(2, Math.Min(rapidCrashes, 6));
                         wait = Math.Min(maxDelay, Math.Max(delay, grown));
                     }
 
-                    Console.WriteLine($"[Watchdog] 服务端异常退出（退出码 {process.ExitCode}），{wait} 秒后重启（第 {restarts} 次）。");
+                    Console.WriteLine(requestedRestart
+                        ? $"[Watchdog] 服务端请求重启，{wait} 秒后重新拉起。"
+                        : $"[Watchdog] 服务端异常退出（退出码 {process.ExitCode}），{wait} 秒后重启（第 {restarts} 次）。");
                     for (int waited = 0; waited < wait * 10 && !stop; waited++)
                         Thread.Sleep(100);
                 }

@@ -82,6 +82,7 @@ namespace ValleyRain
         public const string GroupRemote = "远程控制";
         public const string GroupDiagnostics = "诊断";
         public const string GroupUpdate = "更新";
+        public const string GroupMaintenance = "维护";
         public const string GroupFrp = "樱花FRP";
 
         private static readonly List<ServerSetting> settings = Build();
@@ -328,6 +329,27 @@ namespace ValleyRain
                         PluginPackageWatcher.Stop();
                     break;
 
+                case "Plugins.Profiling":
+                case "Plugins.SlowOperationMs":
+                case "Plugins.SlowAlertEnabled":
+                case "Plugins.SlowAlertCount":
+                case "Plugins.SlowAlertWindowSeconds":
+                case "Plugins.ResourceQuotaEnabled":
+                case "Plugins.CpuQuotaMsPerSecond":
+                case "Plugins.AllocationQuotaMbPerMinute":
+                case "Plugins.QuotaWindowSeconds":
+                case "Plugins.QuotaConsecutiveWindows":
+                case "Plugins.QuotaAutoDisable":
+                    {
+                        ServerConfig.PluginSection plugins = ServerConfig.Current.Plugins;
+                        PluginProfiler.Configure(plugins.Profiling, plugins.SlowOperationMs,
+                            plugins.SlowAlertEnabled, plugins.SlowAlertCount, plugins.SlowAlertWindowSeconds,
+                            plugins.ResourceQuotaEnabled, plugins.CpuQuotaMsPerSecond,
+                            plugins.AllocationQuotaMbPerMinute, plugins.QuotaWindowSeconds,
+                            plugins.QuotaConsecutiveWindows, plugins.QuotaAutoDisable);
+                        break;
+                    }
+
                 case "Remote.Enabled":
                     if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
                         RemoteApi.Start();
@@ -483,6 +505,10 @@ namespace ValleyRain
                 c => c.Logging.KeepDays.ToString(CultureInfo.InvariantCulture),
                 (c, v) => c.Logging.KeepDays = Int(v), 1, 3650,
                 hint: "超过天数的旧日志文件会在写入新一天时删除");
+            Add("Logging.Audit", GroupInterface, "管理操作审计", SettingKind.Toggle, needsRestart: false,
+                c => c.Logging.Audit ? "true" : "false",
+                (c, v) => c.Logging.Audit = Bool(v),
+                hint: "把 WebUI 的写操作记录到 logs/audit-YYYYMMDD.log");
             Add("Simulation.MillisecondsPerTenMinutes", GroupSimulation, "每 10 分钟耗时（毫秒）", SettingKind.Integer, needsRestart: false,
                 c => c.Simulation.MillisecondsPerTenMinutes.ToString(CultureInfo.InvariantCulture),
                 (c, v) => c.Simulation.MillisecondsPerTenMinutes = Int(v), 100, 3600000,
@@ -534,6 +560,68 @@ namespace ValleyRain
                 (c, v) => c.Plugins.ChatsPerMinute = int.Parse(v, CultureInfo.InvariantCulture),
                 min: 0, max: 100000,
                 hint: "插件私聊/广播的频率；0 = 不限制");
+            Add("Plugins.Profiling", GroupPlugins, "性能剖析", SettingKind.Toggle, needsRestart: false,
+                c => c.Plugins.Profiling ? "true" : "false",
+                (c, v) => c.Plugins.Profiling = Bool(v),
+                hint: "采集插件事件/命令/任务/消息耗时（plugins profile 查看）");
+            Add("Plugins.SlowOperationMs", GroupPlugins, "慢调用阈值(ms)", SettingKind.Integer, needsRestart: false,
+                c => c.Plugins.SlowOperationMs.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Plugins.SlowOperationMs = int.Parse(v, CultureInfo.InvariantCulture),
+                min: 1, max: 600000,
+                hint: "超过该毫秒数计为慢调用，并保留最慢一次调用栈样本");
+            Add("Plugins.SlowAlertEnabled", GroupPlugins, "慢调用告警", SettingKind.Toggle, needsRestart: false,
+                c => c.Plugins.SlowAlertEnabled ? "true" : "false",
+                (c, v) => c.Plugins.SlowAlertEnabled = Bool(v),
+                hint: "窗口内慢调用超限时写 WARN 日志并在 plugins doctor 标红；依赖性能剖析");
+            Add("Plugins.SlowAlertCount", GroupPlugins, "告警次数阈值", SettingKind.Integer, needsRestart: false,
+                c => c.Plugins.SlowAlertCount.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Plugins.SlowAlertCount = int.Parse(v, CultureInfo.InvariantCulture),
+                min: 1, max: 10000,
+                hint: "同一活动在一个窗口内出现多少次慢调用时报警");
+            Add("Plugins.SlowAlertWindowSeconds", GroupPlugins, "告警窗口(秒)", SettingKind.Integer, needsRestart: false,
+                c => c.Plugins.SlowAlertWindowSeconds.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Plugins.SlowAlertWindowSeconds = int.Parse(v, CultureInfo.InvariantCulture),
+                min: 1, max: 3600,
+                hint: "滑动窗口；同时作为同一活动的告警冷却时间");
+            Add("Plugins.ResourceQuotaEnabled", GroupPlugins, "资源配额", SettingKind.Toggle, needsRestart: false,
+                c => c.Plugins.ResourceQuotaEnabled ? "true" : "false",
+                (c, v) => c.Plugins.ResourceQuotaEnabled = Bool(v),
+                hint: "按窗口统计每插件 CPU/分配量，超限写 WARN；依赖性能剖析");
+            Add("Plugins.CpuQuotaMsPerSecond", GroupPlugins, "CPU 配额(ms/s)", SettingKind.Integer, needsRestart: false,
+                c => c.Plugins.CpuQuotaMsPerSecond.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Plugins.CpuQuotaMsPerSecond = int.Parse(v, CultureInfo.InvariantCulture),
+                min: 0, max: 100000,
+                hint: "插件回调平均每秒耗时上限；0 = 不限制");
+            Add("Plugins.AllocationQuotaMbPerMinute", GroupPlugins, "分配配额(MB/min)", SettingKind.Integer, needsRestart: false,
+                c => c.Plugins.AllocationQuotaMbPerMinute.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Plugins.AllocationQuotaMbPerMinute = int.Parse(v, CultureInfo.InvariantCulture),
+                min: 0, max: 100000,
+                hint: "插件回调内托管分配速率上限；0 = 不限制");
+            Add("Plugins.QuotaWindowSeconds", GroupPlugins, "配额窗口(秒)", SettingKind.Integer, needsRestart: false,
+                c => c.Plugins.QuotaWindowSeconds.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Plugins.QuotaWindowSeconds = int.Parse(v, CultureInfo.InvariantCulture),
+                min: 1, max: 3600,
+                hint: "配额结算窗口长度");
+            Add("Plugins.QuotaConsecutiveWindows", GroupPlugins, "熔断窗口数", SettingKind.Integer, needsRestart: false,
+                c => c.Plugins.QuotaConsecutiveWindows.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Plugins.QuotaConsecutiveWindows = int.Parse(v, CultureInfo.InvariantCulture),
+                min: 1, max: 100,
+                hint: "连续多少个窗口超限后触发自动禁用");
+            Add("Plugins.QuotaAutoDisable", GroupPlugins, "配额超限自动禁用", SettingKind.Toggle, needsRestart: false,
+                c => c.Plugins.QuotaAutoDisable ? "true" : "false",
+                (c, v) => c.Plugins.QuotaAutoDisable = Bool(v),
+                hint: "连续超限时卸载插件（与错误熔断共用日志与状态）");
+            Add("Plugins.RequireTrustedPackage", GroupPlugins, "强制可信哈希", SettingKind.Toggle, needsRestart: false,
+                c => c.Plugins.RequireTrustedPackage ? "true" : "false",
+                (c, v) => c.Plugins.RequireTrustedPackage = Bool(v),
+                hint: "只加载 SHA-256 位于可信列表中的插件包（下一次加载/重载生效）");
+            Add("Plugins.RequireSignedPackages", GroupPlugins, "强制包签名", SettingKind.Toggle, needsRestart: false,
+                c => c.Plugins.RequireSignedPackages ? "true" : "false",
+                (c, v) => c.Plugins.RequireSignedPackages = Bool(v),
+                hint: "只加载带有有效 .sig 签名的插件包（需同时设置 SigningPublicKey）");
+            Add("Plugins.SigningPublicKey", GroupPlugins, "签名公钥路径", SettingKind.Text, needsRestart: false,
+                c => c.Plugins.SigningPublicKey, (c, v) => c.Plugins.SigningPublicKey = v,
+                hint: "RSA 公钥 XML 路径；相对路径按服务端目录解析");
 
             Add("Backup.Enabled", GroupBackup, "自动备份", SettingKind.Toggle, needsRestart: false,
                 c => c.Backup.Enabled ? "true" : "false",
@@ -599,6 +687,18 @@ namespace ValleyRain
                 hint: "降低快照/TUI 频率，隔帧更新空闲地图");
 
             // ------------------------------------------------------------ 更新
+            Add("Maintenance.Enabled", GroupMaintenance, "定时维护重启", SettingKind.Toggle, needsRestart: false,
+                c => c.Maintenance.Enabled ? "true" : "false",
+                (c, v) => c.Maintenance.Enabled = Bool(v),
+                hint: "到点后保存并重启；配合 --watchdog 或服务托管可自动拉起");
+            Add("Maintenance.DailyRestartTime", GroupMaintenance, "每日重启时间", SettingKind.Text, needsRestart: false,
+                c => c.Maintenance.DailyRestartTime, (c, v) => c.Maintenance.DailyRestartTime = v,
+                hint: "本地时间 HHmm 或 HH:mm，例如 0400");
+            Add("Maintenance.WarnMinutes", GroupMaintenance, "提前提醒（分钟）", SettingKind.Integer, needsRestart: false,
+                c => c.Maintenance.WarnMinutes.ToString(CultureInfo.InvariantCulture),
+                (c, v) => c.Maintenance.WarnMinutes = Int(v), 0, 1440,
+                hint: "在 10/5/3/1 分钟等节点向游戏内广播；0 = 不提醒");
+
             Add("Update.Enabled", GroupUpdate, "检查更新", SettingKind.Toggle, needsRestart: false,
                 c => c.Update.Enabled ? "true" : "false",
                 (c, v) => c.Update.Enabled = Bool(v));

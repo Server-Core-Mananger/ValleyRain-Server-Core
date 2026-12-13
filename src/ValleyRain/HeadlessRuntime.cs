@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Netcode;
 using StardewValley;
@@ -65,6 +66,9 @@ namespace ValleyRain
         private static readonly MethodInfo HandleFarmerWarpMethod =
             typeof(DedicatedServer).GetMethod("HandleFarmerWarp", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
             ?? throw new MissingMethodException(typeof(DedicatedServer).FullName, "HandleFarmerWarp");
+
+        private static readonly MethodInfo? HandlePostFarmEventActionsMethod =
+            typeof(Game1).GetMethod("handlePostFarmEventActions", BindingFlags.Static | BindingFlags.NonPublic);
 
         public static Multiplayer Multiplayer =>
             (Multiplayer)(MultiplayerField.GetValue(null) ?? throw new InvalidOperationException("Game1.multiplayer is not initialized."));
@@ -136,6 +140,11 @@ namespace ValleyRain
             if (server != null)
                 HandleFarmerWarpMethod.Invoke(server, new object[] { warp });
         }
+
+        public static void InvokeHandlePostFarmEventActions()
+        {
+            HandlePostFarmEventActionsMethod?.Invoke(null, null);
+        }
     }
 
     /// <summary>
@@ -148,6 +157,23 @@ namespace ValleyRain
         private static string? _resolvedGameInstallRoot;
 
         public static string ProtocolVersion { get; private set; } = "1.6.15";
+
+        /// <summary>Service container used to build the content manager (shared with the SMAPI pipeline).</summary>
+        internal static IServiceProvider? ContentServiceProvider { get; private set; }
+
+        /// <summary>The content root the runtime resolved (absolute path or <c>Content</c>).</summary>
+        internal static string ContentRootDirectory { get; private set; } = "Content";
+
+        /// <summary>
+        /// Re-read the game data catalogs through the current <see cref="Game1.content"/> manager.
+        /// Used after the SMAPI content pipeline is installed so mod asset edits apply before the
+        /// world is created.
+        /// </summary>
+        internal static void ReloadGameDataCatalogs()
+        {
+            LoadGameDataCatalogs();
+            Log.Info("Runtime", "Game data catalogs reloaded through the SMAPI content pipeline.");
+        }
 
         public static void Initialize()
         {
@@ -212,20 +238,38 @@ namespace ValleyRain
 
         private static void LoadNativeLz4Library()
         {
-            string libName = OperatingSystem.IsWindows() ? "liblwjgl_lz4.dll" : "liblwjgl_lz4.so";
-            string candidate = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, libName);
-            if (!File.Exists(candidate) && !string.IsNullOrWhiteSpace(_resolvedGameInstallRoot))
-                candidate = Path.Combine(_resolvedGameInstallRoot, libName);
+            // Windows-only product. An architecture-specific DLL wins so an arm64 build never
+            // tries to load the x64 native library shipped for win-x64.
+            string arch = RuntimeInformation.ProcessArchitecture switch
+            {
+                Architecture.Arm64 => "arm64",
+                Architecture.X64 => "x64",
+                _ => RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()
+            };
 
-            if (File.Exists(candidate))
+            foreach (string name in new[] { $"liblwjgl_lz4.{arch}.dll", "liblwjgl_lz4.dll" })
             {
-                NativeLibrary.Load(candidate);
-                Log.Debug("Runtime", $"Loaded native LZ4 library: {candidate}");
+                string candidate = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, name);
+                if (!File.Exists(candidate) && !string.IsNullOrWhiteSpace(_resolvedGameInstallRoot))
+                    candidate = Path.Combine(_resolvedGameInstallRoot, name);
+                if (!File.Exists(candidate))
+                    continue;
+
+                try
+                {
+                    NativeLibrary.Load(candidate);
+                    Log.Debug("Runtime", $"Loaded native LZ4 library: {candidate}");
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("Runtime", $"Could not load native LZ4 library '{candidate}': {ex.Message}");
+                }
             }
-            else
-            {
-                Log.Warn("Runtime", $"{libName} not found beside server executable.");
-            }
+
+            Log.Warn("Runtime",
+                $"liblwjgl_lz4.dll not found or incompatible with {RuntimeInformation.ProcessArchitecture}; " +
+                "LZ4-compressed content may be unavailable. Place the matching DLL beside the server executable.");
         }
 
         private static void DetectProtocolVersion()
@@ -247,6 +291,8 @@ namespace ValleyRain
             var serviceContainer = new GameServiceContainer();
             var content = new HeadlessContentManager(serviceContainer, "Content");
             Game1.content = content;
+            ContentServiceProvider = serviceContainer;
+            ContentRootDirectory = HeadlessContentManager.ResolvedContentRoot;
             typeof(Game1).GetField("_temporaryContent", BindingFlags.Static | BindingFlags.NonPublic)
                 ?.SetValue(null, content.CreateTemporary());
 
@@ -255,6 +301,7 @@ namespace ValleyRain
                 _resolvedGameInstallRoot = parentOfContent;
 
             Game1.mapDisplayDevice = new HeadlessDisplayDevice();
+            InitializeHeadlessGraphicsViewport();
 
             var gameInstance = (Game1)FormatterServices.GetUninitializedObject(typeof(Game1));
             Game1.game1 = gameInstance;
@@ -334,10 +381,17 @@ namespace ValleyRain
             };
         }
 
+        /// <summary>Item type definitions can only be registered once per process.</summary>
+        private static bool _itemTypesRegistered;
+
         private static void LoadGameDataCatalogs()
         {
-            typeof(ItemRegistry).GetMethod("RegisterItemTypes", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                ?.Invoke(null, null);
+            if (!_itemTypesRegistered)
+            {
+                typeof(ItemRegistry).GetMethod("RegisterItemTypes", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                    ?.Invoke(null, null);
+                _itemTypesRegistered = true;
+            }
 
             Game1.objectData = DataLoader.Objects(Game1.content);
             Game1.bigCraftableData = DataLoader.BigCraftables(Game1.content);
@@ -360,6 +414,34 @@ namespace ValleyRain
             Game1.NPCGiftTastes = DataLoader.NpcGiftTastes(Game1.content);
 
             Log.Info("Runtime", "Game data catalogs loaded.");
+        }
+
+        /// <summary>
+        /// Gives <c>Game1.graphics</c>, <c>Game1.viewport</c> and <c>Game1.uiViewport</c> a usable
+        /// 1280x720 geometry. Several vanilla routines (overnight farm events, cutscene cleanup,
+        /// tile-visibility checks) dereference them even without a real rendering device.
+        /// </summary>
+        private static void InitializeHeadlessGraphicsViewport()
+        {
+            var graphicsDeviceManager = (GraphicsDeviceManager)FormatterServices.GetUninitializedObject(typeof(GraphicsDeviceManager));
+            var graphicsDevice = (GraphicsDevice)FormatterServices.GetUninitializedObject(typeof(GraphicsDevice));
+            var viewport = new Viewport(0, 0, 1280, 720);
+
+            foreach (FieldInfo field in typeof(GraphicsDevice).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (field.FieldType == typeof(Viewport))
+                    field.SetValue(graphicsDevice, viewport);
+            }
+
+            foreach (FieldInfo field in typeof(GraphicsDeviceManager).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (field.FieldType == typeof(GraphicsDevice))
+                    field.SetValue(graphicsDeviceManager, graphicsDevice);
+            }
+
+            Game1.graphics = graphicsDeviceManager;
+            Game1.viewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
+            Game1.uiViewport = new xTile.Dimensions.Rectangle(0, 0, 1280, 720);
         }
 
         private static void InitializeOptionsInputArrays(Options options)

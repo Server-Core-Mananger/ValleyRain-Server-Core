@@ -1,4 +1,4 @@
-# ValleyRain 插件开发规范（API v4）
+# ValleyRain 插件开发规范（API v6）
 
 > 面向 `.vsp` 服务端插件开发者。完整接口参考见 [plugin-api.md](plugin-api.md)，浏览器版见 [wiki/plugins.html](wiki/plugins.html)。
 
@@ -6,7 +6,7 @@
 
 - 目标框架：`net8.0`，引用 `ValleyRain.csproj`（`Private=false`，运行期由宿主提供）。
 - 入口：实现 `IValleyPlugin`；可选实现 `IPluginLifecycle`。
-- 清单：`plugin.json`，建议声明 `ApiVersion: 4`、`Permissions`、`MinimumServerVersion`。
+- 清单：`plugin.json`，建议声明 `ApiVersion: 6`、`Permissions`、`MinimumServerVersion`。
 - 打包：
 
 ```powershell
@@ -115,7 +115,7 @@ bool canOpen = context.ContainerLocks.CanAccess(player, location, tileX, tileY);
 
 - 旧 API：`null` 成功、字符串错误。
 - 新 API 可选 `PluginResult` / `PluginResult<T>` + `PluginErrorCode`。
-- `PluginApiVersion.Current = 4`；`plugin.json.ApiVersion` 高于当前值会被拒绝。
+- `PluginApiVersion.Current = 6`；`plugin.json.ApiVersion` 高于当前值会被拒绝。
 - 破坏性升级提升 `Current` 并提供迁移说明；新增能力优先追加接口。
 
 ## 10. 上线检查清单

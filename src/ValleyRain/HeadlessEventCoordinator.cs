@@ -599,6 +599,26 @@ namespace ValleyRain
             }
         }
 
+        /// <summary>
+        /// Operator escape hatch: force the active story event to finish when a client is stuck
+        /// inside it. Runs the same cleanup the normal <c>eventOver</c> path performs.
+        /// </summary>
+        public static bool ForceEndCurrentEvent(out string message)
+        {
+            if (Game1.CurrentEvent == null)
+            {
+                message = "当前没有进行中的剧情事件。";
+                return false;
+            }
+
+            Game1.eventOver = true;
+            Game1.timeOfDayAfterFade = 0;
+            CompletePendingEventOverImmediately();
+            Game1.eventUp = false;
+            message = "已强制结束当前剧情事件。";
+            return true;
+        }
+
         private static void CompletePendingEventOverImmediately()
         {
             if (!Game1.eventOver)
@@ -610,19 +630,25 @@ namespace ValleyRain
                 if (Game1.timeOfDayAfterFade > 0)
                 {
                     int targetTime = Game1.timeOfDayAfterFade;
-                    Game1.timeOfDayAfterFade = 0;
+                    // -1 (not 0) marks the jump as consumed so a re-entrant SyncForCurrentDay cannot
+                    // replay it while the clock is still being corrected below.
+                    Game1.timeOfDayAfterFade = -1;
                     int minutesPassed = Utility.CalculateMinutesBetweenTimes(prevTime, targetTime);
                     Game1.timeOfDay = targetTime;
+                    SimulationLoop.ResetClockAccumulator();
 
                     if (minutesPassed > 0)
                     {
                         foreach (GameLocation loc in Game1.locations)
                         {
                             if (loc == null) continue;
+                            // Machines/kegs/lightning rods also need the skipped time, otherwise a
+                            // festival day freezes every producer until the following morning.
+                            try { loc.passTimeForObjects(minutesPassed); } catch { }
                             try { loc.timeUpdate(minutesPassed); } catch { }
                         }
                     }
-                    Log.Info("Festival", $"Post-event clock advanced: {prevTime:0000} -> {Game1.timeOfDay:0000}.");
+                    Log.Info("Festival", $"Post-event clock advanced: {prevTime:0000} -> {Game1.timeOfDay:0000} (+{minutesPassed}m).");
                 }
 
                 try { Game1.CurrentEvent?.cleanup(); } catch { }

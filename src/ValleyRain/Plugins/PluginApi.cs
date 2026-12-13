@@ -12,7 +12,7 @@ namespace ValleyRain
     public static class PluginApiVersion
     {
         /// <summary>Current API generation. Plugins declaring a newer version are rejected.</summary>
-        public const int Current = 4;
+        public const int Current = 6;
 
         /// <summary>Oldest API generation still accepted for backwards compatibility.</summary>
         public const int MinSupported = 1;
@@ -105,6 +105,54 @@ namespace ValleyRain
         /// <summary>Crafting/cooking recipes.</summary>
         IRecipeService Recipes { get; }
 
+        /// <summary>Museum donations and donation suitability.</summary>
+        IMuseumService Museum { get; }
+
+        /// <summary>Community Center bundle definitions and completion state.</summary>
+        IBundleService Bundles { get; }
+
+        /// <summary>Live monsters, damage/kill and spawning.</summary>
+        IMonsterService Monsters { get; }
+
+        /// <summary>Special orders (Qi board / Community Center board).</summary>
+        ISpecialOrderService SpecialOrders { get; }
+
+        /// <summary>Read-only shop definitions.</summary>
+        IShopService Shops { get; }
+
+        /// <summary>Server-wide save flags: mine progress, golden walnuts, island/raccoon state.</summary>
+        IWorldStateService WorldState { get; }
+
+        /// <summary>Save/backup, broadcast, kick-all and restart/stop.</summary>
+        IServerControl Control { get; }
+
+        /// <summary>
+        /// Operator-grade actions without a client UI: achievements, HUD notifications, save health,
+        /// authoritative building demolition and festival inspection.
+        /// </summary>
+        IAdminService Admin { get; }
+
+        /// <summary>SMAPI-style registry of loaded plugins and their exposed APIs.</summary>
+        IModRegistry ModRegistry { get; }
+
+        /// <summary>Read-only game data catalogs (items, crops, NPCs, shops...).</summary>
+        IGameDataService Data { get; }
+
+        /// <summary>SMAPI-style <c>modData</c> access for players, locations, objects and items.</summary>
+        IModDataService ModData { get; }
+
+        /// <summary>Per-world plugin JSON data.</summary>
+        IPluginSaveData SaveData { get; }
+
+        /// <summary>Convenience facade grouping Mods/Data/ModData/SaveData and core services.</summary>
+        IPluginHelper Helper { get; }
+
+        /// <summary>Advanced layer: entities, containers, network, multi-file config and low-level hooks.</summary>
+        IAdvancedPluginApi Advanced { get; }
+
+        /// <summary>API version and capability negotiation for this plugin.</summary>
+        ICompatibilityService Compatibility { get; }
+
         /// <summary>Cross-plugin service registry (entries are removed when the plugin unloads).</summary>
         IPluginServiceRegistry Services { get; }
 
@@ -114,6 +162,9 @@ namespace ValleyRain
         /// <summary>Plugin-scoped timers and main-thread/async helpers.</summary>
         ISchedulerService Scheduler { get; }
 
+        /// <summary>In-host self-tests, runnable with <c>plugins selftest</c>.</summary>
+        IPluginTestService Tests { get; }
+
         /// <summary>Permission nodes and per-player grants for this plugin.</summary>
         IPermissionService PermissionService { get; }
 
@@ -122,6 +173,15 @@ namespace ValleyRain
 
         /// <summary>Chest/container locks and access checks.</summary>
         IContainerLockService ContainerLocks { get; }
+
+        /// <summary>
+        /// Chest-based selection menus for vanilla clients: the host places a temporary chest
+        /// whose slots are the options, and taking a token item resolves the choice.
+        /// </summary>
+        IChestMenuService Menus { get; }
+
+        /// <summary>Chat text layout helpers (display-width wrapping, tones, headers, lists).</summary>
+        IPluginTextService Text { get; }
 
         /// <summary>Embedded assembly resources and plugin data files.</summary>
         IResourceService Resources { get; }
@@ -179,6 +239,19 @@ namespace ValleyRain
         void Error(string message, Exception? exception = null);
     }
 
+    /// <summary>One live multiplayer connection as seen by a plugin.</summary>
+    public sealed class ServerPeerInfo
+    {
+        public long FarmerId { get; init; }
+        public string Name { get; init; } = "";
+
+        /// <summary>Remote IP address, when the transport exposes it.</summary>
+        public string Address { get; init; } = "";
+
+        /// <summary>Round-trip ping in milliseconds; -1 when unavailable.</summary>
+        public float PingMilliseconds { get; init; }
+    }
+
     /// <summary>Read-only view of live server state for plugins.</summary>
     public interface IServerInfo
     {
@@ -188,6 +261,15 @@ namespace ValleyRain
         string WorldFolder { get; }
         string Calendar { get; }
         IReadOnlyList<string> OnlinePlayers { get; }
+
+        /// <summary>Every authenticated multiplayer connection with address and ping.</summary>
+        IReadOnlyList<ServerPeerInfo> Peers { get; }
+
+        /// <summary>Most recent outbound bandwidth sample in KB/s.</summary>
+        double SentKBps { get; }
+
+        /// <summary>Most recent inbound bandwidth sample in KB/s.</summary>
+        double ReceivedKBps { get; }
 
         string Version { get; }
         string Uptime { get; }
@@ -393,7 +475,46 @@ namespace ValleyRain
             EventPriority priority = EventPriority.Normal,
             bool ignoreCancelled = false);
 
+        /// <summary>
+        /// Registers a listener that only runs when <paramref name="filter"/> returns true.
+        /// Filter exceptions are logged and treated as "skip this listener".
+        /// </summary>
+        IDisposable Subscribe<T>(Action<T> handler,
+            Func<T, bool> filter,
+            EventPriority priority = EventPriority.Normal,
+            bool ignoreCancelled = false);
+
+        /// <summary>Registers a listener that is removed after its first invocation.</summary>
+        IDisposable SubscribeOnce<T>(Action<T> handler,
+            EventPriority priority = EventPriority.Normal,
+            bool ignoreCancelled = false);
+
+        /// <summary>One-shot listener with a filter.</summary>
+        IDisposable SubscribeOnce<T>(Action<T> handler,
+            Func<T, bool> filter,
+            EventPriority priority = EventPriority.Normal,
+            bool ignoreCancelled = false);
+
+        /// <summary>Publishes a custom event to every subscriber in the process.</summary>
+        void Publish<T>(T args) where T : class;
+
+        /// <summary>
+        /// Registers a listener that only runs through <see cref="PublishAsync{T}"/> on the
+        /// thread pool. Use it for I/O and slow work; do not touch game state directly.
+        /// </summary>
+        IDisposable SubscribeAsync<T>(Action<T> handler,
+            EventPriority priority = EventPriority.Normal,
+            bool ignoreCancelled = false,
+            Func<T, bool>? filter = null);
+
+        /// <summary>Dispatches a custom event to async listeners only, on the thread pool.</summary>
+        Task PublishAsync<T>(T args) where T : class;
+
         event Action<ServerStartedEventArgs>? ServerStarted;
+
+        /// <summary>Raised after the world is loaded and all plugins finished Initialize().</summary>
+        event Action<SaveLoadedEventArgs>? SaveLoaded;
+
         event Action<ServerStoppingEventArgs>? ServerStopping;
 
         /// <summary>Raised after a farmhand is approved but before it joins; set Cancel to reject.</summary>
@@ -449,6 +570,9 @@ namespace ValleyRain
         event Action<PluginUnloadedEventArgs>? PluginUnloaded;
         event Action<PlayerMovedEventArgs>? PlayerMoved;
         event Action<ContainerOpenAttemptEventArgs>? ContainerOpenAttempt;
+
+        /// <summary>Low-level observation of incoming multiplayer packets (read-only).</summary>
+        event Action<PacketReceivedEventArgs>? PacketReceived;
     }
 
     /// <summary>Context handed to a plugin-registered command.</summary>
@@ -513,6 +637,57 @@ namespace ValleyRain
             return subscription;
         }
 
+        public IDisposable Subscribe<T>(Action<T> handler,
+            Func<T, bool> filter,
+            EventPriority priority = EventPriority.Normal,
+            bool ignoreCancelled = false)
+        {
+            IDisposable subscription = PluginEventBus.Subscribe(
+                _plugin, handler, priority, ignoreCancelled, once: false, filter);
+            _cleanup.Add(subscription.Dispose);
+            return subscription;
+        }
+
+        public IDisposable SubscribeOnce<T>(Action<T> handler,
+            EventPriority priority = EventPriority.Normal,
+            bool ignoreCancelled = false)
+        {
+            IDisposable subscription = PluginEventBus.Subscribe(_plugin, handler, priority, ignoreCancelled, once: true);
+            _cleanup.Add(subscription.Dispose);
+            return subscription;
+        }
+
+        public IDisposable SubscribeOnce<T>(Action<T> handler,
+            Func<T, bool> filter,
+            EventPriority priority = EventPriority.Normal,
+            bool ignoreCancelled = false)
+        {
+            IDisposable subscription = PluginEventBus.Subscribe(
+                _plugin, handler, priority, ignoreCancelled, once: true, filter);
+            _cleanup.Add(subscription.Dispose);
+            return subscription;
+        }
+
+        public void Publish<T>(T args) where T : class
+        {
+            if (args != null)
+                PluginEventBus.Dispatch(args);
+        }
+
+        public IDisposable SubscribeAsync<T>(Action<T> handler,
+            EventPriority priority = EventPriority.Normal,
+            bool ignoreCancelled = false,
+            Func<T, bool>? filter = null)
+        {
+            IDisposable subscription = PluginEventBus.Subscribe(
+                _plugin, handler, priority, ignoreCancelled, once: false, filter, async: true);
+            _cleanup.Add(subscription.Dispose);
+            return subscription;
+        }
+
+        public Task PublishAsync<T>(T args) where T : class =>
+            args == null ? Task.CompletedTask : PluginEventBus.DispatchAsync(args);
+
         /// <summary>Wraps a handler so metrics and exception isolation are per-plugin.</summary>
         private void Subscribe<T>(Action<Action<T>> attach, Action<Action<T>> detach, Action<T>? handler)
         {
@@ -523,18 +698,24 @@ namespace ValleyRain
             {
                 PluginMetrics.RecordEvent(_plugin);
                 long start = Stopwatch.GetTimestamp();
+                long allocStart = GC.GetAllocatedBytesForCurrentThread();
+                bool failed = false;
                 try
                 {
                     handler(args);
                 }
                 catch (Exception ex)
                 {
+                    failed = true;
                     PluginMetrics.RecordEventError(_plugin, ex);
                     Log.Error("Plugins", $"'{_plugin}' handler for {typeof(T).Name} threw an exception", ex);
                 }
                 finally
                 {
-                    PluginMetrics.RecordEventDuration(_plugin, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                    double elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    long allocated = GC.GetAllocatedBytesForCurrentThread() - allocStart;
+                    PluginMetrics.RecordEventDuration(_plugin, elapsed);
+                    PluginProfiler.Record(_plugin, PluginActivityKind.Event, typeof(T).Name, elapsed, failed, allocated);
                 }
             };
 
@@ -558,6 +739,14 @@ namespace ValleyRain
             add => Subscribe<ServerStartedEventArgs>(
                 handler => ServerEvents.ServerStarted += handler,
                 handler => ServerEvents.ServerStarted -= handler, value);
+            remove => Unsubscribe(value);
+        }
+
+        public event Action<SaveLoadedEventArgs>? SaveLoaded
+        {
+            add => Subscribe<SaveLoadedEventArgs>(
+                handler => ServerEvents.SaveLoaded += handler,
+                handler => ServerEvents.SaveLoaded -= handler, value);
             remove => Unsubscribe(value);
         }
 
@@ -809,6 +998,14 @@ namespace ValleyRain
             remove => Unsubscribe(value);
         }
 
+        public event Action<PacketReceivedEventArgs>? PacketReceived
+        {
+            add => Subscribe<PacketReceivedEventArgs>(
+                handler => ServerEvents.PacketReceived += handler,
+                handler => ServerEvents.PacketReceived -= handler, value);
+            remove => Unsubscribe(value);
+        }
+
         public void Dispose()
         {
             foreach (Action remove in _cleanup)
@@ -816,6 +1013,7 @@ namespace ValleyRain
                 try { remove(); } catch { }
             }
             _cleanup.Clear();
+            _legacyDetach.Clear();
         }
     }
 
@@ -849,6 +1047,47 @@ namespace ValleyRain
         }
 
         public string Version => Banner.Version;
+
+        public IReadOnlyList<ServerPeerInfo> Peers
+        {
+            get
+            {
+                var peers = new List<ServerPeerInfo>();
+                HeadlessGameServer? server = Program.ActiveServer;
+                if (server == null)
+                    return peers;
+
+                foreach (var pair in server.ActivePeers)
+                {
+                    string name = "";
+                    try
+                    {
+                        if (StardewValley.Game1.otherFarmers != null &&
+                            StardewValley.Game1.otherFarmers.TryGetValue(pair.Key, out StardewValley.Farmer? farmer) &&
+                            farmer != null)
+                        {
+                            name = farmer.Name;
+                        }
+                    }
+                    catch
+                    {
+                        // A disconnecting farmer may disappear between the peer and farmer lookups.
+                    }
+
+                    peers.Add(new ServerPeerInfo
+                    {
+                        FarmerId = pair.Key,
+                        Name = name,
+                        Address = pair.Value.RemoteEndPoint?.Address?.ToString() ?? "",
+                        PingMilliseconds = server.getPingToClient(pair.Key)
+                    });
+                }
+                return peers;
+            }
+        }
+
+        public double SentKBps => Program.ActiveServer?.LastSentKBps ?? 0;
+        public double ReceivedKBps => Program.ActiveServer?.LastReceivedKBps ?? 0;
 
         public string Uptime
         {

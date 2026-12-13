@@ -3,6 +3,7 @@
 using System;
 using System.Threading;
 using ValleyRain.Cli.Tui;
+using ValleyRain.Smapi;
 using Lidgren.Network;
 using StardewValley;
 
@@ -12,6 +13,10 @@ namespace ValleyRain
     {
         static int Main(string[] args)
         {
+            // Helper mode: wait for the old server to exit, then relaunch it.
+            if (Relauncher.IsHelper(args))
+                return Relauncher.RunHelper(args);
+
             // Supervisor mode: launch the server as a child process and restart it on crashes.
             if (Watchdog.IsRequested(args))
                 return Watchdog.Run(args);
@@ -34,6 +39,16 @@ namespace ValleyRain
             try
             {
                 Run(args);
+                if (RestartRequested)
+                {
+                    if (string.Equals(Environment.GetEnvironmentVariable("VALLEY_WATCHDOG"), "1", StringComparison.Ordinal))
+                    {
+                        Log.Info("Restart", "已请求重启，交由 Watchdog 拉起新进程。");
+                        return Relauncher.WatchdogRestartExitCode;
+                    }
+
+                    Relauncher.Spawn(Environment.ProcessId);
+                }
                 return 0;
             }
             catch (StartupException ex)
@@ -76,7 +91,14 @@ namespace ValleyRain
 
             // 1. Load layered configuration and select target world folder.
             ServerConfig config = ConfigLoader.Load(args);
-            SaveSelection.Resolve(config, canPrompt: !Console.IsInputRedirected);
+            bool nonInteractive = Environment.GetEnvironmentVariable("VALLEY_NON_INTERACTIVE") == "1" ||
+                                  Environment.GetEnvironmentVariable("VALLEY_WATCHDOG") == "1";
+            foreach (string argument in args)
+            {
+                if (argument.Equals("--non-interactive", StringComparison.OrdinalIgnoreCase))
+                    nonInteractive = true;
+            }
+            SaveSelection.Resolve(config, canPrompt: !Console.IsInputRedirected && !nonInteractive);
 
             // 1.2. Take over the screen when running on a real terminal so startup progress,
             //      player list and logs are visible in one dashboard.
@@ -87,6 +109,14 @@ namespace ValleyRain
 
             // 2. Initialize headless Stardew Valley runtime, native LZ4, and data catalogs.
             HeadlessRuntime.Initialize();
+
+            // 2.5. Load standard SMAPI mods beside the plugins. When the SMAPI content pipeline is
+            //      enabled this also reloads the data catalogs, so mod asset edits apply before any
+            //      world objects/NPCs are created.
+            SmapiModHost.Initialize(config);
+
+            // 2.6. Let plugins patch the final data catalogs before any world objects/NPCs are created.
+            PluginHost.ApplyDataPatches();
 
             // 3. Construct or load the world and its canonical location roots.
             WorldManager.InitializeWorld(config.Paths.WorldSave);
@@ -151,6 +181,7 @@ namespace ValleyRain
 
             RulesEngine.Initialize();
             PluginHost.StartAll(peerConfig.Port);
+            SmapiModHost.Start();
             if (!TuiApp.IsActive)
             {
                 ConsoleCommandReader.Start(CommandRegistry.AllNames);

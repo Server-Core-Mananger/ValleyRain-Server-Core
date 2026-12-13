@@ -14,7 +14,7 @@ namespace ValleyRain
     /// them for the main loop to execute. Queueing, rather than executing inline, keeps
     /// every command handler on the single thread that owns game and network state.
     ///
-    /// On a capable terminal the reader shows a live <c>vls&gt;</c> prompt pinned to the
+    /// On a capable terminal the reader shows a live <c>vrs&gt;</c> prompt pinned to the
     /// bottom line: log output scrolls above it without breaking what the operator is
     /// typing, and it supports history (Up/Down), Tab completion, Esc / Ctrl+U to clear.
     /// Otherwise it falls back to plain line reading.
@@ -126,7 +126,7 @@ namespace ValleyRain
         /// </summary>
         public static bool TryTakeTuiStartRequest() => Interlocked.Exchange(ref tuiStartRequested, 0) == 1;
 
-        private static string PromptLabel => Style.Paint("vls", Style.Bold, Style.Green) + Style.Paint("> ", Style.Gray);
+        private static string PromptLabel => Style.Paint("vrs", Style.Bold, Style.Green) + Style.Paint("> ", Style.Gray);
 
         // ---------------------------------------------------------------- plain mode
 

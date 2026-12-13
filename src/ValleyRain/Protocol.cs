@@ -28,6 +28,7 @@ namespace ValleyRain
         public const byte UserNameUpdate = 16;
         public const byte ServerToClientsMessage = 18;
         public const byte Disconnecting = 19;
+        public const byte GlobalMessage = 21;
         public const byte ForceKick = 23;
         public const byte PassoutRequest = 28;
         public const byte Passout = 29;
@@ -35,6 +36,12 @@ namespace ValleyRain
         public const byte ReadySync = 31;
         public const byte ChestHitSync = 32;
         public const byte DedicatedServerSync = 33;
+
+        /// <summary>SMAPI mod message envelope (JSON payload, type <c>254</c>).</summary>
+        public const byte SmapiModMessage = 254;
+
+        /// <summary>SMAPI mod context handshake (JSON payload, type <c>255</c>).</summary>
+        public const byte SmapiModContext = 255;
     }
 
     public static class ProtocolDiagnostics

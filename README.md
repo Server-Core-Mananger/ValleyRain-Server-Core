@@ -10,7 +10,7 @@
 <p>
   <a href="https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0."><b>Server Releases</b></a>
   &nbsp;·&nbsp;
-  <a href="docs/v0.6/README.md">Documentation</a>
+  <a href="docs/project-overview.md">Documentation</a>
   &nbsp;·&nbsp;
   <a href="docs/plugin-api.md">Plugin API</a>
   &nbsp;·&nbsp;
@@ -39,7 +39,7 @@
 <table>
   <tr>
     <th align="left">
-      0.6.x · Native Headless Server &nbsp;
+      0.7.x · Native Headless Server &nbsp;
       <img src="https://img.shields.io/badge/Active%20Dev-Experimental-4F7942?style=flat-square" valign="middle" alt="Experimental" />
     </th>
   </tr>
@@ -48,11 +48,12 @@
       <p><b>Run Stardew Valley as a pure console application with no game GUI.</b></p>
       <ul>
         <li><b>Lighter &amp; leaner</b>: strips GUI and rendering for low memory usage, automatically pausing game time when nobody is online</li>
-        <li><b>Easy to start</b>: build or publish following the <a href="docs/v0.6/README.md">0.6.x docs</a>, then run it; listens on <code>24642/udp</code> by default</li>
+        <li><b>Windows only</b>: Windows Server Core and desktop Windows, x64 / ARM64</li>
+        <li><b>Easy to start</b>: build or publish following the <a href="docs/project-overview.md">project overview</a>, then run it; listens on <code>24642/udp</code> by default</li>
         <li><b>Best for</b>: trying out lightweight hosting, studying the multiplayer protocol, or contributing to development</li>
       </ul>
       <p>
-        <a href="docs/v0.6/README.md"><b>0.6.x Usage &amp; Build Docs →</b></a>
+        <a href="docs/project-overview.md"><b>Project Overview &amp; Build Docs →</b></a>
       </p>
     </td>
   </tr>

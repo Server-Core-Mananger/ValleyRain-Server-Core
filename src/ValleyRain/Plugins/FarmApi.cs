@@ -58,6 +58,19 @@ namespace ValleyRain
         public bool Fertilized { get; init; }
     }
 
+    /// <summary>One fruit tree.</summary>
+    public sealed class FruitTreeInfo
+    {
+        public string Location { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+        public string DisplayName { get; init; } = "";
+        public int GrowthStage { get; init; }
+        public bool Stump { get; init; }
+        public bool Mature { get; init; }
+        public IReadOnlyList<ItemCountInfo> Fruits { get; init; } = Array.Empty<ItemCountInfo>();
+    }
+
     /// <summary>One farm animal.</summary>
     public sealed class AnimalInfo
     {
@@ -76,6 +89,17 @@ namespace ValleyRain
         public bool IsAdult { get; init; }
         public string ProduceId { get; init; } = "";
         public int ProduceQuality { get; init; }
+    }
+
+    /// <summary>One animal house (coop/barn) and its population.</summary>
+    public sealed class AnimalHouseInfo
+    {
+        public string Location { get; init; } = "";
+        public string BuildingType { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+        public int AnimalCount { get; init; }
+        public int Capacity { get; init; }
     }
 
     /// <summary>One placeable machine (furnace, keg, preserves jar, ...).</summary>
@@ -111,6 +135,20 @@ namespace ValleyRain
         public int MaxOccupants { get; init; }
         public string Indoors { get; init; } = "";
         public bool HasIndoors { get; init; }
+    }
+
+    /// <summary>A fish pond as seen by a plugin.</summary>
+    public sealed class FishPondInfo
+    {
+        public string Location { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+
+        /// <summary>Fish id stocked in the pond, e.g. <c>148</c>.</summary>
+        public string FishId { get; init; } = "";
+
+        public string FishName { get; init; } = "";
+        public int FishCount { get; init; }
     }
 
     /// <summary>Outcome of <see cref="IFarmService.Harvest"/>.</summary>
@@ -163,12 +201,37 @@ namespace ValleyRain
         /// <summary>Chops a tree down (and removes the stump). Returns null on success.</summary>
         string? ChopTree(string locationName, int tileX, int tileY);
 
+        // ---------------------------------------------------------------- fruit trees
+        IReadOnlyList<FruitTreeInfo> FruitTrees(string locationName);
+        FruitTreeInfo? GetFruitTree(string locationName, int tileX, int tileY);
+
+        /// <summary>Harvests every fruit on the tree into a player's inventory or the ground.</summary>
+        HarvestResult HarvestFruitTree(string locationName, int tileX, int tileY, string? player = null);
+
+        /// <summary>Shakes a fruit tree (may drop fruit when mature).</summary>
+        string? ShakeFruitTree(string locationName, int tileX, int tileY);
+
         // ---------------------------------------------------------------- animals
         IReadOnlyList<AnimalInfo> Animals(string? locationName = null);
         AnimalInfo? GetAnimal(long animalId);
         string? PetAnimal(long animalId, string? player = null);
         string? FeedAnimal(long animalId, int fullness = 255);
         string? SetAnimalFriendship(long animalId, int points);
+        string? RenameAnimal(long animalId, string name);
+        string? SellAnimal(long animalId);
+        string? SetAnimalAge(long animalId, int age);
+        string? SetAnimalHappiness(long animalId, int happiness);
+        string? SetAnimalProduce(long animalId, string itemId, int quality = 0);
+
+        /// <summary>Animal houses (coops/barns) with current population and capacity.</summary>
+        IReadOnlyList<AnimalHouseInfo> AnimalHouses(string? locationName = null);
+
+        /// <summary>
+        /// Adds a newborn animal to a coop/barn. <paramref name="animalType"/> is a
+        /// <c>Data/FarmAnimals</c> key such as <c>White Chicken</c> or <c>Cow</c>.
+        /// Returns null on success.
+        /// </summary>
+        string? AddAnimal(string buildingLocation, int tileX, int tileY, string animalType, string? name = null);
 
         // ---------------------------------------------------------------- machines
         IReadOnlyList<MachineInfo> Machines(string locationName);
@@ -196,12 +259,23 @@ namespace ValleyRain
         /// <summary>Instantly finishes construction / upgrades. Returns null on success.</summary>
         string? RepairBuilding(string locationName, int tileX, int tileY);
 
+        /// <summary>Moves a building to a new tile. Returns null on success.</summary>
+        string? MoveBuilding(string locationName, int tileX, int tileY, int newTileX, int newTileY);
+
         string? DemolishBuilding(string locationName, int tileX, int tileY);
+
+        // ---------------------------------------------------------------- fish ponds
+        /// <summary>Every fish pond on the farm (or in one location).</summary>
+        IReadOnlyList<FishPondInfo> FishPonds(string? locationName = null);
+        FishPondInfo? GetFishPond(string locationName, int tileX, int tileY);
 
         // ---------------------------------------------------------------- mail
         /// <summary>
         /// Marks a mail flag as received (or queued for tomorrow). With no player every
         /// online farmhand is updated. Returns null on success.
+        ///
+        /// Mailboxes are client-owned: changes only show up for the host player; remote vanilla
+        /// clients keep their own mailbox and also read letter text from their local Data/mail.
         /// </summary>
         string? SendMail(string mailId, string? player = null, bool tomorrow = false);
 
@@ -535,12 +609,114 @@ namespace ValleyRain
             }
         }
 
+        // ---------------------------------------------------------------- fruit trees
+
+        public IReadOnlyList<FruitTreeInfo> FruitTrees(string locationName)
+        {
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null)
+                return Array.Empty<FruitTreeInfo>();
+
+            var trees = new List<FruitTreeInfo>();
+            foreach (KeyValuePair<Vector2, TerrainFeature> pair in location.terrainFeatures.Pairs)
+            {
+                if (pair.Value is FruitTree tree)
+                    trees.Add(Describe(location, pair.Key, tree));
+            }
+            return trees;
+        }
+
+        public FruitTreeInfo? GetFruitTree(string locationName, int tileX, int tileY)
+        {
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null)
+                return null;
+            TerrainFeature? feature = location.terrainFeatures.GetValueOrDefault(new Vector2(tileX, tileY));
+            return feature is FruitTree tree ? Describe(location, new Vector2(tileX, tileY), tree) : null;
+        }
+
+        public HarvestResult HarvestFruitTree(string locationName, int tileX, int tileY, string? player = null)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return new HarvestResult { Error = _access.Denied(PluginPermissions.World) };
+
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null)
+                return new HarvestResult { Error = $"找不到地点 '{locationName}'。" };
+
+            if (location.terrainFeatures.GetValueOrDefault(new Vector2(tileX, tileY)) is not FruitTree tree)
+                return new HarvestResult { Error = $"({tileX},{tileY}) 没有果树。" };
+            if (tree.stump.Value)
+                return new HarvestResult { Error = "这是一棵树桩。" };
+            if (tree.fruit.Count == 0)
+                return new HarvestResult { Error = "果树上没有可收获的果实。" };
+
+            Farmer? farmer = null;
+            if (!string.IsNullOrWhiteSpace(player))
+            {
+                if (!_access.Has(PluginPermissions.Players))
+                    return new HarvestResult { Error = _access.Denied(PluginPermissions.Players) };
+                farmer = FindFarmer(player!);
+                if (farmer == null)
+                    return new HarvestResult { Error = $"找不到在线玩家 '{player}'。" };
+            }
+
+            Item[] fruits = tree.fruit.ToArray();
+            int total = 0;
+            string firstId = "";
+            string firstName = "";
+            foreach (Item fruit in fruits)
+            {
+                if (fruit == null)
+                    continue;
+                if (firstId.Length == 0)
+                {
+                    firstId = fruit.QualifiedItemId;
+                    firstName = fruit.DisplayName;
+                }
+                total += fruit.Stack;
+                GiveOrDrop(fruit, farmer, location, tileX, tileY);
+            }
+            tree.fruit.Clear();
+            Program.ActiveServer?.ResyncAlwaysActiveLocationsToAllPeers("plugin");
+
+            return new HarvestResult
+            {
+                ItemId = firstId,
+                ItemName = firstName,
+                Count = total
+            };
+        }
+
+        public string? ShakeFruitTree(string locationName, int tileX, int tileY)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return _access.Denied(PluginPermissions.World);
+
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null)
+                return $"找不到地点 '{locationName}'。";
+            if (location.terrainFeatures.GetValueOrDefault(new Vector2(tileX, tileY)) is not FruitTree tree)
+                return $"({tileX},{tileY}) 没有果树。";
+
+            try
+            {
+                tree.shake(new Vector2(tileX, tileY), doEvenIfStillShaking: true);
+                Program.ActiveServer?.ResyncAlwaysActiveLocationsToAllPeers("plugin");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return $"摇树失败：{ex.Message}";
+            }
+        }
+
         // ---------------------------------------------------------------- animals
 
         public IReadOnlyList<AnimalInfo> Animals(string? locationName = null)
         {
             var animals = new List<AnimalInfo>();
-            foreach (GameLocation location in Game1.locations)
+            foreach (GameLocation location in AnimalLocations())
             {
                 if (location == null)
                     continue;
@@ -562,7 +738,7 @@ namespace ValleyRain
 
         public AnimalInfo? GetAnimal(long animalId)
         {
-            foreach (GameLocation location in Game1.locations)
+            foreach (GameLocation location in AnimalLocations())
             {
                 if (location != null && location.animals.TryGetValue(animalId, out FarmAnimal? animal) && animal != null)
                     return Describe(animal, location);
@@ -620,6 +796,164 @@ namespace ValleyRain
 
             animal.friendshipTowardFarmer.Value = Math.Clamp(points, 0, 1000);
             return null;
+        }
+
+        public string? RenameAnimal(long animalId, string name)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return _access.Denied(PluginPermissions.World);
+            string value = (name ?? "").Trim();
+            if (value.Length == 0)
+                return "动物名不能为空。";
+
+            FarmAnimal? animal = FindAnimal(animalId, out _);
+            if (animal == null)
+                return $"找不到动物 #{animalId}。";
+
+            animal.Name = value;
+            return null;
+        }
+
+        public string? SellAnimal(long animalId)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return _access.Denied(PluginPermissions.World);
+
+            FarmAnimal? animal = FindAnimal(animalId, out GameLocation? location);
+            if (animal == null || location == null)
+                return $"找不到动物 #{animalId}。";
+
+            try
+            {
+                location.animals.Remove(animalId);
+                Program.ActiveServer?.ResyncAlwaysActiveLocationsToAllPeers("plugin");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return $"移除动物失败：{ex.Message}";
+            }
+        }
+
+        public string? SetAnimalAge(long animalId, int age)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return _access.Denied(PluginPermissions.World);
+
+            FarmAnimal? animal = FindAnimal(animalId, out _);
+            if (animal == null)
+                return $"找不到动物 #{animalId}。";
+
+            animal.age.Value = Math.Max(0, age);
+            return null;
+        }
+
+        public string? SetAnimalHappiness(long animalId, int happiness)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return _access.Denied(PluginPermissions.World);
+
+            FarmAnimal? animal = FindAnimal(animalId, out _);
+            if (animal == null)
+                return $"找不到动物 #{animalId}。";
+
+            animal.happiness.Value = Math.Clamp(happiness, 0, 255);
+            return null;
+        }
+
+        public string? SetAnimalProduce(long animalId, string itemId, int quality = 0)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return _access.Denied(PluginPermissions.World);
+
+            FarmAnimal? animal = FindAnimal(animalId, out _);
+            if (animal == null)
+                return $"找不到动物 #{animalId}。";
+
+            animal.currentProduce.Value = PluginGameActions.NormalizeItemId(itemId ?? "");
+            animal.produceQuality.Value = Math.Clamp(quality, 0, 4);
+            return null;
+        }
+
+        public IReadOnlyList<AnimalHouseInfo> AnimalHouses(string? locationName = null)
+        {
+            var houses = new List<AnimalHouseInfo>();
+            foreach (GameLocation location in Game1.locations)
+            {
+                if (location == null)
+                    continue;
+                if (!string.IsNullOrWhiteSpace(locationName) &&
+                    !string.Equals(location.NameOrUniqueName, locationName, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(location.Name, locationName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                foreach (Building building in location.buildings)
+                {
+                    AnimalHouse? house = null;
+                    try { house = building?.GetIndoors() as AnimalHouse; }
+                    catch { }
+                    if (house == null)
+                        continue;
+
+                    houses.Add(new AnimalHouseInfo
+                    {
+                        Location = location.NameOrUniqueName,
+                        BuildingType = building!.buildingType.Value ?? "",
+                        TileX = building.tileX.Value,
+                        TileY = building.tileY.Value,
+                        AnimalCount = house.animals.Count(),
+                        Capacity = house.animalLimit.Value
+                    });
+                }
+            }
+            return houses;
+        }
+
+        public string? AddAnimal(string buildingLocation, int tileX, int tileY, string animalType, string? name = null)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return _access.Denied(PluginPermissions.World);
+            if (string.IsNullOrWhiteSpace(animalType))
+                return "需要动物类型（如 White Chicken、Cow）。";
+
+            GameLocation? location = Game1.getLocationFromName(buildingLocation);
+            if (location == null)
+                return $"找不到地点 '{buildingLocation}'。";
+
+            Building? building = location.getBuildingAt(new Vector2(tileX, tileY));
+            if (building == null)
+                return $"({tileX},{tileY}) 没有建筑。";
+
+            AnimalHouse? house = null;
+            try { house = building.GetIndoors() as AnimalHouse; }
+            catch { }
+            if (house == null)
+                return "该建筑不是动物舍（需要已建成的鸡舍/畜棚）。";
+
+            string type = animalType.Trim();
+            if (!Game1.farmAnimalData.ContainsKey(type))
+                return $"未知动物类型 '{animalType}'。";
+            if (house.animals.Count() >= house.animalLimit.Value)
+                return "动物舍已满。";
+
+            try
+            {
+                long id = GameInternals.Multiplayer.getNewID();
+                var animal = new FarmAnimal(type, id, Game1.player?.UniqueMultiplayerID ?? 0L);
+                if (!string.IsNullOrWhiteSpace(name))
+                    animal.Name = name.Trim();
+
+                house.adoptAnimal(animal);
+                GameInternals.Multiplayer.UpdateLate(forceSync: true);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Plugins", $"Could not add animal '{animalType}' to {buildingLocation} ({tileX},{tileY}): {ex.Message}");
+                return $"添加动物失败：{ex.Message}";
+            }
         }
 
         // ---------------------------------------------------------------- machines
@@ -803,6 +1137,34 @@ namespace ValleyRain
             }
         }
 
+        public string? MoveBuilding(string locationName, int tileX, int tileY, int newTileX, int newTileY)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return _access.Denied(PluginPermissions.World);
+
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null)
+                return $"找不到地点 '{locationName}'。";
+
+            Building? building = location.getBuildingAt(new Vector2(tileX, tileY));
+            if (building == null)
+                return $"({tileX},{tileY}) 没有建筑。";
+
+            try
+            {
+                building.OnStartMove();
+                building.tileX.Value = newTileX;
+                building.tileY.Value = newTileY;
+                building.OnEndMove();
+                Program.ActiveServer?.ResyncAlwaysActiveLocationsToAllPeers("plugin");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return $"移动建筑失败：{ex.Message}";
+            }
+        }
+
         public string? DemolishBuilding(string locationName, int tileX, int tileY)
         {
             if (!_access.Has(PluginPermissions.World))
@@ -831,7 +1193,78 @@ namespace ValleyRain
             }
         }
 
+        // ---------------------------------------------------------------- fish ponds
+
+        public IReadOnlyList<FishPondInfo> FishPonds(string? locationName = null)
+        {
+            var ponds = new List<FishPondInfo>();
+            foreach (GameLocation location in Game1.locations)
+            {
+                if (location == null)
+                    continue;
+                if (!string.IsNullOrWhiteSpace(locationName) &&
+                    !string.Equals(location.NameOrUniqueName, locationName, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(location.Name, locationName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                foreach (Building building in location.buildings)
+                {
+                    if (building is FishPond pond)
+                        ponds.Add(Describe(location, pond));
+                }
+            }
+            return ponds;
+        }
+
+        public FishPondInfo? GetFishPond(string locationName, int tileX, int tileY)
+        {
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            return location?.getBuildingAt(new Vector2(tileX, tileY)) is FishPond pond
+                ? Describe(location, pond)
+                : null;
+        }
+
+        private static FishPondInfo Describe(GameLocation location, FishPond pond)
+        {
+            string fishId = "";
+            int fishCount = 0;
+            try
+            {
+                fishId = pond.fishType.Value ?? "";
+                fishCount = pond.FishCount;
+            }
+            catch
+            {
+                // Older or partially loaded ponds may not expose their fish state yet.
+            }
+
+            return new FishPondInfo
+            {
+                Location = location.NameOrUniqueName,
+                TileX = pond.tileX.Value,
+                TileY = pond.tileY.Value,
+                FishId = fishId,
+                FishName = string.IsNullOrWhiteSpace(fishId) ? "" : ResolveItemName(fishId),
+                FishCount = fishCount
+            };
+        }
+
         // ---------------------------------------------------------------- mail
+
+        private static string ResolveItemName(string itemId)
+        {
+            try
+            {
+                string qualified = PluginGameActions.NormalizeItemId(itemId);
+                return ItemRegistry.Create(qualified, 1, 0, true).DisplayName;
+            }
+            catch
+            {
+                return itemId;
+            }
+        }
 
         public string? SendMail(string mailId, string? player = null, bool tomorrow = false)
         {
@@ -925,6 +1358,36 @@ namespace ValleyRain
             };
         }
 
+        private static FruitTreeInfo Describe(GameLocation location, Vector2 tile, FruitTree tree)
+        {
+            var fruits = new Dictionary<string, (string Name, int Count)>(StringComparer.OrdinalIgnoreCase);
+            foreach (Item item in tree.fruit)
+            {
+                if (item == null)
+                    continue;
+                string id = item.QualifiedItemId;
+                fruits.TryGetValue(id, out var entry);
+                fruits[id] = (item.DisplayName, entry.Count + item.Stack);
+            }
+
+            return new FruitTreeInfo
+            {
+                Location = location.NameOrUniqueName,
+                TileX = (int)tile.X,
+                TileY = (int)tile.Y,
+                DisplayName = tree.GetDisplayName() ?? "",
+                GrowthStage = tree.growthStage.Value,
+                Stump = tree.stump.Value,
+                Mature = FruitTree.GrowthStageToDaysUntilMature(tree.growthStage.Value) == 0,
+                Fruits = fruits.Select(pair => new ItemCountInfo
+                {
+                    ItemId = pair.Key,
+                    Name = pair.Value.Name,
+                    Count = pair.Value.Count
+                }).ToArray()
+            };
+        }
+
         private static TreeInfo Describe(GameLocation location, Vector2 tile, Tree tree) => new()
         {
             Location = location.NameOrUniqueName,
@@ -1006,7 +1469,7 @@ namespace ValleyRain
 
         private FarmAnimal? FindAnimal(long animalId, out GameLocation? location)
         {
-            foreach (GameLocation candidate in Game1.locations)
+            foreach (GameLocation candidate in AnimalLocations())
             {
                 if (candidate != null &&
                     candidate.animals.TryGetValue(animalId, out FarmAnimal? animal) &&
@@ -1019,6 +1482,33 @@ namespace ValleyRain
 
             location = null;
             return null;
+        }
+
+        /// <summary>
+        /// Outdoor locations plus every building interior. Coop/barn animals live in the
+        /// interior <see cref="GameLocation"/>, which is not always part of <c>Game1.locations</c>.
+        /// </summary>
+        private static IEnumerable<GameLocation> AnimalLocations()
+        {
+            var seen = new HashSet<GameLocation>();
+            foreach (GameLocation location in Game1.locations)
+            {
+                if (location == null)
+                    continue;
+
+                if (seen.Add(location))
+                    yield return location;
+
+                foreach (Building building in location.buildings)
+                {
+                    GameLocation? indoors = null;
+                    try { indoors = building?.GetIndoors(); }
+                    catch { }
+
+                    if (indoors != null && seen.Add(indoors))
+                        yield return indoors;
+                }
+            }
         }
 
         private Farmer? FindFarmer(string nameOrId)
@@ -1055,9 +1545,14 @@ namespace ValleyRain
 
         private static void GiveOrDrop(Item item, Farmer? farmer, GameLocation location, int tileX, int tileY)
         {
-            if (farmer != null)
+            // Only the host's inventory is server-authoritative. A remote farmhand's inventory is
+            // owned by its client, so server-side inserts never reach the vanilla client; drop the
+            // item on the ground instead (a location delta the client does receive).
+            bool hostOwned = farmer != null &&
+                             (Game1.player == null || farmer.UniqueMultiplayerID == Game1.player.UniqueMultiplayerID);
+            if (hostOwned)
             {
-                Item? leftover = farmer.addItemToInventory(item);
+                Item? leftover = farmer!.addItemToInventory(item);
                 if (leftover == null || leftover.Stack <= 0)
                     return;
                 item = leftover;

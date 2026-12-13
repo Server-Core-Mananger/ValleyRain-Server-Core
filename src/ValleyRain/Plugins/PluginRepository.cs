@@ -23,7 +23,10 @@ namespace ValleyRain
         public string Author { get; init; } = "";
         public string Description { get; init; } = "";
         public string Url { get; init; } = "";
+        public string Homepage { get; init; } = "";
         public IReadOnlyList<string> Permissions { get; init; } = Array.Empty<string>();
+        public IReadOnlyList<string> Dependencies { get; init; } = Array.Empty<string>();
+        public IReadOnlyList<string> Tags { get; init; } = Array.Empty<string>();
 
         /// <summary>Optional SHA-256 of the package; verified after download when present.</summary>
         public string? Sha256 { get; init; }
@@ -288,7 +291,10 @@ namespace ValleyRain
                             Author = Text(obj["author"]) ?? "",
                             Description = Text(obj["description"]) ?? "",
                             Url = url!,
+                            Homepage = Text(obj["homepage"]) ?? Text(obj["website"]) ?? Text(obj["home"]) ?? "",
                             Permissions = permissions,
+                            Dependencies = ReadStringArray(obj["dependencies"]) ?? ReadStringArray(obj["requires"]),
+                            Tags = ReadStringArray(obj["tags"]),
                             Sha256 = Text(obj["sha256"]) ?? Text(obj["hash"])
                         });
                     }
@@ -302,6 +308,21 @@ namespace ValleyRain
                 errors.Add($"{source.Name}: 索引不是有效 JSON（{ex.Message}）");
                 return new List<PluginRepositoryEntry>();
             }
+        }
+
+        private static IReadOnlyList<string> ReadStringArray(JsonNode? node)
+        {
+            if (node is not JsonArray array)
+                return Array.Empty<string>();
+
+            var values = new List<string>();
+            foreach (JsonNode? child in array)
+            {
+                string? text = Text(child);
+                if (!string.IsNullOrWhiteSpace(text))
+                    values.Add(text!);
+            }
+            return values;
         }
 
         private static string? Text(JsonNode? node)

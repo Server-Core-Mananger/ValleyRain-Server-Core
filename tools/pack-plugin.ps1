@@ -35,7 +35,7 @@ if (-not $manifest.EntryType -and -not $manifest.Plugins) {
 if (-not $manifest.Permissions -or $manifest.Permissions.Count -eq 0) {
     Write-Warning "plugin.json declares no permissions; the server will grant every capability in compatibility mode (unless Plugins.RequireExplicitPermissions is on)."
 } else {
-    $known = @("chat", "players", "world", "commands", "commands.admin", "*")
+    $known = @("chat", "players", "world", "commands", "commands.admin", "web", "content", "*")
     foreach ($permission in $manifest.Permissions) {
         if ($known -notcontains $permission) {
             Write-Warning "Unknown permission '$permission' (known: $($known -join ', '))."

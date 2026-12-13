@@ -78,20 +78,6 @@ namespace ValleyRain
                 File.WriteAllBytes(temp, bytes);
                 File.Move(temp, target, overwrite: true);
 
-                if (!OperatingSystem.IsWindows())
-                {
-                    try
-                    {
-                        File.SetUnixFileMode(target,
-                            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-                    }
-                    catch
-                    {
-                    }
-                }
-
                 message = $"樱花 frpc {info.version} 已就绪（MD5 校验通过）：{target}";
                 Log.Info("Frp", message);
                 return target;
@@ -109,7 +95,7 @@ namespace ValleyRain
             ServerConfig.FrpSection config = ServerConfig.Current.Frp;
             string path = !string.IsNullOrWhiteSpace(config.ExecutablePath)
                 ? config.ExecutablePath
-                : Path.Combine("frp", OperatingSystem.IsWindows() ? "frpc.exe" : "frpc");
+                : Path.Combine("frp", "frpc.exe");
 
             return Path.IsPathRooted(path)
                 ? Path.GetFullPath(path)
@@ -161,16 +147,7 @@ namespace ValleyRain
         private static string ResolveArchKey()
         {
             Architecture arch = RuntimeInformation.ProcessArchitecture;
-            if (OperatingSystem.IsWindows())
-            {
-                return arch == Architecture.Arm64 ? "windows_arm64"
-                    : arch == Architecture.X86 ? "windows_386"
-                    : "windows_amd64";
-            }
-
-            return arch == Architecture.Arm64 ? "linux_arm64"
-                : arch == Architecture.X86 ? "linux_386"
-                : "linux_amd64";
+            return arch == Architecture.Arm64 ? "windows_arm64" : "windows_amd64";
         }
 
         private static string ReadString(JsonElement element, string name)

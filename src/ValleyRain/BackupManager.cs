@@ -130,6 +130,28 @@ namespace ValleyRain
             });
         }
 
+        /// <summary>
+        /// Zips the save that was just written, on a worker thread and without asking the simulation
+        /// thread for another save. Used after the overnight save.
+        /// </summary>
+        public static void QueueBackupAfterSave(string reason)
+        {
+            if (!ServerConfig.Current.Backup.Enabled)
+                return;
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    BackupNow(reason);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("Backup", $"自动备份失败：{ex.Message}");
+                }
+            });
+        }
+
         public static bool BackupNow(string reason)
         {
             lock (sync)

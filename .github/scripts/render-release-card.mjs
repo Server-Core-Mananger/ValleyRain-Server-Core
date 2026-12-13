@@ -349,8 +349,8 @@ function buildHtml({ tag, date, repo, iconDataUri, bodyHtml, locale }) {
     ? '星露谷无头专用服务端 · 版本更新公告'
     : 'Stardew Valley Headless Server · Release Notes';
   const footerRight = isZh
-    ? '开源免费 · Windows / Linux'
-    : 'Open Source · Windows / Linux';
+    ? '开源免费 · Windows x64 / ARM64'
+    : 'Open Source · Windows x64 / ARM64';
   const emptyFallback = isZh
     ? '<p class="md-p muted">本次发布暂无详细更新说明，请前往 GitHub Release 查看完整记录。</p>'
     : '<p class="md-p muted">No detailed notes provided. Visit GitHub Release for full details.</p>';

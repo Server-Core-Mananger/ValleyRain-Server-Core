@@ -42,7 +42,7 @@ namespace ValleyRain
             if (!IsUrl(url))
                 return "只支持 http/https 链接。";
 
-            string target = Path.Combine(Path.GetTempPath(), "valleyserver-plugin-" + Guid.NewGuid().ToString("N") + ".vsp");
+            string target = Path.Combine(Path.GetTempPath(), "vrs-plugin-" + Guid.NewGuid().ToString("N") + ".vsp");
             try
             {
                 using HttpResponseMessage response = Client

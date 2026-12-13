@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>ValleyRain</h1>
+<h1>ValleyRain · 谷雨端</h1>
 
 <p>
   <strong>把星露谷搬到服务器上</strong> — 房主下线，农场照常运转，随时连入。<br/>
@@ -10,7 +10,7 @@
 <p>
   <a href="https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0."><b>服务端发行版</b></a>
   &nbsp;·&nbsp;
-  <a href="docs/v0.6/README_zh.md">使用文档</a>
+  <a href="docs/project-overview.md">使用文档</a>
   &nbsp;·&nbsp;
   <a href="docs/plugin-api.md">插件 API</a>
   &nbsp;·&nbsp;
@@ -39,7 +39,7 @@
 <table>
   <tr>
     <th align="left">
-      0.6.x · 原生无头服务端 &nbsp;
+      0.7.x · 原生无头服务端 &nbsp;
       <img src="https://img.shields.io/badge/活跃开发-实验性-4F7942?style=flat-square" valign="middle" alt="实验性" />
     </th>
   </tr>
@@ -48,11 +48,12 @@
       <p><b>不跑游戏画面，直接把星露谷跑成一个纯控制台程序。</b></p>
       <ul>
         <li><b>更轻更省</b>：剥离 GUI 与渲染，低内存占用，无人在线时自动暂停游戏时间</li>
-        <li><b>上手简单</b>：按 <a href="docs/v0.6/README_zh.md">0.6.x 文档</a> 构建或发布后直接运行，默认监听 <code>24642/udp</code></li>
+        <li><b>仅支持 Windows</b>：Windows Server Core 与普通 Windows，x64 / ARM64</li>
+        <li><b>上手简单</b>：按 <a href="docs/project-overview.md">项目总览</a> 构建或发布后直接运行，默认监听 <code>24642/udp</code></li>
         <li><b>适合人群</b>：想尝鲜轻量化开服、研究多人联机协议或一起参与开发</li>
       </ul>
       <p>
-        <a href="docs/v0.6/README_zh.md"><b>0.6.x 使用与构建文档 →</b></a>
+        <a href="docs/project-overview.md"><b>项目总览与构建文档 →</b></a>
       </p>
     </td>
   </tr>

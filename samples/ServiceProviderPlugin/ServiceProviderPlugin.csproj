@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>ServiceProviderPlugin</AssemblyName>
+    <RootNamespace>ServiceProviderSample</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Private=false：运行时宿主已有 ValleyRain.dll，契约 DLL 由 plugins/.shared 提供，
+         两者都不能复制进插件输出目录。 -->
+    <ProjectReference Include="..\..\src\ValleyRain\ValleyRain.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\SharedContracts\SharedContracts.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+
+</Project>

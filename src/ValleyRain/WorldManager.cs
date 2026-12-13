@@ -11,6 +11,7 @@ using StardewValley.Locations;
 using StardewValley.Network;
 using StardewValley.Objects;
 using StardewValley.Pathfinding;
+using StardewValley.SaveMigrations;
 using StardewValley.TerrainFeatures;
 using xTile.Dimensions;
 
@@ -66,9 +67,10 @@ namespace ValleyRain
             // 2. Canonical location initialization order (matching Game1.loadForNewGame):
             //    (a) Create Farm and register it in Game1.locations FIRST so Game1.getFarm() works!
             //    (b) Call Game1.AddLocations() SECOND so FarmHouse, Greenhouse, Town, Mine, etc. exist!
-            //    (c) Call farm.AddDefaultBuildings(load: true) THIRD so Farmhouse links to FarmHouse
-            //        and BuildStartingCabins() runs Cabin(map) -> AddStarterGiftBox/AddStarterFurniture
-            //        and Cabin.CreateFarmhand() cleanly without NRE!
+            //    (c) Call AddDefaultBuildings(load: true) on every location THIRD so Farmhouse links to
+            //        FarmHouse and BuildStartingCabins() runs Cabin(map) -> AddStarterGiftBox/AddStarterFurniture
+            //        and Cabin.CreateFarmhand() cleanly without NRE! Non-farm locations keep their own
+            //        default buildings (e.g. island structures), which the farm-only call skipped.
             Game1.locations.Clear();
             var farm = new Farm("Maps\\" + Farm.getMapNameFromTypeInt(Game1.whichFarm), "Farm");
             Game1.locations.Add(farm);
@@ -82,7 +84,10 @@ namespace ValleyRain
                 Game1.flushLocationLookup();
             }
 
-            farm.AddDefaultBuildings(load: true);
+            foreach (GameLocation loc in Game1.locations)
+            {
+                loc.AddDefaultBuildings(load: true);
+            }
             farm.onNewGame();
             Game1.flushLocationLookup();
 
@@ -127,23 +132,33 @@ namespace ValleyRain
                     // Do NOT silently create a new world over a broken save: the next autosave
                     // would overwrite the player's real world. Stop and let the operator repair
                     // or restore the file, or explicitly start a new world with --save new.
+                    string backups = DescribeRecentBackups();
                     throw new StartupException(
                         $"无法加载世界存档 '{selectedWorldFolder}'。为避免覆盖原档，服务器已停止。\n" +
+                        (backups.Length > 0
+                            ? $"可用的最近备份：\n{backups}\n" +
+                              "恢复方式：备份可以手动解压覆盖 saves 目录，或用 --save new 启动后执行 backup restore <文件名>。\n"
+                            : "当前没有可用备份，请手动修复存档文件。\n") +
                         "请修复/恢复该存档，或使用 --save new 创建一个新世界。");
                 }
+
+                HealMissingBundleData();
+                EnsureWeatherConsistencyAfterLoad();
             }
             else
             {
                 SaveManager.ActiveWorldFolder = SaveManager.CurrentSaveFolderName;
-                Game1.updateCellarAssignments();
+                FinalizeFreshWorldProgression(host, worldConfig);
                 Log.Info("World", $"Created fresh world '{SaveManager.ActiveWorldFolder}': " +
                                   $"seed={Game1.uniqueIDForThisGame}, cabins={CountCabins(farm)}, " +
+                                  $"bundles={Game1.netWorldState.Value.BundleData.Count}, " +
                                   $"preallocatedFarmhands={Game1.netWorldState.Value.farmhandData.Count()}, " +
                                   $"DaysPlayed={Game1.stats.DaysPlayed}.");
             }
 
             // Ensure there are enough cabins/unclaimed farmhand slots up to configured StartingCabins/MaxFarmhands
             EnsureUnclaimedSlotsForEmptyCabins(farm);
+            BuildingPermissionManager.ApplyConfiguredPermission();
 
             // Load today's villager schedules and initialize festival / weather state for the active day.
             InitializeVillagerSchedulesForToday();
@@ -316,6 +331,147 @@ namespace ValleyRain
 
         private static int CountCabins(Farm farm) =>
             farm.buildings.Count(b => b.GetIndoors() is Cabin);
+
+        /// <summary>Lists the newest backups so a failed load tells the operator what can be restored.</summary>
+        private static string DescribeRecentBackups()
+        {
+            try
+            {
+                return string.Join("\n", BackupManager.ListBackups()
+                    .Take(3)
+                    .Select(b => $"  {b.FileName}（{b.ModifiedLocal:yyyy-MM-dd HH:mm}）"));
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        /// <summary>
+        /// Applies the progression data vanilla <c>Game1.loadForNewGame</c> creates for a brand-new save
+        /// but a headless world never received: save-fix level, Ginger Island Golden Walnut bushes,
+        /// Community Center bundle definitions, the Year-1 Red Cabbage guarantee, the introductory
+        /// quest, dish/quest of the day and the special-currency registry.
+        /// </summary>
+        private static void FinalizeFreshWorldProgression(Farmer host, ServerConfig.WorldSection worldConfig)
+        {
+            // Fresh worlds must never serialize with lastAppliedSaveFix = NONE, otherwise every later
+            // load re-runs (and may mis-apply) the 1.3/1.4 save migrations.
+            GameInternals.SetGameStaticFlag("hasApplied1_3_UpdateChanges", true);
+            GameInternals.SetGameStaticFlag("hasApplied1_4_UpdateChanges", true);
+            GameInternals.SetGameStaticFlag("lastAppliedSaveFix", SaveMigrator.LatestSaveFix);
+
+            host.team.sharedDailyLuck.Value = 0.001;
+
+            // Golden Walnut bushes on Ginger Island are only seeded on !loadedGame in Game1.loadForNewGame,
+            // so omitting this permanently deprives the save of those walnuts.
+            foreach (GameLocation location in Game1.locations)
+            {
+                if (location is not IslandLocation islandLocation)
+                    continue;
+
+                try { islandLocation.AddAdditionalWalnutBushes(); }
+                catch (Exception ex) { Log.Warn("World", $"AddAdditionalWalnutBushes failed on '{islandLocation.Name}': {ex.Message}"); }
+            }
+
+            Game1.BundleType bundleType = string.Equals(worldConfig.BundleType, "Remixed", StringComparison.OrdinalIgnoreCase)
+                ? Game1.BundleType.Remixed
+                : Game1.BundleType.Default;
+            Game1.bundleType = bundleType;
+            Game1.GenerateBundles(bundleType, use_seed: true);
+
+            // Year-1 Red Cabbage guarantee: the Traveling Cart must sell the seed within a random
+            // number of visits when the Red Cabbage bundle is part of the generated set.
+            foreach (string bundleValue in Game1.netWorldState.Value.BundleData.Values)
+            {
+                string[] parts = bundleValue.Split('/');
+                if (parts.Length < 3)
+                    continue;
+
+                string[] items = ArgUtility.SplitBySpace(parts[2]);
+                for (int i = 0; i < items.Length; i += 3)
+                {
+                    if (items[i] != "266")
+                        continue;
+
+                    Random r = Utility.CreateRandom((double)Game1.uniqueIDForThisGame * 12.0);
+                    Game1.netWorldState.Value.VisitsUntilY1Guarantee = r.Next(2, (16 - 2) * 2 + 3);
+                }
+            }
+
+            host.addQuest("9");
+            try { Game1.UpdateDishOfTheDay(); } catch { }
+            try { Game1.RefreshQuestOfTheDay(); } catch { }
+            Game1.updateCellarAssignments();
+            Game1.netWorldState.Value.RegisterSpecialCurrencies();
+            InitializeWeatherForNewWorld();
+        }
+
+        /// <summary>
+        /// Seeds Day 1 weather for a brand-new world. Without it the first day has no forecast, and
+        /// storm/rain flags never reach <c>NetWorldState</c> for the lightning update to act on.
+        /// </summary>
+        private static void InitializeWeatherForNewWorld()
+        {
+            try
+            {
+                Game1.weatherForTomorrow = "Sun";
+                Game1.UpdateWeatherForNewDay();
+                Game1.ApplyWeatherForNewDay();
+                Game1.netWorldState.Value.UpdateFromGame1();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("World", $"Failed to initialize Day 1 weather: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Mirrors the loaded save's weather flags back into <c>NetWorldState</c> so rain, storms and
+        /// snow survive a restart (otherwise <see cref="Game1.isLightning"/> stays false and the
+        /// ten-minute lightning update never runs).
+        /// </summary>
+        private static void EnsureWeatherConsistencyAfterLoad()
+        {
+            if (Game1.netWorldState?.Value == null)
+                return;
+
+            LocationWeather weather = Game1.netWorldState.Value.GetWeatherForLocation("Default");
+            weather.IsRaining = Game1.isRaining;
+            weather.IsLightning = Game1.isLightning;
+            weather.IsSnowing = Game1.isSnowing;
+            weather.IsDebrisWeather = Game1.isDebrisWeather;
+            weather.IsGreenRain = Game1.isGreenRain;
+            if (string.IsNullOrEmpty(weather.Weather))
+            {
+                weather.Weather = weather.IsGreenRain ? "GreenRain"
+                    : weather.IsLightning ? "Storm"
+                    : weather.IsRaining ? "Rain"
+                    : weather.IsSnowing ? "Snow"
+                    : weather.IsDebrisWeather ? "Wind"
+                    : Utility.isFestivalDay(Game1.dayOfMonth, Game1.season) ? "Festival"
+                    : "Sun";
+            }
+
+            if (string.IsNullOrEmpty(Game1.weatherForTomorrow))
+                Game1.weatherForTomorrow = string.IsNullOrEmpty(weather.WeatherForTomorrow) ? "Sun" : weather.WeatherForTomorrow;
+
+            Game1.netWorldState.Value.UpdateFromGame1();
+        }
+
+        /// <summary>
+        /// Heals saves created before bundle generation was wired into fresh worlds: an empty
+        /// <c>BundleData</c> table means the Community Center can never be completed.
+        /// </summary>
+        private static void HealMissingBundleData()
+        {
+            if (Game1.netWorldState.Value.BundleData.Count > 0)
+                return;
+
+            Game1.GenerateBundles(Game1.bundleType, use_seed: true);
+            Log.Info("World", $"Populated missing Community Center BundleData " +
+                              $"({Game1.netWorldState.Value.BundleData.Count} entries) on loaded save.");
+        }
 
         public static void LogWorldSnapshot(string tag, bool force = false)
         {

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>WebPanelSample</AssemblyName>
+    <RootNamespace>WebPanelSample</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="web\panel.css" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compile-time reference only; the host already loads ValleyRain.dll. -->
+    <ProjectReference Include="..\..\src\ValleyRain\ValleyRain.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <Reference Include="StardewValley.GameData">
+      <HintPath>..\..\src\ValleyRain\bin\Release\net8.0\StardewValley.GameData.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

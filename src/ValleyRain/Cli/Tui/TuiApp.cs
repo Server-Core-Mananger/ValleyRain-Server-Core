@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using ValleyRain.Smapi;
 
 namespace ValleyRain.Cli.Tui
 {
@@ -32,6 +33,7 @@ namespace ValleyRain.Cli.Tui
             Help,
             Actions,
             Plugins,
+            Mods,
             Settings,
             Saves,
             PluginLogs,
@@ -80,6 +82,10 @@ namespace ValleyRain.Cli.Tui
         private static string pluginLogTitle = "";
         private static int pluginLogScroll;
         private static string pluginOverlayName = "";
+        /// <summary>Which page the log overlay returns to (plugin list or mod list).</summary>
+        private static Overlay logReturnOverlay = Overlay.Plugins;
+        /// <summary>Selected row on the SMAPI mod page.</summary>
+        private static int modIndex;
         private static IReadOnlyList<TuiData.ConfigEntry> pluginConfigEntries = Array.Empty<TuiData.ConfigEntry>();
         private static int pluginConfigIndex;
         private static bool pluginConfigEditing;
@@ -377,6 +383,8 @@ namespace ValleyRain.Cli.Tui
 
             if (overlay == Overlay.Plugins)
                 DrawPluginPage(rows, width, height, snapshot);
+            else if (overlay == Overlay.Mods)
+                DrawModPage(rows, width, height, snapshot);
             else if (overlay == Overlay.Settings)
                 DrawSettingsPage(rows, width, height, snapshot);
             else if (overlay == Overlay.Saves)
@@ -441,7 +449,7 @@ namespace ValleyRain.Cli.Tui
             screen.Render(rows, inputRow, cursorColumn, showCursor);
         }
 
-        private static string Prompt => Style.Paint("vls", Style.Bold, Style.Green) + Style.Paint("> ", Style.Gray);
+        private static string Prompt => Style.Paint("vrs", Style.Bold, Style.Green) + Style.Paint("> ", Style.Gray);
 
         private static string BuildStatusBar(TuiData.Snapshot snapshot, int width)
         {
@@ -466,7 +474,7 @@ namespace ValleyRain.Cli.Tui
             sb.Append(Style.Paint("  │  ", Style.Gray));
             sb.Append(Style.Paint("内存 ", Style.Gray)).Append(Style.Paint(MemoryMb(), Style.BrightWhite));
 
-            string right = Style.Paint("F1 帮助 · F2 插件 · F3 设置 · F5 存档 · F6 CLI 模式 ", Style.Gray);
+            string right = Style.Paint("F1 帮助 · F2 插件 · F7 mods · F3 设置 · F5 存档 · F6 CLI 模式 ", Style.Gray);
             int rightWidth = Style.VisibleWidth(right);
             return TuiText.Fit(sb.ToString(), Math.Max(0, width - rightWidth)) + right;
         }
@@ -534,7 +542,8 @@ namespace ValleyRain.Cli.Tui
             string hints = overlay switch
             {
                 Overlay.Plugins => "↑↓ 选择 · Enter/e 启用禁用 · r 热重载 · l 日志 · c 配置 · i 安装 · d 删除 · Esc 返回",
-                Overlay.PluginLogs => "↑↓/PgUp/PgDn 滚动 · Home/End 首尾 · Esc 返回插件页",
+                Overlay.Mods => "↑↓ 选择 · Enter/e 启用禁用 · l 日志 · d 依赖图 · Esc 返回 · F7 关闭",
+                Overlay.PluginLogs => "↑↓/PgUp/PgDn 滚动 · Home/End 首尾 · Esc 返回",
                 Overlay.PluginConfig => "↑↓ 选择 · Enter 修改 · Esc 返回插件页",
                 Overlay.PluginInstall => "输入本地路径或 http(s) 链接 · Enter 安装 · Esc 返回插件页",
                 Overlay.Settings => "↑↓ 选择 · Enter 修改/切换 · / 搜索 · Esc 清除过滤/返回 · F2 插件",
@@ -570,6 +579,7 @@ namespace ValleyRain.Cli.Tui
                 "  F4           切换焦点：输入行 → 玩家 → 日志",
                 "  F5           存档页（切换启动世界、立即备份、删除存档）",
                 "  F6           切换界面模式（TUI 模式 ⇄ CLI 模式），服务器不中断",
+                "  F7           SMAPI mod 管理页（启停、依赖、日志）",
                 "  Esc          关闭浮层 / 回到输入行",
                 "  Ctrl+L       重绘屏幕",
                 "  Ctrl+C       保存并退出服务端",
@@ -750,6 +760,118 @@ namespace ValleyRain.Cli.Tui
                 lines.Add(Style.Paint("  再按一次 d 确认删除插件包（数据目录保留）", Style.BrightYellow));
             }
 
+            return lines;
+        }
+
+        private static void DrawModPage(string[] rows, int width, int height, TuiData.Snapshot snapshot)
+        {
+            int top = 3;
+            int bottom = height - 4;
+            int contentHeight = Math.Max(1, bottom - top + 1);
+            int leftWidth = Math.Clamp((int)(width * 0.44), 36, 56);
+            int rightWidth = Math.Max(10, width - leftWidth - 1);
+
+            IReadOnlyList<TuiData.ModRow> mods = snapshot.Mods;
+            if (mods.Count > 0)
+                modIndex = Math.Clamp(modIndex, 0, mods.Count - 1);
+            else
+                modIndex = 0;
+
+            rows[2] = TuiText.Fit(
+                "  " + Style.Paint("SMAPI mod", Style.Bold, Style.BrightWhite)
+                + Style.Paint($"  {mods.Count} 个 · {SmapiModHost.ModsRoot}", Style.Gray), width);
+
+            int loaded = mods.Count(mod => mod.Loaded);
+            int disabled = mods.Count(mod => !mod.Loaded && mod.Disabled);
+            int failed = mods.Count - loaded - disabled;
+
+            var left = new List<string>
+            {
+                Style.Paint($"  已加载 {loaded} · 已禁用 {disabled} · 失败 {failed}", Style.Gray)
+            };
+
+            if (!SmapiModHost.LayerEnabled)
+                left.Add(Style.Paint("  SMAPI 兼容层未启用（Smapi.Enabled=false）", Style.Yellow));
+            if (mods.Count == 0)
+                left.Add(Style.Paint("  未发现 mod：把 mod 文件夹放到 mods/ 下（需含 manifest.json）", Style.Gray));
+
+            for (int i = 0; i < mods.Count; i++)
+            {
+                TuiData.ModRow mod = mods[i];
+                string marker = mod.Loaded
+                    ? Style.Paint("●", Style.BrightGreen)
+                    : mod.Disabled ? Style.Paint("○", Style.Gray) : Style.Paint("✖", Style.BrightRed);
+                string version = string.IsNullOrWhiteSpace(mod.Version) ? "" : " v" + mod.Version;
+                string text = $"  {marker} {TuiText.Fit(mod.Name + version, leftWidth - 6)}";
+
+                if (i == modIndex)
+                    text = Style.Paint(text, Reverse, Style.Bold);
+
+                left.Add(text);
+            }
+
+            TuiData.ModRow? selected = mods.Count > 0 ? mods[modIndex] : null;
+            List<string> right = ModDetailLines(selected, modIndex, mods.Count);
+
+            for (int i = 0; i < contentHeight; i++)
+            {
+                string leftLine = i < left.Count ? left[i] : "";
+                string rightLine = i < right.Count ? right[i] : "";
+                rows[top + i] = TuiText.Fit(leftLine, leftWidth)
+                              + Style.Paint("│", Style.Gray)
+                              + TuiText.Fit(rightLine, rightWidth);
+            }
+        }
+
+        private static List<string> ModDetailLines(TuiData.ModRow? mod, int index, int total)
+        {
+            var lines = new List<string>();
+            if (mod == null)
+            {
+                lines.Add(Style.Paint("  没有可显示的 SMAPI mod。", Style.Gray));
+                lines.Add("");
+                lines.Add(Style.Paint("  目录结构：mods/<Mod>/manifest.json + EntryDll", Style.Gray));
+                lines.Add(Style.Paint("  重启服务端后会自动加载；mods list / mods deps 可查看结果。", Style.Gray));
+                return lines;
+            }
+
+            string status = mod.Loaded
+                ? Style.Paint("已加载", Style.BrightGreen)
+                : mod.Disabled ? Style.Paint("已禁用", Style.Yellow) : Style.Paint("加载失败", Style.BrightRed);
+
+            lines.Add("  " + Style.Paint(mod.Name, Style.Bold, Style.BrightWhite)
+                      + Style.Paint(string.IsNullOrWhiteSpace(mod.Version) ? "" : "  v" + mod.Version, Style.Gray));
+            lines.Add("  UniqueID：" + mod.Id);
+            lines.Add("  状态：" + status);
+            if (!string.IsNullOrWhiteSpace(mod.Author))
+                lines.Add("  作者：" + mod.Author);
+            if (!string.IsNullOrWhiteSpace(mod.Folder))
+                lines.Add("  目录名：" + mod.Folder);
+            lines.Add("  路径：" + mod.DirectoryPath);
+            lines.Add("  配置：" + (mod.HasConfig ? mod.ConfigPath : "无 config.json（首次读取时生成）"));
+            if (!string.IsNullOrWhiteSpace(mod.Commands))
+                lines.Add("  命令：" + mod.Commands);
+
+            if (!string.IsNullOrWhiteSpace(mod.Dependencies))
+            {
+                lines.Add("  依赖：");
+                foreach (string dependency in mod.Dependencies.Split(", ", StringSplitOptions.RemoveEmptyEntries))
+                    lines.Add("   · " + dependency);
+            }
+            else
+            {
+                lines.Add("  依赖：无");
+            }
+
+            if (!string.IsNullOrWhiteSpace(mod.Unmet))
+                lines.Add(Style.Paint("  未满足：" + mod.Unmet, Style.BrightRed));
+            if (!string.IsNullOrWhiteSpace(mod.Error))
+                lines.Add(Style.Paint("  错误：" + mod.Error, Style.BrightRed));
+            if (!string.IsNullOrWhiteSpace(mod.Description))
+                lines.Add("  说明：" + mod.Description);
+
+            lines.Add("");
+            lines.Add(Style.Paint($"  {index + 1}/{total} · Enter/e 启用禁用（重启生效） · d 依赖图 · l 日志", Style.Gray));
             return lines;
         }
 
@@ -1125,6 +1247,12 @@ namespace ValleyRain.Cli.Tui
                 return;
             }
 
+            if (ev.Key == TuiKey.Function && ev.FunctionNumber == 7)
+            {
+                TogglePage(Overlay.Mods);
+                return;
+            }
+
             if (ev.Key == TuiKey.Control)
             {
                 switch (ev.Character)
@@ -1148,6 +1276,12 @@ namespace ValleyRain.Cli.Tui
             if (overlay == Overlay.Plugins)
             {
                 HandlePluginKeys(ev);
+                return;
+            }
+
+            if (overlay == Overlay.Mods)
+            {
+                HandleModKeys(ev);
                 return;
             }
 
@@ -1487,6 +1621,99 @@ namespace ValleyRain.Cli.Tui
             }
         }
 
+        private static void HandleModKeys(TuiInputEvent ev)
+        {
+            IReadOnlyList<TuiData.ModRow> mods = TuiData.Current.Mods;
+
+            switch (ev.Key)
+            {
+                case TuiKey.Up:
+                    modIndex = Math.Max(0, modIndex - 1);
+                    return;
+                case TuiKey.Down:
+                    modIndex = Math.Min(Math.Max(0, mods.Count - 1), modIndex + 1);
+                    return;
+                case TuiKey.PageUp:
+                    modIndex = Math.Max(0, modIndex - 10);
+                    return;
+                case TuiKey.PageDown:
+                    modIndex = Math.Min(Math.Max(0, mods.Count - 1), modIndex + 10);
+                    return;
+                case TuiKey.Home:
+                    modIndex = 0;
+                    return;
+                case TuiKey.End:
+                    modIndex = Math.Max(0, mods.Count - 1);
+                    return;
+                case TuiKey.Escape:
+                    overlay = Overlay.None;
+                    return;
+                case TuiKey.Enter:
+                    ToggleSelectedMod(mods);
+                    return;
+                case TuiKey.Character:
+                    switch (char.ToLowerInvariant(ev.Character))
+                    {
+                        case 'e':
+                        case ' ':
+                            ToggleSelectedMod(mods);
+                            return;
+                        case 'l':
+                            OpenModLogs(mods);
+                            return;
+                        case 'd':
+                            ShowSelectedModDependencies(mods);
+                            return;
+                    }
+                    return;
+            }
+        }
+
+        private static TuiData.ModRow? SelectedMod(IReadOnlyList<TuiData.ModRow> mods)
+        {
+            if (mods.Count == 0)
+                return null;
+
+            modIndex = Math.Clamp(modIndex, 0, mods.Count - 1);
+            return mods[modIndex];
+        }
+
+        private static void ToggleSelectedMod(IReadOnlyList<TuiData.ModRow> mods)
+        {
+            TuiData.ModRow? mod = SelectedMod(mods);
+            if (mod == null)
+                return;
+
+            // Toggle by the dot-prefix state, not by "loaded": a failed mod is still enabled,
+            // and disabling it is the action an operator actually wants there.
+            bool enable = mod.Disabled;
+            SubmitCommand($"mods {(enable ? "enable" : "disable")} {Quote(mod.Id)}",
+                $"已提交：{(enable ? "启用" : "禁用")} mod {mod.Name}（重启后生效）");
+        }
+
+        private static void ShowSelectedModDependencies(IReadOnlyList<TuiData.ModRow> mods)
+        {
+            TuiData.ModRow? mod = SelectedMod(mods);
+            if (mod == null)
+                return;
+
+            SubmitCommand($"mods deps {Quote(mod.Id)}", $"已提交：查看 {mod.Name} 的依赖图");
+        }
+
+        private static void OpenModLogs(IReadOnlyList<TuiData.ModRow> mods)
+        {
+            TuiData.ModRow? mod = SelectedMod(mods);
+            if (mod == null)
+                return;
+
+            pluginOverlayName = mod.Id;
+            pluginLogLines = TuiData.ReadModLogs(mod.Id);
+            pluginLogTitle = $"mod 日志 · {mod.Name}（{pluginLogLines.Length} 行）";
+            pluginLogScroll = -1; // -1 = 跟随末尾
+            logReturnOverlay = Overlay.Mods;
+            overlay = Overlay.PluginLogs;
+        }
+
         private static TuiData.PluginRow? SelectedPlugin(IReadOnlyList<TuiData.PluginRow> plugins)
         {
             if (plugins.Count == 0)
@@ -1548,6 +1775,7 @@ namespace ValleyRain.Cli.Tui
             pluginLogLines = TuiData.ReadPluginLogs(plugin.Name);
             pluginLogTitle = $"插件日志 · {plugin.Name}（{pluginLogLines.Length} 行）";
             pluginLogScroll = -1; // -1 = 跟随末尾
+            logReturnOverlay = Overlay.Plugins;
             overlay = Overlay.PluginLogs;
         }
 
@@ -1603,7 +1831,7 @@ namespace ValleyRain.Cli.Tui
                     pluginLogScroll = -1;
                     return;
                 case TuiKey.Escape:
-                    overlay = Overlay.Plugins;
+                    overlay = logReturnOverlay;
                     return;
             }
         }

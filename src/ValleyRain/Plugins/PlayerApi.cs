@@ -13,6 +13,10 @@ namespace ValleyRain
     /// <summary>Permission set granted to one plugin instance.</summary>
     internal sealed class PluginAccess
     {
+        private static readonly object DenialSync = new();
+        private static readonly Dictionary<string, long> DenialCooldownMs = new(StringComparer.Ordinal);
+        private static long _lastPruneMs;
+
         public PluginAccess(string pluginName, IEnumerable<string>? declared)
         {
             PluginName = pluginName;
@@ -22,10 +26,47 @@ namespace ValleyRain
         public string PluginName { get; }
         public HashSet<string> Granted { get; }
 
-        public bool Has(string permission) => PluginPermissions.Grants(Granted, permission);
+        public bool Has(string permission)
+        {
+            if (PluginPermissions.Grants(Granted, permission))
+                return true;
+
+            ReportDenial(permission);
+            return false;
+        }
 
         public string Denied(string permission) =>
             $"插件 '{PluginName}' 缺少权限 '{permission}'（请在 plugin.json 的 permissions 中声明）。";
+
+        /// <summary>
+        /// Records a denied capability once per plugin/permission per minute so a chatty plugin
+        /// cannot flood the log while operators still see what it tried to do.
+        /// </summary>
+        private void ReportDenial(string permission)
+        {
+            string key = PluginName + "|" + permission;
+            long nowMs = Environment.TickCount64;
+
+            lock (DenialSync)
+            {
+                if (DenialCooldownMs.TryGetValue(key, out long lastMs) && nowMs - lastMs < 60_000)
+                    return;
+
+                DenialCooldownMs[key] = nowMs;
+                if (nowMs - _lastPruneMs >= 600_000)
+                {
+                    _lastPruneMs = nowMs;
+                    foreach (string stale in DenialCooldownMs.Where(pair => nowMs - pair.Value >= 600_000)
+                                 .Select(pair => pair.Key).ToArray())
+                    {
+                        DenialCooldownMs.Remove(stale);
+                    }
+                }
+            }
+
+            Log.Warn("Plugins", Denied(permission));
+            AuditLog.Write($"plugin:{PluginName}", "permission-denied", permission);
+        }
     }
 
     /// <summary>One backpack slot as seen by a plugin.</summary>
@@ -70,6 +111,30 @@ namespace ValleyRain
         public string Name { get; init; } = "";
     }
 
+    /// <summary>One item id with a count, used for fish/mineral/recipe collections.</summary>
+    public sealed class ItemCountInfo
+    {
+        public string ItemId { get; init; } = "";
+        public string Name { get; init; } = "";
+        public int Count { get; init; }
+
+        /// <summary>Largest recorded size for fish entries; 0 for other collections.</summary>
+        public int LargestSize { get; init; }
+    }
+
+    /// <summary>One NPC friendship as seen by a plugin.</summary>
+    public sealed class FriendshipInfo
+    {
+        public string NpcName { get; init; } = "";
+        public int Points { get; init; }
+        public int Hearts { get; init; }
+        public int GiftsThisWeek { get; init; }
+        public int GiftsToday { get; init; }
+        public bool TalkedToToday { get; init; }
+        public string Status { get; init; } = "";
+        public bool IsRoommate { get; init; }
+    }
+
     /// <summary>Snapshot of the vanilla player statistics counters.</summary>
     public sealed class PlayerStatsInfo
     {
@@ -94,6 +159,12 @@ namespace ValleyRain
         bool IsOnline { get; }
         bool IsHost { get; }
         bool IsOperator { get; }
+
+        /// <summary>Round-trip ping in milliseconds; -1 when offline or unknown.</summary>
+        float Ping { get; }
+
+        /// <summary>Remote IP address of the connection, empty when offline or unavailable.</summary>
+        string Address { get; }
 
         string LocationName { get; }
         float TileX { get; }
@@ -121,6 +192,9 @@ namespace ValleyRain
         /// <summary>Restores stamina and health and clears exhaustion. Requires <c>players</c>.</summary>
         string? Heal();
 
+        /// <summary>Adds (or removes) personal money and returns null on success. Requires <c>players</c>.</summary>
+        string? AdjustMoney(int delta);
+
         // ---------------------------------------------------------------- deep state
 
         IReadOnlyList<BuffInfo> Buffs { get; }
@@ -140,14 +214,59 @@ namespace ValleyRain
         IReadOnlyList<string> MailReceived { get; }
         IReadOnlyList<string> Mailbox { get; }
 
+        /// <summary>Every fish this farmhand has caught, with count and largest size.</summary>
+        IReadOnlyList<ItemCountInfo> FishCaught { get; }
+
+        /// <summary>Minerals donated/collected as recorded by the vanilla collections tab.</summary>
+        IReadOnlyList<ItemCountInfo> MineralsFound { get; }
+
+        /// <summary>Cooking recipes this farmhand has cooked at least once.</summary>
+        IReadOnlyList<ItemCountInfo> RecipesCooked { get; }
+
+        /// <summary>Vanilla achievement ids unlocked by this farmhand.</summary>
+        IReadOnlyList<int> Achievements { get; }
+
+        /// <summary>All NPC friendships with points, hearts and gift counters.</summary>
+        IReadOnlyList<FriendshipInfo> Friendships { get; }
+
+        /// <summary>Spouse or roommate name; empty when unmarried.</summary>
+        string? Spouse { get; }
+        bool IsMarried { get; }
+        bool IsDating(string npcName);
+        int DeepestMineLevel { get; }
+        FriendshipInfo? GetFriendship(string npcName);
+        bool HasReceivedMail(string mailId);
+        bool HasMailInMailbox(string mailId);
+
         string? Message(string text);
         string? Kick(string reason = "");
         string? Teleport(float tileX, float tileY);
         string? TeleportTo(string locationName, float tileX, float tileY);
 
+        /// <summary>
+        /// Gives items. The host's inventory is written directly; for remote farmhands the item is
+        /// dropped at their feet instead, because a vanilla client owns its inventory and ignores
+        /// server-side inserts. Requires <c>players</c>.
+        /// </summary>
         string? GiveItem(string itemId, int count = 1, int quality = 0);
+
+        /// <summary>Counts items in the server-side copy of the backpack.</summary>
         int CountItem(string itemId);
+
+        /// <summary>
+        /// Removes items from the server-side copy. A remote client owns its inventory and may
+        /// overwrite the change, so this is only reliable for the host. Requires <c>players</c>.
+        /// </summary>
         int RemoveItem(string itemId, int count = 1);
+
+        /// <summary>
+        /// Writes an item into one backpack slot (<paramref name="count"/> 0 clears it). Only the
+        /// server-side copy is changed; remote clients own their inventory. Requires <c>players</c>.
+        /// </summary>
+        string? SetInventorySlot(int slot, string itemId, int count = 1, int quality = 0);
+
+        /// <summary>Clears one backpack slot on the server-side copy. Requires <c>players</c>.</summary>
+        string? ClearInventorySlot(int slot);
 
         int GetFriendshipPoints(string npcName);
         int GetFriendshipHearts(string npcName);
@@ -160,6 +279,10 @@ namespace ValleyRain
     {
         IReadOnlyList<IPlayer> Online { get; }
         IReadOnlyList<string> OnlineNames { get; }
+
+        /// <summary>Every farmhand in the save, including offline ones.</summary>
+        IReadOnlyList<IPlayer> All { get; }
+
         int Count { get; }
 
         IPlayer? Find(string nameOrId);
@@ -170,6 +293,29 @@ namespace ValleyRain
 
         /// <summary>Kicks every player matching <paramref name="nameOrId"/>.</summary>
         string? Kick(string nameOrId, string reason = "");
+
+        // ---------------------------------------------------------------- team wallet
+
+        /// <summary>Shared team money (the only wallet when separate wallets are disabled).</summary>
+        int TeamMoney { get; set; }
+
+        /// <summary>True when every farmhand has an individual wallet.</summary>
+        bool UseSeparateWallets { get; }
+
+        /// <summary>Lifetime money earned by the team, as tracked by the save.</summary>
+        long TotalMoneyEarned { get; }
+
+        /// <summary>Individual wallet of a farmhand; the team wallet in shared mode.</summary>
+        int GetIndividualMoney(IPlayer player);
+
+        /// <summary>Sets a farmhand's individual wallet. Requires <c>players</c>.</summary>
+        string? SetIndividualMoney(IPlayer player, int amount);
+
+        /// <summary>Adds (or removes) team money; returns the new balance. Requires <c>players</c>.</summary>
+        int AdjustTeamMoney(int delta);
+
+        /// <summary>Adds (or removes) a farmhand's wallet. Requires <c>players</c>.</summary>
+        string? AdjustIndividualMoney(IPlayer player, int delta);
     }
 
     internal sealed class PluginPlayerService : IPlayerService
@@ -203,6 +349,23 @@ namespace ValleyRain
         }
 
         public IReadOnlyList<string> OnlineNames => Online.Select(player => player.Name).ToArray();
+
+        public IReadOnlyList<IPlayer> All
+        {
+            get
+            {
+                var players = new List<IPlayer>();
+                foreach (Farmer farmer in Game1.getAllFarmers())
+                {
+                    if (farmer != null)
+                    {
+                        players.Add(new PluginPlayer(this, _access, farmer.UniqueMultiplayerID,
+                            farmer.Name, farmer.IsMainPlayer));
+                    }
+                }
+                return players;
+            }
+        }
 
         public int Count => Online.Count;
 
@@ -263,7 +426,7 @@ namespace ValleyRain
             return null;
         }
 
-        public bool IsOnline(string nameOrId) => Find(nameOrId) != null;
+        public bool IsOnline(string nameOrId) => Find(nameOrId)?.IsOnline == true;
 
         public bool IsOperator(string nameOrId)
         {
@@ -280,6 +443,119 @@ namespace ValleyRain
         {
             IPlayer? player = Find(nameOrId);
             return player == null ? $"找不到在线玩家 '{nameOrId}'。" : player.Kick(reason);
+        }
+
+        // ---------------------------------------------------------------- team wallet
+
+        private static FarmerTeam? Team()
+        {
+            try { return Game1.player?.team; }
+            catch { return null; }
+        }
+
+        public int TeamMoney
+        {
+            get
+            {
+                FarmerTeam? team = Team();
+                return team == null ? 0 : team.money.Value;
+            }
+            set
+            {
+                if (!_access.Has(PluginPermissions.Players))
+                {
+                    Log.Warn("Plugins", _access.Denied(PluginPermissions.Players));
+                    return;
+                }
+
+                FarmerTeam? team = Team();
+                if (team == null)
+                    return;
+
+                team.money.Value = Math.Max(0, value);
+                GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            }
+        }
+
+        public bool UseSeparateWallets => Team()?.useSeparateWallets.Value ?? false;
+
+        public long TotalMoneyEarned
+        {
+            get
+            {
+                FarmerTeam? team = Team();
+                if (team == null)
+                    return 0;
+                try { return team.totalMoneyEarned.Value; }
+                catch { return 0; }
+            }
+        }
+
+        public int GetIndividualMoney(IPlayer player)
+        {
+            FarmerTeam? team = Team();
+            Farmer? farmer = ResolveFarmer(player);
+            return team == null || farmer == null ? 0 : team.GetIndividualMoney(farmer);
+        }
+
+        public string? SetIndividualMoney(IPlayer player, int amount)
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+
+            FarmerTeam? team = Team();
+            Farmer? farmer = ResolveFarmer(player);
+            if (team == null || farmer == null)
+                return $"找不到玩家 '{player?.Name}'。";
+            if (!team.useSeparateWallets.Value)
+                return "当前存档使用共享钱包，请改用 TeamMoney / AdjustTeamMoney。";
+
+            team.SetIndividualMoney(farmer, Math.Max(0, amount));
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            return null;
+        }
+
+        private static Farmer? ResolveFarmer(IPlayer? player)
+        {
+            if (player == null)
+                return null;
+
+            Farmer? farmer = PluginPlayers.Resolve(player.Id);
+            return farmer ?? PluginPlayers.ResolveByName(player.Name);
+        }
+
+        public int AdjustTeamMoney(int delta)
+        {
+            FarmerTeam? team = Team();
+            if (team == null)
+                return 0;
+
+            if (!_access.Has(PluginPermissions.Players))
+            {
+                Log.Warn("Plugins", _access.Denied(PluginPermissions.Players));
+                return team.money.Value;
+            }
+
+            team.money.Value = Math.Max(0, team.money.Value + delta);
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            return team.money.Value;
+        }
+
+        public string? AdjustIndividualMoney(IPlayer player, int delta)
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+
+            FarmerTeam? team = Team();
+            Farmer? farmer = ResolveFarmer(player);
+            if (team == null || farmer == null)
+                return $"找不到玩家 '{player?.Name}'。";
+            if (!team.useSeparateWallets.Value)
+                return "当前存档使用共享钱包，请改用 TeamMoney / AdjustTeamMoney。";
+
+            team.SetIndividualMoney(farmer, Math.Max(0, team.GetIndividualMoney(farmer) + delta));
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            return null;
         }
 
         internal static Farmer? SafeHost()
@@ -312,8 +588,47 @@ namespace ValleyRain
         public string Name { get; }
         public long Id => _id;
         public bool IsHost { get; }
-        public bool IsOnline => Resolve() != null;
+        public bool IsOnline
+        {
+            get
+            {
+                if (IsHost)
+                    return PluginPlayerService.SafeHost() != null;
+                return Game1.otherFarmers != null && Game1.otherFarmers.ContainsKey(_id);
+            }
+        }
         public bool IsOperator => OpStore.IsOp(Name, _id);
+
+        public float Ping
+        {
+            get
+            {
+                try { return Program.ActiveServer?.getPingToClient(_id) ?? -1f; }
+                catch { return -1f; }
+            }
+        }
+
+        public string Address
+        {
+            get
+            {
+                try
+                {
+                    HeadlessGameServer? server = Program.ActiveServer;
+                    if (server != null &&
+                        server.ActivePeers.TryGetValue(_id, out var connection) &&
+                        connection.RemoteEndPoint != null)
+                    {
+                        return connection.RemoteEndPoint.Address.ToString();
+                    }
+                }
+                catch
+                {
+                    // The connection may disappear between the lookup and the address read.
+                }
+                return "";
+            }
+        }
 
         private Farmer? Resolve() => PluginPlayers.Resolve(_id);
 
@@ -344,9 +659,14 @@ namespace ValleyRain
                     return;
 
                 Farmer? farmer = Resolve();
-                if (farmer == null || Game1.player?.team == null)
+                FarmerTeam? team = Game1.player?.team;
+                if (farmer == null || team == null)
                     return;
-                Game1.player.team.SetIndividualMoney(farmer, Math.Max(0, value));
+
+                if (team.useSeparateWallets.Value)
+                    team.SetIndividualMoney(farmer, Math.Max(0, value));
+                else
+                    team.money.Value = Math.Max(0, value);
                 GameInternals.Multiplayer.UpdateLate(forceSync: true);
             }
         }
@@ -402,6 +722,24 @@ namespace ValleyRain
             farmer.stamina = farmer.MaxStamina;
             farmer.health = farmer.maxHealth;
             farmer.exhausted.Value = false;
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            return null;
+        }
+
+        public string? AdjustMoney(int delta)
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+
+            Farmer? farmer = Resolve();
+            FarmerTeam? team = Game1.player?.team;
+            if (farmer == null || team == null)
+                return $"找不到在线玩家 '{Name}'。";
+
+            if (team.useSeparateWallets.Value)
+                team.SetIndividualMoney(farmer, Math.Max(0, team.GetIndividualMoney(farmer) + delta));
+            else
+                team.money.Value = Math.Max(0, team.money.Value + delta);
             GameInternals.Multiplayer.UpdateLate(forceSync: true);
             return null;
         }
@@ -473,9 +811,20 @@ namespace ValleyRain
             if (string.IsNullOrWhiteSpace(buffId))
                 return "需要 buff id。";
 
-            farmer.buffs?.Remove(buffId.Trim());
-            GameInternals.Multiplayer.UpdateLate(forceSync: true);
-            return null;
+            try
+            {
+                string id = buffId.Trim();
+                if (!farmer.hasBuff(id))
+                    return $"玩家当前没有 buff '{id}'。";
+
+                farmer.buffs.Remove(id);
+                GameInternals.Multiplayer.UpdateLate(forceSync: true);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return $"移除 buff 失败：{ex.Message}";
+            }
         }
 
         public string? ClearBuffs()
@@ -668,6 +1017,151 @@ namespace ValleyRain
             }
         }
 
+        public IReadOnlyList<ItemCountInfo> FishCaught
+        {
+            get
+            {
+                Farmer? farmer = Resolve();
+                if (farmer?.fishCaught == null)
+                    return Array.Empty<ItemCountInfo>();
+
+                var entries = new List<ItemCountInfo>();
+                foreach (KeyValuePair<string, int[]> pair in farmer.fishCaught.Pairs)
+                {
+                    int count = pair.Value != null && pair.Value.Length > 0 ? pair.Value[0] : 0;
+                    int largest = pair.Value != null && pair.Value.Length > 1 ? pair.Value[1] : 0;
+                    entries.Add(new ItemCountInfo
+                    {
+                        ItemId = pair.Key,
+                        Name = ResolveItemName(pair.Key),
+                        Count = count,
+                        LargestSize = largest
+                    });
+                }
+                return entries
+                    .OrderByDescending(entry => entry.Count)
+                    .ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+        }
+
+        public IReadOnlyList<ItemCountInfo> MineralsFound => CollectionSnapshot(
+            Resolve()?.mineralsFound);
+
+        public IReadOnlyList<ItemCountInfo> RecipesCooked => CollectionSnapshot(
+            Resolve()?.recipesCooked);
+
+        private static IReadOnlyList<ItemCountInfo> CollectionSnapshot(
+            StardewValley.Network.NetStringDictionary<int, Netcode.NetInt>? source)
+        {
+            if (source == null)
+                return Array.Empty<ItemCountInfo>();
+
+            var entries = new List<ItemCountInfo>();
+            foreach (KeyValuePair<string, int> pair in source.Pairs)
+            {
+                entries.Add(new ItemCountInfo
+                {
+                    ItemId = pair.Key,
+                    Name = ResolveItemName(pair.Key),
+                    Count = pair.Value
+                });
+            }
+            return entries
+                .OrderByDescending(entry => entry.Count)
+                .ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        private static string ResolveItemName(string itemId)
+        {
+            try
+            {
+                string qualified = PluginGameActions.NormalizeItemId(itemId);
+                return ItemRegistry.Create(qualified, 1, 0, true).DisplayName;
+            }
+            catch
+            {
+                return itemId;
+            }
+        }
+
+        public IReadOnlyList<int> Achievements
+        {
+            get
+            {
+                Farmer? farmer = Resolve();
+                if (farmer?.achievements == null)
+                    return Array.Empty<int>();
+                return farmer.achievements.OrderBy(value => value).ToArray();
+            }
+        }
+
+        public IReadOnlyList<FriendshipInfo> Friendships
+        {
+            get
+            {
+                Farmer? farmer = Resolve();
+                if (farmer?.friendshipData == null)
+                    return Array.Empty<FriendshipInfo>();
+
+                var entries = new List<FriendshipInfo>();
+                foreach (KeyValuePair<string, Friendship> pair in farmer.friendshipData.Pairs)
+                {
+                    Friendship friendship = pair.Value;
+                    if (friendship == null)
+                        continue;
+                    entries.Add(DescribeFriendship(pair.Key, friendship));
+                }
+                return entries
+                    .OrderByDescending(entry => entry.Points)
+                    .ThenBy(entry => entry.NpcName, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+            }
+        }
+
+        public string? Spouse => Resolve()?.spouse;
+        public bool IsMarried => Resolve()?.isMarriedOrRoommates() ?? false;
+
+        public bool IsDating(string npcName)
+        {
+            Farmer? farmer = Resolve();
+            if (farmer?.friendshipData == null || string.IsNullOrWhiteSpace(npcName))
+                return false;
+            return farmer.friendshipData.TryGetValue(npcName, out Friendship? friendship) &&
+                   friendship != null && friendship.IsDating();
+        }
+
+        public int DeepestMineLevel => Resolve()?.deepestMineLevel ?? 0;
+
+        public FriendshipInfo? GetFriendship(string npcName)
+        {
+            Farmer? farmer = Resolve();
+            if (farmer?.friendshipData == null || string.IsNullOrWhiteSpace(npcName))
+                return null;
+            return farmer.friendshipData.TryGetValue(npcName, out Friendship? friendship) && friendship != null
+                ? DescribeFriendship(npcName, friendship)
+                : null;
+        }
+
+        public bool HasReceivedMail(string mailId) =>
+            !string.IsNullOrWhiteSpace(mailId) && (Resolve()?.mailReceived?.Contains(mailId) ?? false);
+
+        public bool HasMailInMailbox(string mailId) =>
+            !string.IsNullOrWhiteSpace(mailId) && (Resolve()?.mailbox?.Contains(mailId) ?? false);
+
+        private static FriendshipInfo DescribeFriendship(string npcName, Friendship friendship) => new()
+        {
+            NpcName = npcName,
+            Points = friendship.Points,
+            Hearts = Math.Max(0, friendship.Points) / 250,
+            GiftsThisWeek = friendship.GiftsThisWeek,
+            GiftsToday = friendship.GiftsToday,
+            TalkedToToday = friendship.TalkedToToday,
+            Status = friendship.Status.ToString(),
+            IsRoommate = friendship.IsRoommate()
+        };
+
         public int SkillLevel(string skill)
         {
             Farmer? farmer = Resolve();
@@ -801,6 +1295,35 @@ namespace ValleyRain
             return farmer == null ? 0 : PluginGameActions.RemoveItem(farmer, itemId, count);
         }
 
+        public string? SetInventorySlot(int slot, string itemId, int count = 1, int quality = 0)
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+
+            Farmer? farmer = Resolve();
+            if (farmer?.Items == null)
+                return $"找不到在线玩家 '{Name}'。";
+            if (slot < 0 || slot >= farmer.Items.Count)
+                return $"槽位 {slot} 超出范围（0-{farmer.Items.Count - 1}）。";
+
+            if (count <= 0 || string.IsNullOrWhiteSpace(itemId))
+            {
+                farmer.Items[slot] = null;
+                GameInternals.Multiplayer.UpdateLate(forceSync: true);
+                return null;
+            }
+
+            Item? item = ItemRegistry.Create(PluginGameActions.NormalizeItemId(itemId), count, quality, true);
+            if (item == null)
+                return $"未知物品 ID：{itemId}。";
+
+            farmer.Items[slot] = item;
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            return null;
+        }
+
+        public string? ClearInventorySlot(int slot) => SetInventorySlot(slot, "", 0);
+
         public int GetFriendshipPoints(string npcName)
         {
             Farmer? farmer = Resolve();
@@ -853,7 +1376,38 @@ namespace ValleyRain
             if (host != null && host.UniqueMultiplayerID == id)
                 return host;
 
-            return Program.TryFindFarmerById(id, out _, out Farmer? farmer) ? farmer : null;
+            Farmer? online = Program.TryFindFarmerById(id, out _, out Farmer? farmer) ? farmer : null;
+            if (online != null)
+                return online;
+
+            // IPlayerService.All includes offline farmhands; resolve them from the save too.
+            foreach (Farmer candidate in Game1.getAllFarmers())
+            {
+                if (candidate != null && candidate.UniqueMultiplayerID == id)
+                    return candidate;
+            }
+            return null;
+        }
+
+        public static Farmer? ResolveByName(string nameOrId)
+        {
+            string value = (nameOrId ?? "").Trim();
+            if (value.Length == 0)
+                return null;
+
+            if (long.TryParse(value, out long id))
+            {
+                Farmer? byId = Resolve(id);
+                if (byId != null)
+                    return byId;
+            }
+
+            foreach (Farmer farmer in Game1.getAllFarmers())
+            {
+                if (farmer != null && string.Equals(farmer.Name, value, StringComparison.OrdinalIgnoreCase))
+                    return farmer;
+            }
+            return null;
         }
     }
 }

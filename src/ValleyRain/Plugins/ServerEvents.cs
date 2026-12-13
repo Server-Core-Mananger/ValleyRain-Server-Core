@@ -17,6 +17,13 @@ namespace ValleyRain
         public string Reason { get; init; } = "";
     }
 
+    /// <summary>Raised after the world is loaded and plugins have been initialized.</summary>
+    public sealed class SaveLoadedEventArgs
+    {
+        public string WorldFolder { get; init; } = "";
+        public string FarmName { get; init; } = "";
+    }
+
     public class PluginLifecycleEventArgs
     {
         public string PluginName { get; init; } = "";
@@ -39,6 +46,9 @@ namespace ValleyRain
         public string PlayerName { get; init; } = "";
         public long PlayerId { get; init; }
 
+        /// <summary>Remote IP address of the joining connection, when known.</summary>
+        public string Address { get; init; } = "";
+
         /// <summary>Set to true to reject the join.</summary>
         public bool Cancel { get; set; }
 
@@ -50,6 +60,21 @@ namespace ValleyRain
     {
         public string PlayerName { get; init; } = "";
         public long PlayerId { get; init; }
+
+        /// <summary>Remote IP address of the connection, when known.</summary>
+        public string Address { get; init; } = "";
+
+        /// <summary>Why the farmhand left (for example <c>disconnect</c> or <c>kicked</c>).</summary>
+        public string Reason { get; init; } = "";
+    }
+
+    /// <summary>Low-level observation of one incoming multiplayer packet.</summary>
+    public sealed class PacketReceivedEventArgs
+    {
+        public int MessageType { get; init; }
+        public long FarmerId { get; init; }
+        public string Address { get; init; } = "";
+        public int PayloadBytes { get; init; }
     }
 
     public sealed class ChatMessageEventArgs : ICancellableEvent
@@ -228,6 +253,56 @@ namespace ValleyRain
         public int TileY { get; init; }
     }
 
+    public sealed class ItemPickedUpEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public string QualifiedItemId { get; init; } = "";
+        public string ItemName { get; init; } = "";
+        public int Count { get; init; }
+        public string Location { get; init; } = "";
+    }
+
+    public sealed class BuildingPlacedEventArgs
+    {
+        public string Location { get; init; } = "";
+        public string BuildingType { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+    }
+
+    public sealed class BuildingDemolishedEventArgs
+    {
+        public string Location { get; init; } = "";
+        public string BuildingType { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+    }
+
+    public sealed class PlayerDiedEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public string Location { get; init; } = "";
+    }
+
+    public sealed class MineLevelChangedEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public int PreviousLevel { get; init; }
+        public int CurrentLevel { get; init; }
+    }
+
+    public sealed class FriendshipChangedEventArgs
+    {
+        public string PlayerName { get; init; } = "";
+        public long PlayerId { get; init; }
+        public string NpcName { get; init; } = "";
+        public int PreviousPoints { get; init; }
+        public int CurrentPoints { get; init; }
+    }
+
     public sealed class PlayerMovedEventArgs
     {
         public string PlayerName { get; init; } = "";
@@ -275,6 +350,7 @@ namespace ValleyRain
     public static class ServerEvents
     {
         public static event Action<ServerStartedEventArgs>? ServerStarted;
+        public static event Action<SaveLoadedEventArgs>? SaveLoaded;
         public static event Action<ServerStoppingEventArgs>? ServerStopping;
         public static event Action<PlayerJoiningEventArgs>? PlayerJoining;
         public static event Action<PlayerEventArgs>? PlayerJoined;
@@ -300,14 +376,22 @@ namespace ValleyRain
         public static event Action<BuildingCompletedEventArgs>? BuildingCompleted;
         public static event Action<PlayerPassedOutEventArgs>? PlayerPassedOut;
         public static event Action<FestivalEndedEventArgs>? FestivalEnded;
+        public static event Action<ItemPickedUpEventArgs>? ItemPickedUp;
+        public static event Action<BuildingPlacedEventArgs>? BuildingPlaced;
+        public static event Action<BuildingDemolishedEventArgs>? BuildingDemolished;
+        public static event Action<PlayerDiedEventArgs>? PlayerDied;
+        public static event Action<MineLevelChangedEventArgs>? MineLevelChanged;
+        public static event Action<FriendshipChangedEventArgs>? FriendshipChanged;
         public static event Action<PluginLoadedEventArgs>? PluginLoaded;
         public static event Action<PluginEnabledEventArgs>? PluginEnabled;
         public static event Action<PluginDisabledEventArgs>? PluginDisabled;
         public static event Action<PluginUnloadedEventArgs>? PluginUnloaded;
         public static event Action<PlayerMovedEventArgs>? PlayerMoved;
         public static event Action<ContainerOpenAttemptEventArgs>? ContainerOpenAttempt;
+        public static event Action<PacketReceivedEventArgs>? PacketReceived;
 
         internal static void RaiseServerStarted(ServerStartedEventArgs args) => Invoke(ServerStarted, args, nameof(ServerStarted));
+        internal static void RaiseSaveLoaded(SaveLoadedEventArgs args) => Invoke(SaveLoaded, args, nameof(SaveLoaded));
         internal static void RaiseServerStopping(ServerStoppingEventArgs args) => Invoke(ServerStopping, args, nameof(ServerStopping));
         internal static void RaisePlayerJoining(PlayerJoiningEventArgs args) => Invoke(PlayerJoining, args, nameof(PlayerJoining));
         internal static void RaisePlayerJoined(PlayerEventArgs args) => Invoke(PlayerJoined, args, nameof(PlayerJoined));
@@ -333,12 +417,19 @@ namespace ValleyRain
         internal static void RaiseBuildingCompleted(BuildingCompletedEventArgs args) => Invoke(BuildingCompleted, args, nameof(BuildingCompleted));
         internal static void RaisePlayerPassedOut(PlayerPassedOutEventArgs args) => Invoke(PlayerPassedOut, args, nameof(PlayerPassedOut));
         internal static void RaiseFestivalEnded(FestivalEndedEventArgs args) => Invoke(FestivalEnded, args, nameof(FestivalEnded));
+        internal static void RaiseItemPickedUp(ItemPickedUpEventArgs args) => Invoke(ItemPickedUp, args, nameof(ItemPickedUp));
+        internal static void RaiseBuildingPlaced(BuildingPlacedEventArgs args) => Invoke(BuildingPlaced, args, nameof(BuildingPlaced));
+        internal static void RaiseBuildingDemolished(BuildingDemolishedEventArgs args) => Invoke(BuildingDemolished, args, nameof(BuildingDemolished));
+        internal static void RaisePlayerDied(PlayerDiedEventArgs args) => Invoke(PlayerDied, args, nameof(PlayerDied));
+        internal static void RaiseMineLevelChanged(MineLevelChangedEventArgs args) => Invoke(MineLevelChanged, args, nameof(MineLevelChanged));
+        internal static void RaiseFriendshipChanged(FriendshipChangedEventArgs args) => Invoke(FriendshipChanged, args, nameof(FriendshipChanged));
         internal static void RaisePluginLoaded(PluginLoadedEventArgs args) => Invoke(PluginLoaded, args, nameof(PluginLoaded));
         internal static void RaisePluginEnabled(PluginEnabledEventArgs args) => Invoke(PluginEnabled, args, nameof(PluginEnabled));
         internal static void RaisePluginDisabled(PluginDisabledEventArgs args) => Invoke(PluginDisabled, args, nameof(PluginDisabled));
         internal static void RaisePluginUnloaded(PluginUnloadedEventArgs args) => Invoke(PluginUnloaded, args, nameof(PluginUnloaded));
         internal static void RaisePlayerMoved(PlayerMovedEventArgs args) => Invoke(PlayerMoved, args, nameof(PlayerMoved));
         internal static void RaiseContainerOpenAttempt(ContainerOpenAttemptEventArgs args) => Invoke(ContainerOpenAttempt, args, nameof(ContainerOpenAttempt));
+        internal static void RaisePacketReceived(PacketReceivedEventArgs args) => Invoke(PacketReceived, args, nameof(PacketReceived));
 
         private static void Invoke<T>(Delegate? handlers, T args, string eventName) where T : class
         {

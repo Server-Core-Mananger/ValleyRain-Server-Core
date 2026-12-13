@@ -26,10 +26,16 @@ namespace ValleyRain
         /// <summary>Run privileged commands (stop, ban, op, plugins, save, ...).</summary>
         public const string CommandsAdmin = "commands.admin";
 
+        /// <summary>Expose WebUI panels and handle panel actions.</summary>
+        public const string Web = "web";
+
+        /// <summary>Patch game data catalogs before the world is created.</summary>
+        public const string Content = "content";
+
         /// <summary>Grants every capability.</summary>
         public const string All = "*";
 
-        public static readonly string[] Known = { Chat, Players, World, Commands, CommandsAdmin, All };
+        public static readonly string[] Known = { Chat, Players, World, Commands, CommandsAdmin, Web, Content, All };
 
         /// <summary>
         /// Parses a declaration list. An empty list means "unspecified": every capability is

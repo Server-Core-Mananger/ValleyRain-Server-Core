@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 跨插件共享契约示例：这份 DLL 需要放到 plugins/.shared/，
+       提供者与消费者只引用它、不各自打包副本，类型标识才一致。 -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>SharedContracts</AssemblyName>
+    <RootNamespace>ValleyRain.Samples.Contracts</RootNamespace>
+  </PropertyGroup>
+
+</Project>

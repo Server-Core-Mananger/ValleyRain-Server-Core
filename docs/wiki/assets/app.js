@@ -2,7 +2,7 @@
   "use strict";
 
   /* ------------------------------------------------------------ 主题 */
-  var THEME_KEY = "valleyserver-wiki-theme";
+  var THEME_KEY = "vrs-wiki-theme";
   var root = document.documentElement;
   var themeBtn = document.getElementById("theme-toggle");
   var saved = null;

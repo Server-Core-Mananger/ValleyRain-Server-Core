@@ -91,8 +91,8 @@ namespace CapabilityProbe
 
             Check("context.ApiVersion", () =>
             {
-                if (_context.ApiVersion != 4)
-                    throw new Exception($"expected 4, got {_context.ApiVersion}");
+                if (_context.ApiVersion != PluginApiVersion.Current)
+                    throw new Exception($"expected {PluginApiVersion.Current}, got {_context.ApiVersion}");
             });
 
             Check("lifecycle/manager", () =>

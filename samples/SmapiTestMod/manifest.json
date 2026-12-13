@@ -1,0 +1,10 @@
+{
+  "Name": "ValleyRain SMAPI Test Mod",
+  "Author": "ValleyRain",
+  "Version": "1.0.0",
+  "Description": "验收用示例 mod：日志、命令、config、i18n 与游戏循环事件。",
+  "UniqueID": "ValleyRain.SmapiTestMod",
+  "EntryDll": "SmapiTestMod.dll",
+  "MinimumApiVersion": "4.0.0",
+  "UpdateKeys": []
+}

@@ -24,6 +24,7 @@ namespace ValleyRain
             new(StringComparer.OrdinalIgnoreCase);
 
         private static FileSystemWatcher? _watcher;
+        private static readonly List<FileSystemWatcher> _developmentWatchers = new();
         private static Timer? _timer;
         private static int _flushing;
 
@@ -41,7 +42,7 @@ namespace ValleyRain
             {
                 string root = PluginHost.RootDirectory;
                 Directory.CreateDirectory(root);
-                _watcher = new FileSystemWatcher(root, "*.vsp")
+                _watcher = new FileSystemWatcher(root, "*" + PluginPackage.Extension)
                 {
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime,
                     IncludeSubdirectories = false,
@@ -53,11 +54,77 @@ namespace ValleyRain
                 _watcher.Error += (_, args) =>
                     Log.Warn("Plugins", $"Plugin watcher error: {args.GetException()?.Message}");
                 Log.Info("Plugins", $"Auto-reload watching {root}.");
+
+                if (ServerConfig.Current.Plugins.DevelopmentMode)
+                    StartDevelopmentWatchers(root);
             }
             catch (Exception ex)
             {
                 Log.Warn("Plugins", $"Could not start plugin auto-reload watcher: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// Watches <c>plugins/&lt;名字&gt;/plugin.json</c> and <c>*.dll</c> so a rebuild is picked
+        /// up without packing a <c>.vsp</c>. Only files directly inside a development folder
+        /// (not its data subdirectories) trigger a reload.
+        /// </summary>
+        private static void StartDevelopmentWatchers(string root)
+        {
+            try
+            {
+                FileSystemWatcher dllWatcher = new(root, "*.dll")
+                {
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime,
+                    IncludeSubdirectories = true,
+                    EnableRaisingEvents = true
+                };
+                dllWatcher.Changed += (_, args) => EnqueueDevelopment(root, args.FullPath);
+                dllWatcher.Created += (_, args) => EnqueueDevelopment(root, args.FullPath);
+                dllWatcher.Renamed += (_, args) => EnqueueDevelopment(root, args.FullPath);
+                dllWatcher.Error += (_, args) =>
+                    Log.Warn("Plugins", $"Development watcher error: {args.GetException()?.Message}");
+                _developmentWatchers.Add(dllWatcher);
+
+                FileSystemWatcher manifestWatcher = new(root, "plugin.json")
+                {
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime,
+                    IncludeSubdirectories = true,
+                    EnableRaisingEvents = true
+                };
+                manifestWatcher.Changed += (_, args) => EnqueueDevelopment(root, args.FullPath);
+                manifestWatcher.Created += (_, args) => EnqueueDevelopment(root, args.FullPath);
+                manifestWatcher.Renamed += (_, args) => EnqueueDevelopment(root, args.FullPath);
+                manifestWatcher.Error += (_, args) =>
+                    Log.Warn("Plugins", $"Development watcher error: {args.GetException()?.Message}");
+                _developmentWatchers.Add(manifestWatcher);
+
+                Log.Info("Plugins", $"Development mode watching folders under {root} (plugin.json, *.dll).");
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Plugins", $"Could not start development watcher: {ex.Message}");
+            }
+        }
+
+        private static void EnqueueDevelopment(string root, string path)
+        {
+            string? directory = Path.GetDirectoryName(path);
+            if (directory == null)
+                return;
+
+            // Only a package folder directly under the plugin root is a development package.
+            string? parent = Path.GetDirectoryName(directory);
+            if (parent == null || !string.Equals(
+                    Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar),
+                    Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar),
+                    StringComparison.OrdinalIgnoreCase))
+                return;
+
+            if (!PluginPackage.IsDevelopmentPackage(directory))
+                return;
+
+            Enqueue(path);
         }
 
         public static void Stop()
@@ -70,6 +137,21 @@ namespace ValleyRain
                     _watcher.Dispose();
                     _watcher = null;
                 }
+
+                foreach (FileSystemWatcher watcher in _developmentWatchers)
+                {
+                    try
+                    {
+                        watcher.EnableRaisingEvents = false;
+                        watcher.Dispose();
+                    }
+                    catch
+                    {
+                        // Best effort.
+                    }
+                }
+                _developmentWatchers.Clear();
+
                 _timer?.Dispose();
                 _timer = null;
             }
@@ -136,7 +218,7 @@ namespace ValleyRain
                 {
                     if (SuppressedUntil.TryGetValue(stem, out long until) && until > now)
                         continue;
-                    if (!File.Exists(Path.Combine(PluginHost.RootDirectory, stem + ".vsp")))
+                    if (!PluginHost.HasPackageSource(stem))
                         continue;
                     reloadable.Add(stem);
                 }

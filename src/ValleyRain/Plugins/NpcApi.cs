@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Xna.Framework;
 using StardewValley;
 
 namespace ValleyRain
@@ -38,14 +39,101 @@ namespace ValleyRain
         IReadOnlyList<string> GetSchedule(string name);
 
         /// <summary>
+        /// Moves an NPC to a location/tile. NPC spawns and positions travel as location deltas, so
+        /// vanilla clients see the NPC appear at the new place. Requires <c>world</c>.
+        /// </summary>
+        string? Teleport(string name, string locationName, int tileX, int tileY);
+
+        /// <summary>
         /// Gift taste of an item for an NPC: <c>love</c>, <c>like</c>, <c>neutral</c>,
         /// <c>dislike</c>, <c>hate</c> or <c>unknown</c>.
         /// </summary>
         string GetGiftTaste(string npcName, string itemId);
+
+        /// <summary>Friendship points of a player toward an NPC (0 when unknown).</summary>
+        int GetFriendship(string player, string npcName);
+
+        /// <summary>
+        /// Sets friendship points (clamped to 0-2500) for a player. Requires <c>players</c>;
+        /// returns null on success, otherwise the error message.
+        /// </summary>
+        string? SetFriendship(string player, string npcName, int points);
+
+        // ---------------------------------------------------------------- dialogue (read-only)
+
+        /// <summary>
+        /// Snapshot of the NPC's dialogue table (key → line). Read-only: dialogue and schedules
+        /// are client-side data, so server writes cannot reach vanilla clients.
+        /// </summary>
+        IReadOnlyDictionary<string, string> GetDialogue(string name);
+
+        string? GetDialogueLine(string name, string key);
     }
 
     internal sealed class PluginNpcService : INpcService
     {
+        private readonly PluginAccess _access;
+
+        public PluginNpcService(PluginAccess access)
+        {
+            _access = access;
+        }
+
+        public int GetFriendship(string player, string npcName)
+        {
+            Farmer? farmer = FindFarmer(player);
+            if (farmer?.friendshipData == null || string.IsNullOrWhiteSpace(npcName))
+                return 0;
+
+            return farmer.friendshipData.TryGetValue(npcName.Trim(), out Friendship? friendship) && friendship != null
+                ? friendship.Points
+                : 0;
+        }
+
+        public string? SetFriendship(string player, string npcName, int points)
+        {
+            if (!_access.Has(PluginPermissions.Players))
+                return _access.Denied(PluginPermissions.Players);
+
+            Farmer? farmer = FindFarmer(player);
+            if (farmer?.friendshipData == null)
+                return $"找不到玩家 '{player}'。";
+
+            string npc = (npcName ?? "").Trim();
+            if (npc.Length == 0 || Game1.characterData == null || !Game1.characterData.ContainsKey(npc))
+                return $"未知 NPC '{npcName}'。";
+
+            int value = Math.Clamp(points, 0, 2500);
+            if (farmer.friendshipData.TryGetValue(npc, out Friendship? existing) && existing != null)
+                existing.Points = value;
+            else
+                farmer.friendshipData[npc] = new Friendship(value);
+
+            GameInternals.Multiplayer.UpdateLate(forceSync: true);
+            return null;
+        }
+
+        /// <summary>Finds an online farmhand first, then a saved slot.</summary>
+        private static Farmer? FindFarmer(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return null;
+
+            foreach (Farmer farmer in Game1.otherFarmers.Values)
+            {
+                if (farmer != null && string.Equals(farmer.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return farmer;
+            }
+
+            foreach (var reference in Game1.netWorldState.Value.farmhandData.FieldDict.Values)
+            {
+                Farmer? candidate = reference.Value;
+                if (candidate != null && string.Equals(candidate.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return candidate;
+            }
+
+            return null;
+        }
         public IReadOnlyList<NpcInfo> All =>
             Names.Select(Find)
                 .Where(npc => npc != null)
@@ -109,6 +197,41 @@ namespace ValleyRain
                 .ToArray();
         }
 
+        public string? Teleport(string name, string locationName, int tileX, int tileY)
+        {
+            if (!_access.Has(PluginPermissions.World))
+                return _access.Denied(PluginPermissions.World);
+
+            NPC? npc = Resolve(name);
+            if (npc == null)
+                return $"找不到 NPC '{name}'。";
+
+            GameLocation? target = Game1.getLocationFromName(locationName);
+            if (target == null)
+                return $"找不到地点 '{locationName}'。";
+            if (tileX < 0 || tileY < 0 || !target.isTileOnMap(new Vector2(tileX, tileY)))
+                return $"坐标 ({tileX},{tileY}) 不在 {locationName} 的范围内。";
+
+            try
+            {
+                npc.Halt();
+                if (npc.currentLocation != null && !ReferenceEquals(npc.currentLocation, target))
+                    npc.currentLocation.characters.Remove(npc);
+                if (!target.characters.Contains(npc))
+                    target.characters.Add(npc);
+
+                npc.currentLocation = target;
+                npc.Position = new Vector2(tileX * 64f, tileY * 64f);
+                GameInternals.Multiplayer.UpdateLate(forceSync: true);
+                Program.ActiveServer?.ResyncAlwaysActiveLocationsToAllPeers("npc-teleport");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return $"移动 NPC 失败：{ex.Message}";
+            }
+        }
+
         public string GetGiftTaste(string npcName, string itemId)
         {
             NPC? npc = Resolve(npcName);
@@ -139,6 +262,33 @@ namespace ValleyRain
                 Log.Warn("Plugins", $"Could not resolve gift taste of '{itemId}' for '{npcName}': {ex.Message}");
             }
             return "unknown";
+        }
+
+        // ---------------------------------------------------------------- dialogue
+
+        public IReadOnlyDictionary<string, string> GetDialogue(string name)
+        {
+            NPC? npc = Resolve(name);
+            if (npc?.Dialogue == null)
+                return new Dictionary<string, string>();
+
+            try
+            {
+                return new Dictionary<string, string>(npc.Dialogue, StringComparer.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return new Dictionary<string, string>();
+            }
+        }
+
+        public string? GetDialogueLine(string name, string key)
+        {
+            NPC? npc = Resolve(name);
+            if (npc?.Dialogue == null || string.IsNullOrWhiteSpace(key))
+                return null;
+
+            return npc.Dialogue.TryGetValue(key.Trim(), out string? line) ? line : null;
         }
 
         private static NPC? Resolve(string name)

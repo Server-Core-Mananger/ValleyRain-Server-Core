@@ -44,9 +44,13 @@ namespace ValleyRain
 
         public static string ResolvedContentRoot { get; private set; } = "";
 
+        /// <summary>The content manager created for the server (kept for headless texture stand-ins).</summary>
+        internal static HeadlessContentManager? Instance { get; private set; }
+
         public HeadlessContentManager(IServiceProvider serviceProvider, string rootDirectory)
             : base(serviceProvider, rootDirectory)
         {
+            Instance = this;
             // Content is not part of the repository. Resolve it from the configured path
             // first, then from the published directory and the common Steam locations.
             // ConfigLoader has already merged the VALLEY_CONTENT_PATH environment
@@ -257,9 +261,8 @@ namespace ValleyRain
                 suffix = suffix.Substring(8);
             }
 
-            // Game asset names are Windows-style even when the server runs on Linux.
-            // A backslash is a legal filename character on Unix, so Path.Combine alone
-            // would look for e.g. "Content/Data\\Objects" instead of "Data/Objects.xnb".
+            // Game asset names use Windows-style separators; normalise them before combining
+            // so "Data\\Objects" resolves to "Data/Objects.xnb" on disk.
             suffix = suffix.Replace('\\', Path.DirectorySeparatorChar)
                            .Replace('/', Path.DirectorySeparatorChar)
                            .TrimStart(Path.DirectorySeparatorChar);
@@ -267,10 +270,7 @@ namespace ValleyRain
             string path = Path.GetFullPath(Path.Combine(_CachedContentRoot, suffix));
             string root = Path.GetFullPath(_CachedContentRoot)
                 .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            StringComparison pathComparison = OperatingSystem.IsWindows()
-                ? StringComparison.OrdinalIgnoreCase
-                : StringComparison.Ordinal;
-            if (!path.StartsWith(root, pathComparison))
+            if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
             {
                 throw new ContentLoadException($"Asset path escapes the Content directory: '{assetName}'.");
             }
@@ -288,7 +288,7 @@ namespace ValleyRain
             return File.OpenRead(ResolveAssetPath(assetName));
         }
 
-        private Texture2D GetOrCreateHeadlessTexture(string? assetName)
+        internal Texture2D GetOrCreateHeadlessTexture(string? assetName)
         {
             string normalizedKey = string.IsNullOrWhiteSpace(assetName) ? "__null__" : NormalizeAssetKey(assetName);
             if (TextureCache.TryGetValue(normalizedKey, out Texture2D? cached))
@@ -302,6 +302,59 @@ namespace ValleyRain
             TextureHeightField.SetValue(texture, dims.Y);
             texture.Name = assetName ?? "";
             return TextureCache.GetOrAdd(normalizedKey, texture);
+        }
+
+        /// <summary>
+        /// Create a <see cref="SpriteFont"/> stand-in with empty glyph maps and a usable line spacing.
+        /// Headless layout code only reads <c>LineSpacing</c> (drawing and measuring never happen).
+        /// </summary>
+        internal static SpriteFont CreateHeadlessSpriteFont(string name, float lineSpacing = 16f)
+        {
+            var font = (SpriteFont)FormatterServices.GetUninitializedObject(typeof(SpriteFont));
+            FieldInfo[] fields = typeof(SpriteFont).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            int floatIndex = 0;
+
+            foreach (FieldInfo field in fields)
+            {
+                try
+                {
+                    Type type = field.FieldType;
+                    if (type == typeof(Texture2D))
+                    {
+                        var texture = (Texture2D)FormatterServices.GetUninitializedObject(typeof(Texture2D));
+                        TextureWidthField.SetValue(texture, 1);
+                        TextureHeightField.SetValue(texture, 1);
+                        texture.Name = name;
+                        field.SetValue(font, texture);
+                    }
+                    else if (type.IsGenericType &&
+                             (type.GetGenericTypeDefinition() == typeof(Dictionary<,>) || type.GetGenericTypeDefinition() == typeof(List<>)))
+                    {
+                        field.SetValue(font, Activator.CreateInstance(type));
+                    }
+                    else if (type == typeof(int) && field.Name.Contains("line", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // MonoGame stores line spacing as an int.
+                        field.SetValue(font, (int)Math.Round(lineSpacing));
+                    }
+                    else if (type == typeof(float))
+                    {
+                        float value = field.Name.Contains("line", StringComparison.OrdinalIgnoreCase)
+                            ? lineSpacing
+                            : field.Name.Contains("spacing", StringComparison.OrdinalIgnoreCase)
+                                ? 0f
+                                : floatIndex == 0 ? lineSpacing : 0f;
+                        field.SetValue(font, value);
+                        floatIndex++;
+                    }
+                }
+                catch
+                {
+                    // A stand-in only needs the common fields; ignore anything that can't be set.
+                }
+            }
+
+            return font;
         }
 
         /// <summary>
@@ -532,7 +585,7 @@ namespace ValleyRain
             }
             if (typeof(T) == typeof(SpriteFont))
             {
-                return (T)(object)FormatterServices.GetUninitializedObject(typeof(SpriteFont));
+                return (T)(object)CreateHeadlessSpriteFont(assetName);
             }
             return base.Load<T>(assetName);
         }
@@ -545,7 +598,7 @@ namespace ValleyRain
             }
             if (typeof(T) == typeof(SpriteFont))
             {
-                return (T)(object)FormatterServices.GetUninitializedObject(typeof(SpriteFont));
+                return (T)(object)CreateHeadlessSpriteFont(assetName);
             }
             return base.Load<T>(assetName, language);
         }
@@ -561,7 +614,8 @@ namespace ValleyRain
             }
             if (typeof(T) == typeof(SpriteFont))
             {
-                return (T)(object)FormatterServices.GetUninitializedObject(typeof(SpriteFont));
+                string fontName = string.IsNullOrWhiteSpace(localizedAssetName) ? baseAssetName : localizedAssetName;
+                return (T)(object)CreateHeadlessSpriteFont(fontName);
             }
             return base.LoadImpl<T>(baseAssetName, localizedAssetName, languageCode);
         }

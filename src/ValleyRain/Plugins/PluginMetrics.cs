@@ -7,19 +7,32 @@ using System.Linq;
 namespace ValleyRain
 {
     /// <summary>
-    /// Cross-plugin service registry. A plugin registers an object under a well-known name;
-    /// other plugins resolve it with <see cref="Get{T}"/>. Unloading a plugin removes every
-    /// service it registered so hot reload never leaves stale instances behind.
+    /// Cross-plugin service registry. A plugin registers an object under a well-known name
+    /// (or under a contract type); other plugins resolve it with <see cref="Get{T}(string)"/>
+    /// or <see cref="Get{T}()"/>. Unloading a plugin removes every service it registered so
+    /// hot reload never leaves stale instances behind.
     /// </summary>
     public interface IPluginServiceRegistry
     {
         /// <summary>Registers a service; returns false when the name is already taken.</summary>
         bool Register(string name, object service);
 
+        /// <summary>
+        /// 按契约类型注册服务（内部键为 <c>contract:接口全名</c>）。
+        /// 双方必须引用同一份 <c>plugins/.shared</c> 契约程序集，类型标识才一致。
+        /// </summary>
+        bool Register<T>(T service) where T : class;
+
         object? Get(string name);
         T? Get<T>(string name) where T : class;
+
+        /// <summary>按契约类型取服务；null 表示没有提供者，或双方类型标识不一致。</summary>
+        T? Get<T>() where T : class;
+
         bool TryGet<T>(string name, out T? service) where T : class;
+        bool TryGet<T>(out T? service) where T : class;
         bool Remove(string name);
+        bool Remove<T>() where T : class;
 
         /// <summary>Names of every registered service (sorted).</summary>
         IReadOnlyList<string> Names { get; }
@@ -59,6 +72,9 @@ namespace ValleyRain
         private static readonly Dictionary<string, Entry> Shared = new(StringComparer.OrdinalIgnoreCase);
         private static readonly object Sync = new();
 
+        /// <summary>类型化服务的键前缀，后接契约接口的 <see cref="Type.FullName"/>。</summary>
+        internal const string TypedPrefix = "contract:";
+
         private readonly string _plugin;
 
         public PluginServices(string pluginName)
@@ -71,9 +87,22 @@ namespace ValleyRain
             if (string.IsNullOrWhiteSpace(name) || service == null)
                 return false;
 
+            return RegisterCore(name, service);
+        }
+
+        public bool Register<T>(T service) where T : class
+        {
+            if (service == null)
+                return false;
+
+            return RegisterCore(TypedKey(typeof(T)), service);
+        }
+
+        private bool RegisterCore(string key, object service)
+        {
             lock (Sync)
             {
-                if (Shared.TryGetValue(name, out Entry? existing))
+                if (Shared.TryGetValue(key, out Entry? existing))
                 {
                     if (!string.Equals(existing.Owner, _plugin, StringComparison.OrdinalIgnoreCase))
                         return false;
@@ -81,10 +110,12 @@ namespace ValleyRain
                     return true;
                 }
 
-                Shared[name] = new Entry { Owner = _plugin, Service = service };
+                Shared[key] = new Entry { Owner = _plugin, Service = service };
                 return true;
             }
         }
+
+        private static string TypedKey(Type contract) => TypedPrefix + contract.FullName;
 
         public object? Get(string name)
         {
@@ -96,9 +127,17 @@ namespace ValleyRain
 
         public T? Get<T>(string name) where T : class => Get(name) as T;
 
+        public T? Get<T>() where T : class => Get(TypedKey(typeof(T))) as T;
+
         public bool TryGet<T>(string name, out T? service) where T : class
         {
             service = Get(name) as T;
+            return service != null;
+        }
+
+        public bool TryGet<T>(out T? service) where T : class
+        {
+            service = Get<T>();
             return service != null;
         }
 
@@ -114,12 +153,40 @@ namespace ValleyRain
             }
         }
 
+        public bool Remove<T>() where T : class => Remove(TypedKey(typeof(T)));
+
+        /// <summary>供 <c>plugins doctor</c> 输出：已注册的类型化服务（契约全名 ← 提供者）。</summary>
+        internal static IReadOnlyList<string> DescribeTypedServices()
+        {
+            lock (Sync)
+            {
+                return Shared
+                    .Where(pair => pair.Key.StartsWith(TypedPrefix, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(pair => $"{pair.Key.Substring(TypedPrefix.Length)} ← {pair.Value.Owner}")
+                    .ToArray();
+            }
+        }
+
         public IReadOnlyList<string> Names
         {
             get
             {
                 lock (Sync)
                     return Shared.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+        }
+
+        /// <summary>供内置「插件服务」面板使用：只返回当前插件自己注册的服务键（含类型化键）。</summary>
+        internal IReadOnlyList<string> OwnedNames()
+        {
+            lock (Sync)
+            {
+                return Shared
+                    .Where(pair => string.Equals(pair.Value.Owner, _plugin, StringComparison.OrdinalIgnoreCase))
+                    .Select(pair => pair.Key)
+                    .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
             }
         }
 
@@ -158,10 +225,20 @@ namespace ValleyRain
             public double TaskMilliseconds { get; set; }
             public string? LastError { get; set; }
             public DateTime? LastErrorAt { get; set; }
+            public Queue<DateTime> ErrorWindow { get; } = new();
+            public bool AutoDisabled { get; set; }
         }
 
         private static readonly Dictionary<string, Counters> All = new(StringComparer.OrdinalIgnoreCase);
         private static readonly object Sync = new();
+        private static Action<string, string>? _autoDisableHandler;
+
+        /// <summary>Called once when a plugin crosses the error threshold (on the calling thread).</summary>
+        public static void SetAutoDisableHandler(Action<string, string>? handler)
+        {
+            lock (Sync)
+                _autoDisableHandler = handler;
+        }
 
         public static void Register(string plugin)
         {
@@ -241,6 +318,7 @@ namespace ValleyRain
 
         private static void RecordError(string plugin, Exception exception, Action<Counters> bump)
         {
+            string? autoDisableReason = null;
             lock (Sync)
             {
                 if (!All.TryGetValue(plugin, out Counters? counters))
@@ -248,7 +326,27 @@ namespace ValleyRain
                 bump(counters);
                 counters.LastError = exception.Message;
                 counters.LastErrorAt = DateTime.Now;
+
+                ServerConfig.PluginSection config = ServerConfig.Current.Plugins;
+                if (config.AutoDisableOnError && config.ErrorThreshold > 0)
+                {
+                    DateTime now = DateTime.UtcNow;
+                    DateTime cutoff = now.AddSeconds(-Math.Max(1, config.ErrorWindowSeconds));
+                    while (counters.ErrorWindow.Count > 0 && counters.ErrorWindow.Peek() < cutoff)
+                        counters.ErrorWindow.Dequeue();
+                    counters.ErrorWindow.Enqueue(now);
+
+                    if (counters.ErrorWindow.Count >= config.ErrorThreshold && !counters.AutoDisabled)
+                    {
+                        counters.AutoDisabled = true;
+                        autoDisableReason =
+                            $"{config.ErrorWindowSeconds}s 内累计 {counters.ErrorWindow.Count} 个错误；最后错误：{exception.Message}";
+                    }
+                }
             }
+
+            if (autoDisableReason != null)
+                _autoDisableHandler?.Invoke(plugin, autoDisableReason);
         }
 
         public static void Forget(string plugin)

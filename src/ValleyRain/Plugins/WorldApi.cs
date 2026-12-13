@@ -6,6 +6,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Buildings;
+using StardewValley.TerrainFeatures;
 
 namespace ValleyRain
 {
@@ -70,6 +71,14 @@ namespace ValleyRain
         /// <summary>Removes every debris chunk in a location; returns the number removed. Requires <c>world</c>.</summary>
         int ClearDebris(string locationName);
 
+        /// <summary>Every placed object/machine/furniture in a location.</summary>
+        IReadOnlyList<ObjectInfo> Objects(string locationName);
+        ObjectInfo? GetObject(string locationName, int tileX, int tileY);
+
+        /// <summary>Every terrain feature (tilled soil, trees, weeds, stones, ...) in a location.</summary>
+        IReadOnlyList<TerrainInfo> Terrain(string locationName);
+        TerrainInfo? GetTerrain(string locationName, int tileX, int tileY);
+
         /// <summary>Warps a player to a location tile. Returns null on success.</summary>
         string? Warp(string player, string locationName, int tileX, int tileY);
 
@@ -103,6 +112,34 @@ namespace ValleyRain
 
         /// <summary>Read-only schedule entries as <c>HHMM: Location (x,y)</c>.</summary>
         IReadOnlyList<string> GetNpcSchedule(string npcName);
+    }
+
+    /// <summary>One placed map object.</summary>
+    public sealed class ObjectInfo
+    {
+        public string Location { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+        public string ItemId { get; init; } = "";
+        public string QualifiedId { get; init; } = "";
+        public string Name { get; init; } = "";
+        public int Stack { get; init; }
+        public int Quality { get; init; }
+        public bool BigCraftable { get; init; }
+        public int MinutesUntilReady { get; init; }
+        public bool Ready { get; init; }
+    }
+
+    /// <summary>One terrain feature such as tilled soil, tree, weed or stone.</summary>
+    public sealed class TerrainInfo
+    {
+        public string Location { get; init; } = "";
+        public int TileX { get; init; }
+        public int TileY { get; init; }
+        public string Type { get; init; } = "";
+        public string Detail { get; init; } = "";
+        public bool Ready { get; init; }
+        public bool Watered { get; init; }
     }
 
     /// <summary>Item metadata and spawning.</summary>
@@ -377,6 +414,113 @@ namespace ValleyRain
             return removed;
         }
 
+        public IReadOnlyList<ObjectInfo> Objects(string locationName)
+        {
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null)
+                return Array.Empty<ObjectInfo>();
+
+            var objects = new List<ObjectInfo>();
+            foreach (KeyValuePair<Vector2, StardewValley.Object> pair in location.objects.Pairs)
+            {
+                if (pair.Value != null)
+                    objects.Add(DescribeObject(location, pair.Key, pair.Value));
+            }
+            return objects
+                .OrderBy(item => item.TileY)
+                .ThenBy(item => item.TileX)
+                .ToArray();
+        }
+
+        public ObjectInfo? GetObject(string locationName, int tileX, int tileY)
+        {
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null)
+                return null;
+            return location.objects.TryGetValue(new Vector2(tileX, tileY), out StardewValley.Object? obj) && obj != null
+                ? DescribeObject(location, new Vector2(tileX, tileY), obj)
+                : null;
+        }
+
+        public IReadOnlyList<TerrainInfo> Terrain(string locationName)
+        {
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null)
+                return Array.Empty<TerrainInfo>();
+
+            var features = new List<TerrainInfo>();
+            foreach (KeyValuePair<Vector2, TerrainFeature> pair in location.terrainFeatures.Pairs)
+            {
+                if (pair.Value != null)
+                    features.Add(DescribeTerrain(location, pair.Key, pair.Value));
+            }
+            return features
+                .OrderBy(item => item.TileY)
+                .ThenBy(item => item.TileX)
+                .ToArray();
+        }
+
+        public TerrainInfo? GetTerrain(string locationName, int tileX, int tileY)
+        {
+            GameLocation? location = Game1.getLocationFromName(locationName);
+            if (location == null)
+                return null;
+            return location.terrainFeatures.GetValueOrDefault(new Vector2(tileX, tileY)) is { } feature
+                ? DescribeTerrain(location, new Vector2(tileX, tileY), feature)
+                : null;
+        }
+
+        private static ObjectInfo DescribeObject(GameLocation location, Vector2 tile, StardewValley.Object obj) => new()
+        {
+            Location = location.NameOrUniqueName,
+            TileX = (int)tile.X,
+            TileY = (int)tile.Y,
+            ItemId = obj.ItemId,
+            QualifiedId = obj.QualifiedItemId,
+            Name = obj.DisplayName,
+            Stack = obj.Stack,
+            Quality = obj.Quality,
+            BigCraftable = obj.bigCraftable.Value,
+            MinutesUntilReady = obj.minutesUntilReady.Value,
+            Ready = obj.readyForHarvest.Value
+        };
+
+        private static TerrainInfo DescribeTerrain(GameLocation location, Vector2 tile, TerrainFeature feature)
+        {
+            TerrainInfo Base(string type, string detail = "", bool ready = false, bool watered = false) => new()
+            {
+                Location = location.NameOrUniqueName,
+                TileX = (int)tile.X,
+                TileY = (int)tile.Y,
+                Type = type,
+                Detail = detail,
+                Ready = ready,
+                Watered = watered
+            };
+
+            return feature switch
+            {
+                HoeDirt dirt => Base(
+                    "HoeDirt",
+                    dirt.crop == null ? "" : dirt.crop.indexOfHarvest.Value ?? "",
+                    dirt.readyForHarvest(),
+                    dirt.state.Value == HoeDirt.watered),
+                FruitTree fruitTree => Base(
+                    "FruitTree",
+                    fruitTree.GetDisplayName() ?? "",
+                    fruitTree.fruit.Count > 0),
+                Tree tree => Base(
+                    "Tree",
+                    tree.treeType.Value ?? "",
+                    tree.growthStage.Value >= 5),
+                Grass grass => Base(
+                    "Grass",
+                    grass.numberOfWeeds.Value.ToString(),
+                    false),
+                _ => Base(feature.GetType().Name)
+            };
+        }
+
         public ILocation? Get(string locationName)
         {
             if (string.IsNullOrWhiteSpace(locationName))
@@ -648,6 +792,8 @@ namespace ValleyRain
             _location = location;
             _access = access;
         }
+
+        internal GameLocation Location => _location;
 
         public string Name => _location.NameOrUniqueName;
         public string DisplayName => string.IsNullOrWhiteSpace(_location.DisplayName) ? _location.Name : _location.DisplayName;

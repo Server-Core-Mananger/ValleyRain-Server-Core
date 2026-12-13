@@ -56,6 +56,44 @@ namespace ValleyRain
 
         public static void Broadcast(string message) => SendTo(Multiplayer.AllPlayers, message);
 
+        /// <summary>
+        /// Shows the text as a vanilla HUD notification (protocol message 21) instead of a chat line,
+        /// so unmodded and mobile clients see it even when the chat box is closed.
+        ///
+        /// Clients read <c>translationKey</c>, <c>onlyShowIfEmpty</c>, <c>locationName</c>, the
+        /// substitution count and the substitutions, then call
+        /// <c>Game1.showGlobalMessage(Game1.content.LoadString(translationKey, substitutions))</c>.
+        /// <c>Strings\UI:Chat_UserNotificationMessageFormat</c> resolves to <c>&gt; {0}</c> in every
+        /// vanilla locale, so arbitrary server text can be displayed without shipping an asset.
+        /// </summary>
+        public static void SendHud(HeadlessGameServer server, long recipientId, string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                return;
+
+            string line = text.Trim();
+            if (line.Length > MaxMessageLength)
+                line = line[..MaxMessageLength];
+
+            try
+            {
+                server.sendMessage(
+                    recipientId,
+                    MessageIds.GlobalMessage,
+                    Game1.player,
+                    @"Strings\UI:Chat_UserNotificationMessageFormat",
+                    false,
+                    string.Empty,
+                    1,
+                    line);
+                Log.Debug("Chat", $"[hud -> {(recipientId == Multiplayer.AllPlayers ? "all" : recipientId.ToString())}] {line}");
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Chat", $"Could not send HUD message: {ex.Message}");
+            }
+        }
+
         /// <summary>Expands <c>{player}</c>, <c>{farm}</c>, <c>{online}</c> and <c>{max}</c>.</summary>
         public static string FormatPlaceholders(string template, Farmer? player, HeadlessGameServer? server = null)
         {

@@ -3,6 +3,7 @@
 using System;
 using System.Threading;
 using ValleyRain.Cli.Tui;
+using ValleyRain.Smapi;
 
 namespace ValleyRain
 {
@@ -11,6 +12,15 @@ namespace ValleyRain
         private static readonly CancellationTokenSource ShutdownRequest = new CancellationTokenSource();
         private static volatile bool _gracefulShutdownRequested;
         private static string _gracefulShutdownReason = "";
+
+        /// <summary>True when the current shutdown should relaunch the server afterwards.</summary>
+        internal static bool RestartRequested { get; private set; }
+
+        internal static void RequestRestart(string reason)
+        {
+            RestartRequested = true;
+            RequestGracefulShutdown("restart: " + reason);
+        }
 
         internal static void RequestGracefulShutdown(string reason)
         {
@@ -45,7 +55,13 @@ namespace ValleyRain
             try
             {
                 if (!SaveManager.WriteWorldSave())
+                {
                     Log.Error("Shutdown", "World save failed during shutdown!");
+                }
+                else if (ServerConfig.Current.Backup.Enabled && ServerConfig.Current.Backup.AutoOnShutdown)
+                {
+                    BackupManager.BackupNow("关服");
+                }
             }
             catch (Exception ex)
             {
@@ -55,9 +71,18 @@ namespace ValleyRain
             // Drain any background save commits (e.g. from an async manual save) before exit.
             SaveManager.FlushPendingCommits(TimeSpan.FromSeconds(20));
 
+            // A restart must come back to the same world instead of re-prompting or creating a new one.
+            if (RestartRequested && !string.IsNullOrWhiteSpace(SaveManager.ActiveWorldFolder))
+            {
+                ServerConfig.Current.Paths.NextWorldSave = SaveManager.ActiveWorldFolder;
+                ConfigLoader.MarkEdited("Paths.NextWorldSave");
+                ConfigLoader.Save();
+            }
+
             RemoteApi.Stop();
             try { FrpManager.Stop(out _); } catch { }
             gameServer.stopServer();
+            SmapiModHost.Shutdown();
             PluginHost.ShutdownAll();
             Log.Info("Shutdown", "Done. Goodbye!");
         }

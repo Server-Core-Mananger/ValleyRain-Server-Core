@@ -41,13 +41,17 @@ namespace ValleyRain
         QuestInfo? Find(string player, string questId);
         bool Has(string player, string questId);
 
-        /// <summary>Adds a quest by its data id. Requires <c>players</c>.</summary>
+        /// <summary>
+        /// Adds a quest by its data id. Requires <c>players</c>. Quest logs are owned by the
+        /// client, so changes are only visible for the host player; remote vanilla clients keep
+        /// their own log.
+        /// </summary>
         string? Add(string player, string questId);
 
-        /// <summary>Marks a quest complete. Requires <c>players</c>.</summary>
+        /// <summary>Marks a quest complete (host-visible only). Requires <c>players</c>.</summary>
         string? Complete(string player, string questId);
 
-        /// <summary>Removes a quest from the log. Requires <c>players</c>.</summary>
+        /// <summary>Removes a quest from the log (host-visible only). Requires <c>players</c>.</summary>
         string? Remove(string player, string questId);
     }
 

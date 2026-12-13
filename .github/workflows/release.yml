@@ -63,36 +63,31 @@ jobs:
           unzip -q content.zip -d src/ValleyRain/Content
           rm content.zip
 
-      # 5. 发布 Windows x64 独立版本
-      - name: Publish Windows x64
+      # 5. 发布 Windows x64 / ARM64 独立版本（仅支持 Windows Server Core / 普通版）
+      - name: Publish Windows builds
         run: |
           dotnet publish src/ValleyRain/ValleyRain.csproj \
             -c Release \
             -r win-x64 \
             --self-contained true \
             -o publish/win-x64
-
-      # 6. 发布 Linux x64 独立版本
-      - name: Publish Linux x64
-        run: |
           dotnet publish src/ValleyRain/ValleyRain.csproj \
             -c Release \
-            -r linux-x64 \
+            -r win-arm64 \
             --self-contained true \
-            -o publish/linux-x64
+            -o publish/win-arm64
 
-      # 7. 打包 ZIP（可执行文件和 Content 同级处于压缩包根目录）
+      # 6. 打包 ZIP（可执行文件和 Content 同级处于压缩包根目录）
       - name: Package Artifacts into ZIP
         run: |
           cd publish/win-x64
           zip -r ../../ValleyRain-win-x64.zip .
           cd ../../
-          
-          cd publish/linux-x64
-          zip -r ../../ValleyRain-linux-x64.zip .
+          cd publish/win-arm64
+          zip -r ../../ValleyRain-win-arm64.zip .
           cd ../../
 
-      # 8. 生成双语 Release 说明模板
+      # 7. 生成双语 Release 说明模板
       - name: Generate Release Body Template
         run: |
           cat << 'EOF' > release_body.md
@@ -113,7 +108,7 @@ jobs:
           ### 🐛 Bug Fixes
           EOF
 
-      # 9. 创建 Release 并上传 ZIP 附件
+      # 8. 创建 Release 并上传 ZIP 附件
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -124,4 +119,4 @@ jobs:
           prerelease: ${{ contains(env.NEW_TAG, '-') }}
           files: |
             ValleyRain-win-x64.zip
-            ValleyRain-linux-x64.zip
+            ValleyRain-win-arm64.zip

@@ -42,6 +42,16 @@ namespace ValleyRain
             if (item == null)
                 return $"未知物品 ID：{itemId}。";
 
+            // Remote farmhand inventories are owned by their clients: writing to the server-side
+            // copy never reaches the vanilla client (the client would overwrite it on the next
+            // delta). Dropping the item is a location change, which vanilla clients do receive
+            // and pick up through the normal debris magnet.
+            if (Game1.player != null && farmer.UniqueMultiplayerID != Game1.player.UniqueMultiplayerID)
+            {
+                Game1.createItemDebris(item, farmer.Position, -1, farmer.currentLocation);
+                return null;
+            }
+
             Item? leftover = farmer.addItemToInventory(item);
             if (leftover != null && leftover.Stack > 0)
             {

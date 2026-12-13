@@ -1,7 +1,11 @@
 #pragma warning disable SYSLIB0050
 
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 
@@ -22,6 +26,23 @@ namespace ValleyRain
             public string Source { get; init; } = "";
             public string? Url { get; init; }
             public string? Error { get; init; }
+            public string? AssetName { get; init; }
+            public string? AssetUrl { get; init; }
+            public long AssetSize { get; init; }
+        }
+
+        private sealed class ReleaseAsset
+        {
+            public string Name { get; init; } = "";
+            public string Url { get; init; } = "";
+            public long Size { get; init; }
+        }
+
+        private sealed class ReleaseInfo
+        {
+            public string Tag { get; init; } = "";
+            public string? Url { get; init; }
+            public ReleaseAsset? Asset { get; init; }
         }
 
         private static readonly HttpClient Http = CreateClient();
@@ -114,22 +135,25 @@ namespace ValleyRain
             {
                 try
                 {
-                    (string tag, string? url)? release = FetchLatest(source, repository);
+                    ReleaseInfo? release = FetchLatest(source, repository);
                     if (release == null)
                     {
                         lastError = $"{source} 未返回发布版本。";
                         continue;
                     }
 
-                    bool newer = IsNewer(current, release.Value.tag);
+                    bool newer = IsNewer(current, release.Tag);
                     return new UpdateResult
                     {
                         Checked = true,
                         UpdateAvailable = newer,
                         CurrentVersion = current,
-                        LatestVersion = release.Value.tag,
+                        LatestVersion = release.Tag,
                         Source = source,
-                        Url = release.Value.url
+                        Url = release.Url,
+                        AssetName = release.Asset?.Name,
+                        AssetUrl = release.Asset?.Url,
+                        AssetSize = release.Asset?.Size ?? 0
                     };
                 }
                 catch (Exception ex)
@@ -141,7 +165,7 @@ namespace ValleyRain
             return new UpdateResult { Checked = false, CurrentVersion = current, Error = lastError ?? "无法获取版本信息。" };
         }
 
-        private static (string tag, string? url)? FetchLatest(string source, string repository)
+        private static ReleaseInfo? FetchLatest(string source, string repository)
         {
             string endpoint = source == "gitee"
                 ? $"https://gitee.com/api/v5/repos/{repository}/releases/latest"
@@ -160,7 +184,133 @@ namespace ValleyRain
             if (string.IsNullOrWhiteSpace(tag))
                 return null;
 
-            return (tag!.Trim(), url);
+            return new ReleaseInfo
+            {
+                Tag = tag!.Trim(),
+                Url = url,
+                Asset = PickAsset(root)
+            };
+        }
+
+        private static ReleaseAsset? PickAsset(JsonElement root)
+        {
+            if (!root.TryGetProperty("assets", out JsonElement assets) || assets.ValueKind != JsonValueKind.Array)
+                return null;
+
+            var candidates = new List<ReleaseAsset>();
+            foreach (JsonElement item in assets.EnumerateArray())
+            {
+                string name = item.TryGetProperty("name", out JsonElement nameElement)
+                    ? nameElement.GetString() ?? ""
+                    : "";
+                string url = item.TryGetProperty("browser_download_url", out JsonElement urlElement)
+                    ? urlElement.GetString() ?? ""
+                    : "";
+                long size = item.TryGetProperty("size", out JsonElement sizeElement) &&
+                            sizeElement.ValueKind == JsonValueKind.Number &&
+                            sizeElement.TryGetInt64(out long parsed)
+                    ? parsed
+                    : 0;
+
+                if (name.Length == 0 || url.Length == 0)
+                    continue;
+                if (name.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase) ||
+                    name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ||
+                    name.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                bool archive = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+                               name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                               name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase);
+                if (!archive)
+                    continue;
+
+                candidates.Add(new ReleaseAsset { Name = name, Url = url, Size = size });
+            }
+
+            // Windows-only product: prefer the asset that matches the current CPU architecture
+            // (win-x64 / win-arm64) before falling back to any Windows package.
+            string arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+            string[] tokens = { $"win-{arch}", $"windows-{arch}", $"win_{arch}", arch, "win", "windows" };
+            foreach (string token in tokens)
+            {
+                ReleaseAsset? match = candidates.FirstOrDefault(asset =>
+                    asset.Name.Contains(token, StringComparison.OrdinalIgnoreCase));
+                if (match != null)
+                    return match;
+            }
+
+            return candidates.FirstOrDefault();
+        }
+
+        /// <summary>Downloads the latest release asset into <c>updates/</c> (never replaces the running server).</summary>
+        public static bool DownloadLatestAsset(string? preferredName, out string message)
+        {
+            message = "";
+            UpdateResult? result = LastResult;
+            if (result?.AssetUrl == null || result.AssetName == null)
+            {
+                message = "没有可下载的更新资产，请先检查更新并确认仓库包含构建产物。";
+                return false;
+            }
+
+            string url = result.AssetUrl;
+            string name = result.AssetName;
+            if (!string.IsNullOrWhiteSpace(preferredName) &&
+                result.AssetName.Contains(preferredName, StringComparison.OrdinalIgnoreCase))
+            {
+                name = result.AssetName;
+            }
+
+            name = Path.GetFileName(name);
+            if (name.Length == 0)
+                name = $"ValleyRain-{result.LatestVersion}.zip";
+
+            string directory = Path.Combine(AppContext.BaseDirectory, "updates");
+            string target = Path.Combine(directory, name);
+            string temp = target + ".part";
+
+            try
+            {
+                Directory.CreateDirectory(directory);
+                using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("ValleyRain-UpdateChecker/1.0");
+
+                using HttpResponseMessage response = client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead)
+                    .GetAwaiter().GetResult();
+                if (!response.IsSuccessStatusCode)
+                {
+                    message = $"下载失败：HTTP {(int)response.StatusCode}";
+                    return false;
+                }
+
+                const long maxBytes = 512L * 1024 * 1024;
+                long total = 0;
+                using (Stream input = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+                using (FileStream output = File.Create(temp))
+                {
+                    var buffer = new byte[128 * 1024];
+                    int read;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        total += read;
+                        if (total > maxBytes)
+                            throw new InvalidOperationException("更新包超过 512MB");
+                        output.Write(buffer, 0, read);
+                    }
+                }
+
+                File.Move(temp, target, overwrite: true);
+                message = $"已下载到 {target}（{total / 1024.0 / 1024.0:F1} MB）。请手动替换并重启服务端。";
+                Log.Info("Update", message);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                message = $"下载更新包失败：{ex.Message}";
+                return false;
+            }
         }
 
         /// <summary>SemVer-ish comparison; returns true when <paramref name="latest"/> is newer than <paramref name="current"/>.</summary>
