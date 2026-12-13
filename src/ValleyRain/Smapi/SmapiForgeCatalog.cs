@@ -35,6 +35,7 @@ namespace ValleyRain.Smapi
         private static long _lastTickMs;
         private static string _source = "";
         private static string _sourceUrl = "";
+        private static bool _pendingFirstSync;
         private static readonly HttpClient Client = CreateClient();
 
         private static HttpClient CreateClient()
@@ -54,6 +55,12 @@ namespace ValleyRain.Smapi
         internal static string SourceUrl
         {
             get { lock (Sync) return _sourceUrl; }
+        }
+
+        /// <summary>True when the published catalog exists but is still empty (first Actions run pending).</summary>
+        internal static bool PendingFirstSync
+        {
+            get { lock (Sync) return _pendingFirstSync; }
         }
 
         internal static bool Syncing
@@ -137,6 +144,7 @@ namespace ValleyRain.Smapi
                 _syncing = true;
                 _stagePercent = 0;
                 _error = "";
+                _pendingFirstSync = false;
                 _lastAttemptUtc = DateTime.UtcNow;
             }
 
@@ -155,6 +163,7 @@ namespace ValleyRain.Smapi
             {
                 List<ModMarketEntry>? collected = null;
                 DateTime? syncedAt = null;
+                bool pendingFirst = false;
 
                 if (requested == "official")
                 {
@@ -168,12 +177,15 @@ namespace ValleyRain.Smapi
                         if (url.Length == 0)
                             continue;
 
-                        collected = TryDownload(url, out string urlError, out syncedAt);
-                        if (collected != null && collected.Count > 0)
+                        collected = TryDownload(url, out string urlError, out syncedAt, out bool valid);
+                        if (valid)
                         {
+                            // The line answered with a valid document; an empty one just means the
+                            // first Actions run has not published real data yet.
                             usedSource = name;
                             usedUrl = url;
                             error = "";
+                            pendingFirst = collected == null || collected.Count == 0;
                             break;
                         }
 
@@ -181,11 +193,11 @@ namespace ValleyRain.Smapi
                             attemptErrors.Add(urlError);
                     }
 
-                    if (error.Length == 0 && attemptErrors.Count > 0)
-                        error = string.Join("；", attemptErrors.Take(3));
+                    if (!pendingFirst && error.Length == 0 && attemptErrors.Count > 0)
+                        error = string.Join("；", attemptErrors.Take(2));
 
                     // No published catalog reachable: fall back to the CurseForge API when a key exists.
-                    if ((collected == null || collected.Count == 0) && SmapiModMarket.CurseForgeApiKey.Length > 0)
+                    if ((collected == null || collected.Count == 0) && !pendingFirst && SmapiModMarket.CurseForgeApiKey.Length > 0)
                     {
                         collected = FetchOfficial(out string officialError, out syncedAt);
                         if (collected != null && collected.Count > 0)
@@ -193,12 +205,15 @@ namespace ValleyRain.Smapi
                             usedSource = "official";
                             usedUrl = "";
                             error = "";
+                            pendingFirst = false;
                         }
                         else if (officialError.Length > 0)
                         {
                             error = error.Length > 0 ? $"{error}；{officialError}" : officialError;
                         }
                     }
+
+                    lock (Sync) _pendingFirstSync = pendingFirst;
                 }
 
                 if (collected != null && collected.Count > 0)
@@ -214,7 +229,7 @@ namespace ValleyRain.Smapi
                     Save();
                     Log.Info(Category, $"Forge 目录已同步：{collected.Count} 条（来源 {DescribeSource(usedSource)}，每 {SyncHours} 小时刷新）。");
                 }
-                else if (error.Length == 0)
+                else if (error.Length == 0 && !pendingFirst)
                 {
                     error = "同步没有返回任何 mod。";
                 }
@@ -291,10 +306,11 @@ namespace ValleyRain.Smapi
         }
 
         /// <summary>Download and parse a published <c>catalog.json</c>.</summary>
-        private static List<ModMarketEntry>? TryDownload(string url, out string error, out DateTime? syncedAt)
+        private static List<ModMarketEntry>? TryDownload(string url, out string error, out DateTime? syncedAt, out bool valid)
         {
             error = "";
             syncedAt = null;
+            valid = false;
             try
             {
                 using HttpResponseMessage response = Client.GetAsync(url).GetAwaiter().GetResult();
@@ -306,8 +322,7 @@ namespace ValleyRain.Smapi
                 }
 
                 List<ModMarketEntry> entries = ParseCatalogJson(body, out syncedAt);
-                if (entries.Count == 0)
-                    error = $"目录为空（等待 GitHub Actions 首次生成）（{url}）";
+                valid = true;
                 return entries;
             }
             catch (Exception ex)
@@ -392,18 +407,22 @@ namespace ValleyRain.Smapi
             bool syncing;
             DateTime? syncedAt;
             string lastError;
+            bool pendingFirst;
             lock (Sync)
             {
                 snapshot = Entries.ToList();
                 syncing = _syncing;
                 syncedAt = _syncedAtUtc;
                 lastError = _error;
+                pendingFirst = _pendingFirstSync;
             }
 
             if (snapshot.Count == 0)
             {
                 if (syncing)
                     error = "正在同步 Forge 目录，请稍后刷新。";
+                else if (pendingFirst)
+                    error = "Forge 目录还没有生成：等待 GitHub Actions 首次同步（每 6 小时）。也可以先用「按 ID 安装」。";
                 else if (lastError.Length > 0)
                     error = $"Forge 目录同步失败：{lastError}";
                 else if (SmapiModMarket.CurseForgeApiKey.Length == 0 &&
@@ -463,18 +482,22 @@ namespace ValleyRain.Smapi
             DateTime? syncedAt;
             bool syncing;
             string lastError;
+            bool pendingFirst;
             lock (Sync)
             {
                 count = Entries.Count;
                 syncedAt = _syncedAtUtc;
                 syncing = _syncing;
                 lastError = _error;
+                pendingFirst = _pendingFirstSync;
             }
 
             if (syncing)
                 return $"正在同步 Forge 目录（{StagePercent}%）…";
             if (count == 0)
-                return lastError.Length > 0 ? $"目录同步失败：{lastError}" : "目录未同步（后台会自动重试）";
+                return pendingFirst
+                    ? "目录待生成（等待 GitHub Actions 首次同步）"
+                    : lastError.Length > 0 ? $"目录同步失败：{lastError}" : "目录未同步（后台会自动重试）";
             string when = syncedAt?.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "-";
             return $"目录 {count} 条 · 来源 {DescribeSource(Source)} · 上次同步 {when}";
         }

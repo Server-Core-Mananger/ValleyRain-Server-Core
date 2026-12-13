@@ -1992,6 +1992,7 @@ namespace ValleyRain
                     percent = SmapiForgeCatalog.StagePercent,
                     syncedAtUtc = SmapiForgeCatalog.SyncedAtUtc,
                     error = SmapiForgeCatalog.LastError,
+                    pending = SmapiForgeCatalog.PendingFirstSync,
                     autoSyncHours = SmapiForgeCatalog.AutoSyncHours,
                     summary = SmapiForgeCatalog.Describe(),
                     line = SmapiModMarket.Config.CatalogSource,
