@@ -42,6 +42,10 @@ namespace ValleyRain
         private readonly Dictionary<NetConnection, long> _lobbySinceMs = new();
         private readonly Dictionary<long, long> _sessionStartedMs = new();
 
+        /// <summary>Farmhands whose join was announced, so the nameless pre-character-creation
+        /// introduction is not reported twice when the customized name arrives later.</summary>
+        private readonly HashSet<long> _announcedJoins = new();
+
         private long _packetsSent;
         private long _packetsReceived;
         private long _bytesSent;
@@ -722,17 +726,21 @@ namespace ValleyRain
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(joiningFarmer.Name))
+            // An unclaimed cabin starts without a name: vanilla clients send PlayerIntroduction with that
+            // nameless farmhand as soon as a cabin is picked (FarmhandSlot.Activate), and only submit the
+            // customized name in a second PlayerIntroduction. Rejecting the first packet bounces the client
+            // straight back to the title screen, so only a slot that already has an identity requires a name.
+            bool storedNameWasPresent = !string.IsNullOrWhiteSpace(storedFarmhand.Value.Name);
+            if (storedNameWasPresent && string.IsNullOrWhiteSpace(joiningFarmer.Name))
             {
-                Log.Warn("Join", $"Rejecting farmhand {id}: the client did not supply a farmer name.");
+                Log.Warn("Join", $"Rejecting farmhand {id}: the client did not supply a farmer name " +
+                                 $"for the existing slot '{storedFarmhand.Value.Name}'.");
                 SendAvailableFarmhandsToConnection(sender);
                 return;
             }
 
-            // An unclaimed cabin slot starts with an empty name; the client is allowed to create
-            // its character there. A slot that already has a name is an existing identity, so a
-            // mismatched client name must be rejected instead of being trusted.
-            bool storedNameWasPresent = !string.IsNullOrWhiteSpace(storedFarmhand.Value.Name);
+            // A slot that already has a name is an existing identity, so a mismatched client name must be
+            // rejected instead of being trusted.
             if (storedNameWasPresent &&
                 !string.Equals(storedFarmhand.Value.Name, joiningFarmer.Name, StringComparison.Ordinal))
             {
@@ -742,7 +750,10 @@ namespace ValleyRain
                 return;
             }
 
-            if (!AccessControl.IsWhitelisted(id, joiningFarmer.Name))
+            // The client has not created its character yet when the cabin is picked, so a name-based
+            // whitelist can only be evaluated once the customized introduction arrives (see
+            // ProcessAuthenticatedClientMessage). ID-based entries still work here.
+            if (!string.IsNullOrWhiteSpace(joiningFarmer.Name) && !AccessControl.IsWhitelisted(id, joiningFarmer.Name))
             {
                 Log.Warn("Join", $"Rejecting farmhand '{joiningFarmer.Name}' ({id}): not on the whitelist.");
                 ServerChat.SendTo(id, "你不在服务器白名单中，无法加入。");
@@ -831,11 +842,48 @@ namespace ValleyRain
 
             Log.Info("Join", $"Approved farmhand '{joiningFarmer.Name}' ({id}) at home='{joiningFarmer.homeLocation.Value}' (active={_peersByFarmer.Count}).");
 
-            OnPlayerJoined(joiningFarmer, id);
+            if (!string.IsNullOrWhiteSpace(joiningFarmer.Name))
+            {
+                _announcedJoins.Add(id);
+                OnPlayerJoined(joiningFarmer, id);
+            }
+            else
+            {
+                // Defer the welcome/announcement: the name arrives with the second PlayerIntroduction.
+                Log.Info("Join", $"Accepted farmhand {id} at an unclaimed cabin; waiting for the client to submit its character name.");
+            }
             // Only bind a pre-authorized name-only operator when the slot already carried that
             // exact name. A freshly named slot must never bind a client-supplied name.
             if (storedNameWasPresent)
                 OpStore.BindId(joiningFarmer.Name, id);
+        }
+
+        /// <summary>
+        /// Finish the join bookkeeping that had to wait for the client's character creation: a farmhand
+        /// that picked an unclaimed cabin is added with an empty name, then re-introduces itself with the
+        /// customized name. Only then the whitelist, welcome message and join broadcast make sense.
+        /// </summary>
+        private void OnFarmhandIntroduced(long farmerId)
+        {
+            if (farmerId == 0 || _announcedJoins.Contains(farmerId))
+                return;
+
+            if (!Game1.otherFarmers.TryGetValue(farmerId, out Farmer? farmer) ||
+                string.IsNullOrWhiteSpace(farmer.Name))
+            {
+                return;
+            }
+
+            if (!AccessControl.IsWhitelisted(farmerId, farmer.Name))
+            {
+                Log.Warn("Join", $"Kicking farmhand '{farmer.Name}' ({farmerId}): not on the whitelist.");
+                ServerChat.SendTo(farmerId, "你不在服务器白名单中，无法加入。");
+                kick(farmerId);
+                return;
+            }
+
+            _announcedJoins.Add(farmerId);
+            OnPlayerJoined(farmer, farmerId);
         }
 
         /// <summary>Announces a join, applies the configured welcome/MOTD, and notifies plugins.</summary>
@@ -887,6 +935,9 @@ namespace ValleyRain
                     {
                         mp.processIncomingMessage(message);
                     }
+                    // A farmhand that picked an unclaimed cabin introduces itself before character
+                    // creation; this second introduction carries the customized name.
+                    OnFarmhandIntroduced(message.FarmerID);
                     break;
 
                 case MessageIds.ChatMessage:
@@ -1199,6 +1250,7 @@ namespace ValleyRain
             _farmersByPeer.Remove(conn);
             _peersByFarmer.Remove(farmerId);
             _sessionStartedMs.Remove(farmerId);
+            _announcedJoins.Remove(farmerId);
             AccessControl.OnLeave(farmerId);
 
             Game1.otherFarmers.TryGetValue(farmerId, out Farmer? disconnectedFarmer);

@@ -168,6 +168,7 @@ namespace ValleyRain.Smapi
             _hostMonitor = new SmapiMonitor("host", "ValleyRain");
             _toolkit = new ModToolkit();
             _json = new JsonHelper();
+            RegisterGameJsonConverters(_json);
             _registry = new ModRegistry();
             _eventManager = new EventManager(_registry);
 
@@ -271,6 +272,8 @@ namespace ValleyRain.Smapi
 
             HookServerEvents();
 
+            MarkSaveContextLoaded();
+
             _gameLaunchedCount++;
             Raise(_eventManager.GameLaunched, new SmapiGameLaunchedEventArgs());
 
@@ -284,6 +287,60 @@ namespace ValleyRain.Smapi
             Log.Info(Category, loaded == 0
                 ? "没有可用的 SMAPI mod；服务器协议未改变，原版客户端可直接加入。"
                 : $"已启动 {loaded} 个 SMAPI mod；服务器协议未改变，原版客户端仍可直接加入。");
+        }
+
+        /// <summary>
+        /// Register the game-model JSON converters SMAPI adds during its interactive startup
+        /// (Color/Keybind/Point/Vector2/Rectangle). Without them, reading a mod config that contains a
+        /// <c>KeybindList</c> throws "Unable to find a constructor to use" (e.g. Tractor Mod's config.json)
+        /// and the mod is quarantined before it ever runs.
+        /// </summary>
+        private static void RegisterGameJsonConverters(JsonHelper json)
+        {
+            Assembly smapi = typeof(StardewModdingAPI.Mod).Assembly;
+            foreach (string name in new[]
+                     {
+                         "StardewModdingAPI.Framework.Serialization.ColorConverter",
+                         "StardewModdingAPI.Framework.Serialization.KeybindConverter",
+                         "StardewModdingAPI.Framework.Serialization.PointConverter",
+                         "StardewModdingAPI.Framework.Serialization.Vector2Converter",
+                         "StardewModdingAPI.Framework.Serialization.RectangleConverter"
+                     })
+            {
+                try
+                {
+                    Type? converter = smapi.GetType(name);
+                    if (converter != null)
+                        json.JsonSettings.Converters.Add((Newtonsoft.Json.JsonConverter)Activator.CreateInstance(converter, nonPublic: true)!);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn(Category, $"注册 JSON 转换器 {name} 失败：{ex.Message}");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Keep SMAPI's <see cref="StardewModdingAPI.Context"/> in sync with the headless host. The embedded
+        /// SMAPI core never runs its own load pipeline, so without this the context stays at
+        /// <c>LoadStage.None</c> and mods that call <c>Helper.Data.ReadSaveData</c> inside
+        /// <c>SaveLoaded</c> throw "Can't use ... when a save file isn't loaded" (e.g. Tractor Mod).
+        /// </summary>
+        private static void MarkSaveContextLoaded()
+        {
+            try
+            {
+                Type context = typeof(StardewModdingAPI.Context);
+                const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+                context.GetProperty("IsGameLaunched", flags)?.SetValue(null, true);
+                context.GetProperty("LoadStage", flags)?.SetValue(null, LoadStage.Ready);
+                context.GetProperty("IsWorldReady", flags)?.SetValue(null, true);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(Category, $"同步 SMAPI 加载状态失败：{ex.Message}");
+            }
         }
 
         /// <summary>Dispatch <c>UpdateTicked</c> and the throttled <c>OneSecondUpdateTicked</c>.</summary>

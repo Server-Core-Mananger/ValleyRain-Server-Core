@@ -17,6 +17,7 @@ namespace ValleyRain.Smapi
     {
         private readonly string _category;
         private readonly HashSet<string> _loggedOnce = new(StringComparer.Ordinal);
+        private bool _texturePropagationReported;
 
         public SmapiMonitor(string? uniqueId, string? displayName)
         {
@@ -70,6 +71,19 @@ namespace ValleyRain.Smapi
 
         private void Write(string message, SmapiLogLevel level)
         {
+            // Headless textures are metadata-only stubs (width/height, no pixels), so SMAPI's in-place
+            // texture propagation can never copy data. Report it once at Debug instead of an ERROR per asset.
+            if (level == SmapiLogLevel.Error &&
+                message.Contains("propagating changes to asset", StringComparison.Ordinal))
+            {
+                if (!_texturePropagationReported)
+                {
+                    _texturePropagationReported = true;
+                    ServerLog.Debug(_category, "无头环境跳过贴图热替换：服务端不渲染，贴图只保留尺寸元数据。");
+                }
+                return;
+            }
+
             switch (level)
             {
                 case SmapiLogLevel.Error:

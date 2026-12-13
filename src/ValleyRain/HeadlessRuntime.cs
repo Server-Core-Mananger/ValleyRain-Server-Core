@@ -356,6 +356,10 @@ namespace ValleyRain
                 ?.SetValue(null, new ScreenFade(() => false, () => { }));
 
             Game1.buffsDisplay = (BuffsDisplay)FormatterServices.GetUninitializedObject(typeof(BuffsDisplay));
+            // GetUninitializedObject skips field initializers, so updatedIDs stays null and
+            // BuffManager.Remove (e.g. from Tractor Mod's UpdateTicked) throws a NullReferenceException.
+            typeof(BuffsDisplay).GetField("updatedIDs", BindingFlags.Instance | BindingFlags.Public)
+                ?.SetValue(Game1.buffsDisplay, new HashSet<string>());
             Game1.dayTimeMoneyBox = (DayTimeMoneyBox)FormatterServices.GetUninitializedObject(typeof(DayTimeMoneyBox));
             Game1.hudMessages = new List<HUDMessage>();
             Game1.endOfNightMenus = new Stack<IClickableMenu>();
