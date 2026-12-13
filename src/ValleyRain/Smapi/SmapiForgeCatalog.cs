@@ -32,7 +32,7 @@ namespace ValleyRain.Smapi
         private static string _error = "";
         private static int _stagePercent;
         private static bool _loaded;
-        private static long _lastTickMs;
+        private static long _lastTickMs = -60_000;
         private static string _source = "";
         private static string _sourceUrl = "";
         private static bool _pendingFirstSync;
