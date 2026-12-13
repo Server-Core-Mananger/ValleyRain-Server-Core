@@ -7,8 +7,8 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- ValleyRain server build: commands, permissions, host bot, plugins and TUI. -->
-    <Version>0.9.6</Version>
-    <InformationalVersion>0.9.6-alpha</InformationalVersion>
+    <Version>0.9.7</Version>
+    <InformationalVersion>0.9.7-alpha</InformationalVersion>
   </PropertyGroup>
 
   <!--
