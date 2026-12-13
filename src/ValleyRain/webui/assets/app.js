@@ -2208,17 +2208,21 @@ function viewMods(root) {
         <div class="market-link-card">
           <div class="card-head" style="margin-bottom:8px">
             <span class="card-title">链接安装</span>
-            <span class="card-sub">目录里没有的 mod，可直接按 ID 或 NXM 链接安装</span>
+            <span class="card-sub">按 ID、NXM 或签名直链安装目录里没有的 mod</span>
           </div>
           <div class="row-inline">
             <input class="input" id="mods-market-direct" placeholder="CurseForge ID / 页面链接，或 Nexus:12345" style="flex:1;min-width:220px">
             <button class="btn ghost" id="mods-market-install-direct">按 ID 安装</button>
           </div>
-          <div class="row-inline" style="margin-bottom:0">
+          <div class="row-inline">
             <input class="input" id="mods-market-nxm" placeholder="nxm://stardewvalley/mods/3753/files/73020?key=…&expires=…" style="flex:1;min-width:260px;font-family:var(--f-mono);font-size:12px">
             <button class="btn ghost" id="mods-market-install-nxm">安装 NXM</button>
           </div>
-          <div class="hint" style="margin-top:8px">NXM：在 N 网文件页点「Mod Manager Download」复制链接；NXM 只解决免费账号的下载授权，仍需在「市场设置」填写免费 Nexus API Key，链接过期后重新复制。</div>
+          <div class="row-inline" style="margin-bottom:0">
+            <input class="input" id="mods-market-direct-url" placeholder="Nexus 签名直链（...zip?md5=…&expires=…&user_id=…）" style="flex:1;min-width:300px;font-family:var(--f-mono);font-size:12px">
+            <button class="btn ghost" id="mods-market-install-url">安装直链</button>
+          </div>
+          <div class="hint" style="margin-top:8px">NXM：在 N 网文件页点「Mod Manager Download」复制链接；NXM 只解决免费账号的下载授权，仍需在「市场设置」填写免费 Nexus API Key。<br>签名直链：在 N 网文件页右键「Download」→「复制链接地址」，免 API Key，只支持 .zip，链接会过期。</div>
         </div>
 
         <div class="tabs market-subtabs" id="mods-market-subtabs">
@@ -2382,6 +2386,10 @@ function viewMods(root) {
       event.preventDefault();
       modMarketInstallNxm($('#mods-market-install-nxm'));
     }
+  });
+  $('#mods-market-install-url').addEventListener('click', (event) => modMarketInstallUrl(event.currentTarget));
+  $('#mods-market-direct-url').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') modMarketInstallUrl($('#mods-market-install-url'));
   });
   $('#mods-tab-market').addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-market-action]');
@@ -3161,6 +3169,32 @@ async function modMarketInstallNxm(button, value) {
       timeout: 30000
     });
     toast(result.message || '已开始通过 NXM 安装', 'success', 7000);
+    if (input) input.value = '';
+    refreshModMarketStatus();
+  } catch (error) {
+    toast(error.message, 'error', 8000);
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/** Install a Nexus archive from a browser-generated signed CDN URL (no API key). */
+async function modMarketInstallUrl(button) {
+  const input = $('#mods-market-direct-url');
+  const url = (input?.value || '').trim();
+  if (!url) {
+    toast('请粘贴 Nexus 签名直链', 'error');
+    return;
+  }
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/mods/market/install-url', {
+      method: 'POST',
+      body: { url },
+      timeout: 30000
+    });
+    toast(result.message || '已开始通过签名直链安装', 'success', 7000);
     if (input) input.value = '';
     refreshModMarketStatus();
   } catch (error) {

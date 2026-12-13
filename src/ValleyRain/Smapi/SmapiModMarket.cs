@@ -434,6 +434,102 @@ namespace ValleyRain.Smapi
             return false;
         }
 
+        /// <summary>Install a Nexus archive from a browser-generated signed CDN URL (no API key).</summary>
+        internal static bool StartInstallUrl(string directUrl, out string message)
+        {
+            if (!Enabled)
+            {
+                message = "mod 市场未启用（Smapi.Enabled 或 ModMarket.Enabled=false）。";
+                return false;
+            }
+
+            if (!TryValidateNexusDirectUrl(directUrl, out Uri? uri, out string? parseError))
+            {
+                message = parseError ?? "直链格式不正确。";
+                return false;
+            }
+
+            string fileName = Uri.UnescapeDataString(Path.GetFileName(uri!.AbsolutePath));
+            if (!TryBeginJob("下载 Nexus 直链"))
+            {
+                message = "已有安装/更新任务正在进行，请稍后用 mods market 查看进度。";
+                return false;
+            }
+
+            string absoluteUrl = uri.AbsoluteUri;
+            Task.Run(() =>
+            {
+                string result;
+                try
+                {
+                    result = InstallCore("Nexus", "direct", fileId: null, depth: 0, directUrl: absoluteUrl, directFileName: fileName);
+                }
+                catch (Exception ex)
+                {
+                    result = $"安装失败：{ex.Message}";
+                    Log.Error(Category, result);
+                    Log.Debug(Category, ex.ToString());
+                }
+
+                EndJob(result);
+            });
+
+            message = $"已开始通过签名直链安装（{fileName}），完成后重启服务端生效。";
+            return true;
+        }
+
+        /// <summary>
+        /// Validates a browser-generated Nexus CDN URL. This path only accepts Nexus hosts and
+        /// signed .zip links, so it cannot be used to fetch arbitrary URLs.
+        /// </summary>
+        internal static bool TryValidateNexusDirectUrl(string? value, out Uri? uri, out string? error)
+        {
+            uri = null;
+            error = null;
+            string text = (value ?? "").Trim().Trim('"', '\'');
+            if (text.Length == 0)
+            {
+                error = "请粘贴 Nexus 签名直链。";
+                return false;
+            }
+
+            if (!Uri.TryCreate(text, UriKind.Absolute, out Uri? parsed) ||
+                !string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                error = "直链必须是 https:// 地址。";
+                return false;
+            }
+
+            string host = parsed.Host.ToLowerInvariant();
+            bool allowedHost =
+                host == "nexus-cdn.com" ||
+                host.EndsWith(".nexus-cdn.com", StringComparison.OrdinalIgnoreCase) ||
+                host == "files.nexusmods.com" ||
+                host == "cf-files.nexusmods.com";
+            if (!allowedHost)
+            {
+                error = $"不支持的直链域名 '{parsed.Host}'：只接受 Nexus CDN（nexus-cdn.com / files.nexusmods.com）。";
+                return false;
+            }
+
+            if (!parsed.AbsolutePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                error = "目前只支持 .zip 直链；.7z / .rar 请先解压或改用 NXM 安装。";
+                return false;
+            }
+
+            if (!HasQueryKey(parsed.Query, "md5") ||
+                !HasQueryKey(parsed.Query, "expires") ||
+                !HasQueryKey(parsed.Query, "user_id"))
+            {
+                error = "直链缺少 md5/expires/user_id 签名参数：请在 N 网文件页右键「Download」选择「复制链接地址」。";
+                return false;
+            }
+
+            uri = parsed;
+            return true;
+        }
+
         /// <summary>Queue an update for one mod (UniqueID/folder/name) or every installed market mod.</summary>
         internal static bool StartUpdate(string idOrAll, out string message)
         {
@@ -725,38 +821,67 @@ namespace ValleyRain.Smapi
 
         // ------------------------------------------------------------------ install core
 
-        private static string InstallCore(string source, string modId, string? fileId, int depth, string? onlyIfNewerThan = null, string? nexusDownloadQuery = null)
+        private static string InstallCore(
+            string source,
+            string modId,
+            string? fileId,
+            int depth,
+            string? onlyIfNewerThan = null,
+            string? nexusDownloadQuery = null,
+            string? directUrl = null,
+            string? directFileName = null)
         {
             string normalized = SmapiModMarketApi.NormalizeSource(source);
             if (normalized.Length == 0)
                 throw new InvalidOperationException($"不支持的 mod 来源 '{source}'。");
 
-            SetStage("获取 mod 信息", 0);
-            ModMarketEntry? entry = SmapiModMarketApi.GetMod(normalized, modId, out string? error);
-            if (error != null)
-                throw new InvalidOperationException(error);
-            entry ??= new ModMarketEntry { Source = normalized, ModId = modId, Name = modId };
+            ModMarketEntry entry;
+            ModMarketFile file;
+            string latestVersion;
+            string downloadUrl;
 
-            SetStage($"获取文件列表：{entry.Name}", 5);
-            IReadOnlyList<ModMarketFile> files = SmapiModMarketApi.ListFiles(normalized, modId, out error);
-            if (error != null)
-                throw new InvalidOperationException(error);
+            if (!string.IsNullOrWhiteSpace(directUrl))
+            {
+                string fileName = string.IsNullOrWhiteSpace(directFileName)
+                    ? Uri.UnescapeDataString(Path.GetFileName(new Uri(directUrl).AbsolutePath))
+                    : directFileName!;
+                entry = new ModMarketEntry { Source = normalized, ModId = modId, Name = fileName };
+                file = new ModMarketFile { FileName = fileName, Version = "" };
+                latestVersion = "";
+                downloadUrl = directUrl!;
+                SetStage($"使用签名直链：{fileName}", 10);
+            }
+            else
+            {
+                SetStage("获取 mod 信息", 0);
+                ModMarketEntry? fetched = SmapiModMarketApi.GetMod(normalized, modId, out string? error);
+                if (error != null)
+                    throw new InvalidOperationException(error);
+                entry = fetched ?? new ModMarketEntry { Source = normalized, ModId = modId, Name = modId };
 
-            ModMarketFile? file = string.IsNullOrWhiteSpace(fileId)
-                ? files.FirstOrDefault()
-                : files.FirstOrDefault(candidate => string.Equals(candidate.FileId, fileId, StringComparison.OrdinalIgnoreCase));
-            if (file == null)
-                throw new InvalidOperationException("没有可下载的文件（或指定的 fileId 不存在）。");
+                SetStage($"获取文件列表：{entry.Name}", 5);
+                IReadOnlyList<ModMarketFile> files = SmapiModMarketApi.ListFiles(normalized, modId, out error);
+                if (error != null)
+                    throw new InvalidOperationException(error);
 
-            string latestVersion = string.IsNullOrWhiteSpace(file.Version) ? file.FileName : file.Version;
-            if (!string.IsNullOrWhiteSpace(onlyIfNewerThan) && PluginVersion.Compare(latestVersion, onlyIfNewerThan) <= 0)
-                return $"{entry.Name} 已是最新（{onlyIfNewerThan}）。";
+                ModMarketFile? selected = string.IsNullOrWhiteSpace(fileId)
+                    ? files.FirstOrDefault()
+                    : files.FirstOrDefault(candidate => string.Equals(candidate.FileId, fileId, StringComparison.OrdinalIgnoreCase));
+                if (selected == null)
+                    throw new InvalidOperationException("没有可下载的文件（或指定的 fileId 不存在）。");
+                file = selected;
 
-            SetStage($"解析下载地址：{entry.Name}", 10);
-            string? downloadUrl = SmapiModMarketApi.ResolveDownloadUrl(
-                normalized, modId, file.FileId, entry.PageUrl, file.FileName, out error, nexusDownloadQuery);
-            if (downloadUrl == null)
-                throw new InvalidOperationException(error ?? "没有可用的下载地址。");
+                latestVersion = string.IsNullOrWhiteSpace(file.Version) ? file.FileName : file.Version;
+                if (!string.IsNullOrWhiteSpace(onlyIfNewerThan) && PluginVersion.Compare(latestVersion, onlyIfNewerThan) <= 0)
+                    return $"{entry.Name} 已是最新（{onlyIfNewerThan}）。";
+
+                SetStage($"解析下载地址：{entry.Name}", 10);
+                string? resolved = SmapiModMarketApi.ResolveDownloadUrl(
+                    normalized, modId, file.FileId, entry.PageUrl, file.FileName, out error, nexusDownloadQuery);
+                if (resolved == null)
+                    throw new InvalidOperationException(error ?? "没有可用的下载地址。");
+                downloadUrl = resolved;
+            }
 
             string archive = Path.Combine(Path.GetTempPath(), "vrs-mod-" + Guid.NewGuid().ToString("N") + ".zip");
             try
@@ -811,7 +936,8 @@ namespace ValleyRain.Smapi
                     SmapiModManager.InvalidateSnapshot();
                     MarkRestartPending();
                     var summary = new StringBuilder();
-                    summary.Append($"已安装 {manifest.Name}（{normalized}:{modId} v{latestVersion}）到 mods/{targetFolder}，重启后生效。");
+                    string versionLabel = string.IsNullOrWhiteSpace(latestVersion) ? "" : $" v{latestVersion}";
+                    summary.Append($"已安装 {manifest.Name}（{normalized}:{modId}{versionLabel}）到 mods/{targetFolder}，重启后生效。");
                     if (dependencies.Count > 0)
                         summary.Append(" 依赖：" + string.Join("、", dependencies) + "。");
                     return summary.ToString();

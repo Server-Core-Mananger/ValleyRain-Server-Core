@@ -1,6 +1,6 @@
 # SMAPI Mod 支持：无头宿主技术方案
 
-> 目标版本：ValleyRain v0.9.4-alpha（源自 ValleyServer 3.x）+ SMAPI 4.5.2 + Stardew Valley 1.6.15
+> 目标版本：ValleyRain v0.9.5-alpha（源自 ValleyServer 3.x）+ SMAPI 4.5.2 + Stardew Valley 1.6.15
 > 相关文档：[插件系统功能与 API](plugin-api.md)
 
 ---
@@ -402,6 +402,7 @@ ICommandHelper Add(string name, string documentation, Action<string, string[]> c
 - CurseForge 会按 IP 限流，同步默认 6 小时一次、1000 条；频繁点「同步目录」可能返回 429。
 - Nexus 目录来自 SMAPI 兼容列表，可免 Key 浏览约 4500 个 mod；**安装**需要自己的 Nexus API Key（免费 Key 只能读取元数据与文件列表）。
 - 免费 Nexus 账号可通过「粘贴 NXM 链接」安装：在 N 网文件页点「Mod Manager Download」复制 `nxm://...` 链接，市场会带着链接里的 `key/expires` 调 `download_link.json`。**NXM 只免除 Premium，不免 API Key**：仍需要一个免费的 Nexus API Key（不带 `apikey` 调 `download_link.json` 会返回 401）；授权会过期，失败时重新复制即可。直接用 API Key 调 `download_link.json`（不带 NXM 参数）仍然需要 Premium。
+- 如果不想配置 API Key，可在「链接安装」粘贴 Nexus 签名直链（浏览器右键「Download」→「复制链接地址」，形如 `...zip?md5=...&expires=...&user_id=...`），服务端直接下载安装；**完全不需要 API Key**，但只支持 `.zip`，链接会过期，且只接受 Nexus CDN 域名（`nexus-cdn.com` / `files.nexusmods.com`）。
 - CurseForge 作者可以关闭第三方下载（官方 API 返回空地址）。
 - 两种情况都会返回可读错误与 mod 页面链接，不会静默失败。
 

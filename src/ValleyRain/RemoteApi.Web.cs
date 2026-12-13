@@ -237,6 +237,10 @@ namespace ValleyRain
                     HandleModMarketInstallNxm(context);
                     return;
 
+                case "/api/mods/market/install-url":
+                    HandleModMarketInstallUrl(context);
+                    return;
+
                 case "/api/mods/market/update":
                     HandleModMarketUpdate(context);
                     return;
@@ -2180,6 +2184,24 @@ namespace ValleyRain
             try
             {
                 bool started = SmapiModMarket.StartInstallNxm(nxm, out string message);
+                WriteJson(context.Response, started ? 202 : 400, new { ok = started, message });
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 500, new { ok = false, error = ex.Message });
+            }
+        }
+
+        private static void HandleModMarketInstallUrl(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string url = GetString(body, "url");
+            if (string.IsNullOrWhiteSpace(url))
+                url = GetString(body, "directUrl");
+
+            try
+            {
+                bool started = SmapiModMarket.StartInstallUrl(url, out string message);
                 WriteJson(context.Response, started ? 202 : 400, new { ok = started, message });
             }
             catch (Exception ex)
