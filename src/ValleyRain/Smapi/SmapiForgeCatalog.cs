@@ -162,19 +162,27 @@ namespace ValleyRain.Smapi
                 }
                 else
                 {
+                    var attemptErrors = new List<string>();
                     foreach ((string name, string url) in RemoteCandidates(requested))
                     {
                         if (url.Length == 0)
                             continue;
 
-                        collected = TryDownload(url, out error, out syncedAt);
+                        collected = TryDownload(url, out string urlError, out syncedAt);
                         if (collected != null && collected.Count > 0)
                         {
                             usedSource = name;
                             usedUrl = url;
+                            error = "";
                             break;
                         }
+
+                        if (urlError.Length > 0)
+                            attemptErrors.Add(urlError);
                     }
+
+                    if (error.Length == 0 && attemptErrors.Count > 0)
+                        error = string.Join("；", attemptErrors.Take(3));
 
                     // No published catalog reachable: fall back to the CurseForge API when a key exists.
                     if ((collected == null || collected.Count == 0) && SmapiModMarket.CurseForgeApiKey.Length > 0)
@@ -184,6 +192,7 @@ namespace ValleyRain.Smapi
                         {
                             usedSource = "official";
                             usedUrl = "";
+                            error = "";
                         }
                         else if (officialError.Length > 0)
                         {
@@ -241,13 +250,44 @@ namespace ValleyRain.Smapi
             if (requested == "gitee")
             {
                 yield return ("gitee", gitee);
-                yield return ("github", github);
+                foreach (string url in GithubMirrors(github))
+                    yield return ("github", url);
             }
             else
             {
-                yield return ("github", github);
+                foreach (string url in GithubMirrors(github))
+                    yield return ("github", url);
                 yield return ("gitee", gitee);
             }
+        }
+
+        /// <summary>
+        /// GitHub raw plus China-friendly mirrors. raw.githubusercontent.com is often reset by
+        /// middleboxes, so jsDelivr and ghfast are tried before giving up on the line.
+        /// </summary>
+        private static IEnumerable<string> GithubMirrors(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+                yield break;
+
+            yield return url;
+
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
+                !uri.Host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase))
+            {
+                yield break;
+            }
+
+            string[] parts = uri.AbsolutePath.TrimStart('/').Split('/', 4);
+            if (parts.Length < 4)
+                yield break;
+
+            string owner = parts[0];
+            string repo = parts[1];
+            string branch = parts[2];
+            string path = parts[3];
+            yield return $"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}";
+            yield return $"https://ghfast.top/{url}";
         }
 
         /// <summary>Download and parse a published <c>catalog.json</c>.</summary>
