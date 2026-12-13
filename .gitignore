@@ -16,6 +16,9 @@ src/ValleyRain/Content/*
 # Anchored to the repository root so src/ValleyRain/Smapi/ stays tracked.
 /SMAPI/
 
+# Third-party reference app (binaries only); used for interoperability research.
+/FireSVM/
+
 # Optional build-time mod-market API keys; never commit them.
 src/ValleyRain/curseforge.key
 src/ValleyRain/nexus.key

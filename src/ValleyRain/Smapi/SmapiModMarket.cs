@@ -10,6 +10,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace ValleyRain.Smapi
@@ -300,6 +301,137 @@ namespace ValleyRain.Smapi
 
             message = $"已开始安装 {normalizedSource}:{modId}，完成后重启服务端生效（mods market 查看进度）。";
             return true;
+        }
+
+        /// <summary>
+        /// Install one Nexus file from an <c>nxm://</c> link. The link's <c>key/expires</c> query authorizes
+        /// the download through <c>download_link.json</c>, so free Nexus accounts work too.
+        /// </summary>
+        internal static bool StartInstallNxm(string nxmLink, out string message)
+        {
+            if (!Enabled)
+            {
+                message = "mod 市场未启用（Smapi.Enabled 或 ModMarket.Enabled=false）。";
+                return false;
+            }
+
+            if (!TryParseNxmLink(nxmLink, out string modId, out string fileId, out string downloadQuery, out string? parseError))
+            {
+                message = parseError ?? "NXM 链接格式不正确。";
+                return false;
+            }
+
+            if (NexusApiKey.Length == 0)
+            {
+                message = "NXM 安装需要 Nexus API Key：先在 Web 面板或 config.json → ModMarket 填写。";
+                return false;
+            }
+
+            if (!TryBeginJob($"读取 Nexus:{modId}"))
+            {
+                message = "已有安装/更新任务正在进行，请稍后用 mods market 查看进度。";
+                return false;
+            }
+
+            Task.Run(() =>
+            {
+                string result;
+                try
+                {
+                    result = InstallCore("Nexus", modId, fileId, depth: 0, nexusDownloadQuery: downloadQuery);
+                }
+                catch (Exception ex)
+                {
+                    result = $"安装失败：{ex.Message}";
+                    Log.Error(Category, result);
+                    Log.Debug(Category, ex.ToString());
+                }
+
+                EndJob(result);
+            });
+
+            message = $"已开始通过 NXM 安装 Nexus:{modId}（文件 {fileId}），完成后重启服务端生效。";
+            return true;
+        }
+
+        /// <summary>Parse <c>nxm://stardewvalley/mods/{modId}/files/{fileId}?key=…&amp;expires=…</c>.</summary>
+        internal static bool TryParseNxmLink(
+            string? value,
+            out string modId,
+            out string fileId,
+            out string downloadQuery,
+            out string? error)
+        {
+            modId = "";
+            fileId = "";
+            downloadQuery = "";
+            error = null;
+
+            string text = (value ?? "").Trim().Trim('"', '\'');
+            if (text.Length == 0)
+            {
+                error = "请粘贴 NXM 链接（在 N 网文件页点「Mod Manager Download」后复制）。";
+                return false;
+            }
+
+            if (text.StartsWith("nxm%3A", StringComparison.OrdinalIgnoreCase))
+                text = Uri.UnescapeDataString(text);
+            text = text.Replace("&amp;", "&", StringComparison.OrdinalIgnoreCase);
+
+            if (!text.StartsWith("nxm://", StringComparison.OrdinalIgnoreCase))
+            {
+                error = "只支持 nxm:// 链接：在 N 网文件页点「Mod Manager Download」后复制，不要复制浏览器地址栏。";
+                return false;
+            }
+
+            if (!Uri.TryCreate(text, UriKind.Absolute, out Uri? uri))
+            {
+                error = "NXM 链接格式不正确。";
+                return false;
+            }
+
+            if (!string.Equals(uri.Host, "stardewvalley", StringComparison.OrdinalIgnoreCase))
+            {
+                error = $"NXM 链接对应游戏 '{uri.Host}'，不是 stardewvalley。";
+                return false;
+            }
+
+            Match match = Regex.Match(uri.AbsolutePath, @"/mods/(\d+)/files/(\d+)$", RegexOptions.IgnoreCase);
+            if (!match.Success)
+            {
+                error = "NXM 链接格式不正确，应包含 /mods/{modId}/files/{fileId}。";
+                return false;
+            }
+
+            modId = match.Groups[1].Value;
+            fileId = match.Groups[2].Value;
+            downloadQuery = uri.Query;
+            if (downloadQuery.Length == 0)
+            {
+                error = "NXM 链接没有授权参数：请在 N 网文件页点「Mod Manager Download」重新复制（链接应包含 key 和 expires）。";
+                return false;
+            }
+
+            if (!HasQueryKey(downloadQuery, "key") || !HasQueryKey(downloadQuery, "expires"))
+            {
+                error = "NXM 链接缺少 key/expires 授权参数：请在 N 网文件页重新点「Mod Manager Download」复制完整链接。";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool HasQueryKey(string query, string key)
+        {
+            foreach (string pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int equals = pair.IndexOf('=');
+                string name = equals >= 0 ? pair[..equals] : pair;
+                if (string.Equals(Uri.UnescapeDataString(name), key, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>Queue an update for one mod (UniqueID/folder/name) or every installed market mod.</summary>
@@ -593,7 +725,7 @@ namespace ValleyRain.Smapi
 
         // ------------------------------------------------------------------ install core
 
-        private static string InstallCore(string source, string modId, string? fileId, int depth, string? onlyIfNewerThan = null)
+        private static string InstallCore(string source, string modId, string? fileId, int depth, string? onlyIfNewerThan = null, string? nexusDownloadQuery = null)
         {
             string normalized = SmapiModMarketApi.NormalizeSource(source);
             if (normalized.Length == 0)
@@ -622,7 +754,7 @@ namespace ValleyRain.Smapi
 
             SetStage($"解析下载地址：{entry.Name}", 10);
             string? downloadUrl = SmapiModMarketApi.ResolveDownloadUrl(
-                normalized, modId, file.FileId, entry.PageUrl, file.FileName, out error);
+                normalized, modId, file.FileId, entry.PageUrl, file.FileName, out error, nexusDownloadQuery);
             if (downloadUrl == null)
                 throw new InvalidOperationException(error ?? "没有可用的下载地址。");
 

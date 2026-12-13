@@ -2233,6 +2233,14 @@ function viewMods(root) {
             <button class="btn ghost" id="mods-market-install-direct">按 ID 安装</button>
           </div>
         </details>
+        <details id="mods-market-nxm-wrap" style="margin:0 0 8px">
+          <summary class="hint">粘贴 NXM 链接安装（Nexus 免费账号也可用）</summary>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <textarea class="input" id="mods-market-nxm" rows="2" placeholder="nxm://stardewvalley/mods/3753/files/73020?key=...&expires=..." style="flex:1;min-width:320px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px"></textarea>
+            <button class="btn ghost" id="mods-market-install-nxm">安装 NXM</button>
+          </div>
+          <div class="hint">在 N 网文件页点「Mod Manager Download」复制链接；链接里的 key/expires 是本次下载授权，过期后重新复制。仍需在下面填写 Nexus API Key。</div>
+        </details>
         <details id="mods-market-config">
           <summary class="hint">API Key 设置（写入 config.json → ModMarket）</summary>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
@@ -2304,6 +2312,13 @@ function viewMods(root) {
   $('#mods-market-install-direct').addEventListener('click', (event) => modMarketInstallDirect(event.currentTarget));
   $('#mods-market-direct').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') modMarketInstallDirect($('#mods-market-install-direct'));
+  });
+  $('#mods-market-install-nxm').addEventListener('click', (event) => modMarketInstallNxm(event.currentTarget));
+  $('#mods-market-nxm').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      modMarketInstallNxm($('#mods-market-install-nxm'));
+    }
   });
   $('#mods-market-save').addEventListener('click', (event) => modMarketSaveConfig(event.currentTarget));
   $('#mods-market-results').addEventListener('click', (event) => {
@@ -3014,7 +3029,7 @@ async function modMarketInstall(source, modId, button, name) {
   }
 }
 
-/** Install a mod by id / page URL; supports CurseForge and `Nexus:12345` input. */
+/** Install a mod by id / page URL; supports CurseForge, `Nexus:12345` and `nxm://` input. */
 async function modMarketInstallDirect(button) {
   const value = ($('#mods-market-direct')?.value || '').trim();
   if (!value) {
@@ -3022,10 +3037,43 @@ async function modMarketInstallDirect(button) {
     return;
   }
 
+  if (/^nxm:\/\//i.test(value)) {
+    await modMarketInstallNxm(button, value);
+    const directInput = $('#mods-market-direct');
+    if (directInput) directInput.value = '';
+    return;
+  }
+
   const nexusId = parseNexusInput(value);
   await modMarketInstall(nexusId ? 'Nexus' : 'CurseForge', nexusId || value, button);
   const input = $('#mods-market-direct');
   if (input) input.value = '';
+}
+
+/** Install one Nexus file from a pasted nxm:// link (free Nexus accounts work via key/expires). */
+async function modMarketInstallNxm(button, value) {
+  const input = $('#mods-market-nxm');
+  const link = String(value ?? input?.value ?? '').trim();
+  if (!link) {
+    toast('请粘贴 nxm:// 链接', 'error');
+    return;
+  }
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/mods/market/install-nxm', {
+      method: 'POST',
+      body: { nxm: link },
+      timeout: 30000
+    });
+    toast(result.message || '已开始通过 NXM 安装', 'success', 7000);
+    if (input) input.value = '';
+    refreshModMarketStatus();
+  } catch (error) {
+    toast(error.message, 'error', 8000);
+  } finally {
+    setBusy(button, false);
+  }
 }
 
 /** Accepts `Nexus:12345`, `nexus 12345` and nexusmods.com/stardewvalley/mods/12345 URLs. */

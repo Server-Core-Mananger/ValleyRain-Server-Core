@@ -167,13 +167,24 @@ namespace ValleyRain.Smapi
         }
 
         /// <summary>Resolve a direct download URL, explaining licensing/premium restrictions on failure.</summary>
-        internal static string? ResolveDownloadUrl(string source, string modId, string fileId, string pageUrl, string? fileName, out string? error)
+        /// <param name="downloadQuery">
+        /// Query string from an <c>nxm://</c> link (<c>?key=…&amp;expires=…</c>). Nexus uses it to authorize
+        /// free-account downloads; without it <c>download_link.json</c> requires Premium.
+        /// </param>
+        internal static string? ResolveDownloadUrl(
+            string source,
+            string modId,
+            string fileId,
+            string pageUrl,
+            string? fileName,
+            out string? error,
+            string? downloadQuery = null)
         {
             error = null;
             switch (NormalizeSource(source))
             {
                 case "Nexus":
-                    return ResolveNexusDownload(modId, fileId, pageUrl, out error);
+                    return ResolveNexusDownload(modId, fileId, pageUrl, out error, downloadQuery);
 
                 case "CurseForge":
                     return ResolveCurseForgeDownload(modId, fileId, pageUrl, fileName, out error);
@@ -324,7 +335,7 @@ namespace ValleyRain.Smapi
                 .ToArray();
         }
 
-        private static string? ResolveNexusDownload(string modId, string fileId, string pageUrl, out string? error)
+        private static string? ResolveNexusDownload(string modId, string fileId, string pageUrl, out string? error, string? downloadQuery = null)
         {
             error = null;
             string? key = SmapiModMarket.NexusApiKey;
@@ -335,6 +346,8 @@ namespace ValleyRain.Smapi
             }
 
             string url = $"{NexusBase}/mods/{Uri.EscapeDataString(modId)}/files/{Uri.EscapeDataString(fileId)}/download_link.json";
+            if (!string.IsNullOrWhiteSpace(downloadQuery))
+                url += downloadQuery[0] == '?' ? downloadQuery : "?" + downloadQuery;
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -348,8 +361,11 @@ namespace ValleyRain.Smapi
                     error = (int)response.StatusCode switch
                     {
                         401 => "Nexus API Key 无效或已过期。",
-                        403 => "Nexus 拒绝了直链下载：免费账号只能获取元数据，直链下载需要 Premium。" +
-                               (string.IsNullOrWhiteSpace(pageUrl) ? "" : $" 请手动下载：{pageUrl}"),
+                        403 => string.IsNullOrWhiteSpace(downloadQuery)
+                            ? "Nexus 拒绝了直链下载：免费账号只能获取元数据，直链下载需要 Premium。" +
+                              (string.IsNullOrWhiteSpace(pageUrl) ? "" : $" 请手动下载：{pageUrl}")
+                            : "NXM 授权已过期或无效，或 API Key 与生成链接的账号不一致；请回到 N 网文件页重新点「Mod Manager Download」复制链接。" +
+                              (string.IsNullOrWhiteSpace(pageUrl) ? "" : $" 页面：{pageUrl}"),
                         404 => "Nexus 找不到该文件（可能已被作者删除）。",
                         _ => $"Nexus 下载链接请求失败：HTTP {(int)response.StatusCode}。"
                     };
