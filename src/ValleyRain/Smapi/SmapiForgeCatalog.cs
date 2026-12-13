@@ -172,26 +172,37 @@ namespace ValleyRain.Smapi
                 else
                 {
                     var attemptErrors = new List<string>();
+                    bool sawValidEmpty = false;
                     foreach ((string name, string url) in RemoteCandidates(requested))
                     {
                         if (url.Length == 0)
                             continue;
 
                         collected = TryDownload(url, out string urlError, out syncedAt, out bool valid);
-                        if (valid)
+                        if (valid && collected != null && collected.Count > 0)
                         {
-                            // The line answered with a valid document; an empty one just means the
-                            // first Actions run has not published real data yet.
                             usedSource = name;
                             usedUrl = url;
                             error = "";
-                            pendingFirst = collected == null || collected.Count == 0;
                             break;
+                        }
+
+                        if (valid)
+                        {
+                            // A mirror may still serve an old empty placeholder (jsDelivr caches
+                            // branch refs); keep trying the other lines instead of giving up.
+                            sawValidEmpty = true;
+                            usedSource = name;
+                            usedUrl = url;
+                            continue;
                         }
 
                         if (urlError.Length > 0)
                             attemptErrors.Add(urlError);
                     }
+
+                    pendingFirst = sawValidEmpty;
+                    collected = pendingFirst ? null : collected;
 
                     if (!pendingFirst && error.Length == 0 && attemptErrors.Count > 0)
                         error = string.Join("；", attemptErrors.Take(2));
@@ -301,8 +312,9 @@ namespace ValleyRain.Smapi
             string repo = parts[1];
             string branch = parts[2];
             string path = parts[3];
-            yield return $"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}";
+            // ghfast mirrors the raw file live; jsDelivr caches branch refs and is tried last.
             yield return $"https://ghfast.top/{url}";
+            yield return $"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}";
         }
 
         /// <summary>Download and parse a published <c>catalog.json</c>.</summary>
