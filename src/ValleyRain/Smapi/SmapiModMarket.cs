@@ -462,7 +462,7 @@ namespace ValleyRain.Smapi
                 string result;
                 try
                 {
-                    result = InstallCore("Nexus", "direct", fileId: null, depth: 0, directUrl: absoluteUrl, directFileName: fileName);
+                    result = InstallCore("Nexus", "", fileId: null, depth: 0, directUrl: absoluteUrl, directFileName: fileName);
                 }
                 catch (Exception ex)
                 {
@@ -937,7 +937,8 @@ namespace ValleyRain.Smapi
                     MarkRestartPending();
                     var summary = new StringBuilder();
                     string versionLabel = string.IsNullOrWhiteSpace(latestVersion) ? "" : $" v{latestVersion}";
-                    summary.Append($"已安装 {manifest.Name}（{normalized}:{modId}{versionLabel}）到 mods/{targetFolder}，重启后生效。");
+                    string identity = string.IsNullOrWhiteSpace(modId) ? normalized : $"{normalized}:{modId}";
+                    summary.Append($"已安装 {manifest.Name}（{identity}{versionLabel}）到 mods/{targetFolder}，重启后生效。");
                     if (dependencies.Count > 0)
                         summary.Append(" 依赖：" + string.Join("、", dependencies) + "。");
                     return summary.ToString();
@@ -1247,7 +1248,8 @@ namespace ValleyRain.Smapi
             foreach (InstalledMarketMod info in SmapiModManager.Snapshot()
                          .Select(mod => ReadInstallInfo(mod.DirectoryPath))
                          .Where(info => info != null)
-                         .Select(info => info!))
+                         .Select(info => info!)
+                         .Where(info => !string.IsNullOrWhiteSpace(info.ModId)))
             {
                 SmapiModInfo? mod = SmapiModManager.Snapshot()
                     .FirstOrDefault(candidate => string.Equals(candidate.DirectoryPath, info.DirectoryPath, StringComparison.OrdinalIgnoreCase));
