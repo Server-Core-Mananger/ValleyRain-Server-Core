@@ -42,7 +42,7 @@
 <table>
   <tr>
     <th align="left">
-      0.9.7-alpha · 原生无头服务端 + WebUI + mod 市场 &nbsp;
+      0.9.8-alpha · 原生无头服务端 + WebUI + mod 市场 &nbsp;
       <img src="https://img.shields.io/badge/活跃开发-实验性-4F7942?style=flat-square" valign="middle" alt="实验性" />
     </th>
   </tr>

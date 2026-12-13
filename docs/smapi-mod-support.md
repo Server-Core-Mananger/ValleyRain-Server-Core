@@ -1,6 +1,6 @@
 # SMAPI Mod 支持：无头宿主技术方案
 
-> 目标版本：ValleyRain v0.9.7-alpha（源自 ValleyServer 3.x）+ SMAPI 4.5.2 + Stardew Valley 1.6.15
+> 目标版本：ValleyRain v0.9.8-alpha（源自 ValleyServer 3.x）+ SMAPI 4.5.2 + Stardew Valley 1.6.15
 > 相关文档：[插件系统功能与 API](plugin-api.md)
 
 ---
