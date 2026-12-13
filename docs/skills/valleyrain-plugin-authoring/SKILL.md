@@ -5,6 +5,8 @@ description: 面向 ValleyRain 服务器服主的完整插件开发教程。假�
 
 # ValleyRain v6 插件开发完整教程（服主版）
 
+> 适用版本：ValleyRain `0.9.6-alpha`，插件 API `v6`。需要限制运行环境的插件，可在 `plugin.json` 的 `MinimumServerVersion` 写 `0.9.6`。
+
 这份文档写给 **ValleyRain 服务器服主**，也写给被服主请来写插件的 AI。
 
 前提：你有一份已经安装好的 ValleyRain 服务端，**不需要克隆源码**：
@@ -411,7 +413,7 @@ ServerHelper.dll
 <ValleyRain>/plugins/ServerHelper.vsp
 ```
 
-然后在 WebUI 的“插件”页面点击重载，或执行：
+WebUI 默认是关闭的：`config.json` 里 `Remote.Enabled` 默认 `false`，默认端口 `24643`。要先用页面操作，就把 `Remote.Enabled` 改成 `true` 并重启；否则直接用下面的接口。启用后在 WebUI 的“插件”页面点击重载，或执行：
 
 ```powershell
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:24643/api/plugins/action `
@@ -422,7 +424,7 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:24643/api/plugins/action `
 
 ## 9. 验证
 
-1. WebUI“插件”页显示 `ServerHelper` 状态为“已加载”。
+1. WebUI（需 `Remote.Enabled=true`）“插件”页显示 `ServerHelper` 状态为“已加载”。
 2. 游戏内或控制台执行 `/serverhelper`，应返回在线人数和进服统计。
 3. WebUI「插件 → WebUI 面板」出现“服务器助手”面板。
 4. 点“刷新”后出现“已刷新”；点“保存世界”后出现“世界已保存”。
@@ -763,6 +765,7 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:24643/api/plugins/action `
 - **数据补丁没生效**：确认实现 `IPluginDataPatcher`，声明 `content`，且修改的是 `Data/*` 数据表。
 - **构建失败**：确认安装了 .NET 8 SDK，`HintPath` 指向正确的 `ValleyRain.dll`。
 - **端口不是 24643**：用服主实际配置的 Remote 端口替换验证命令中的地址。
+- **WebUI 打不开**：`Remote.Enabled` 默认是 `false`，改成 `true` 后重启服务端；端口看 `config.json` 的 `Remote.Port`（默认 `24643`）。
 
 # 第十一部分：AI 输出格式
 
