@@ -1,0 +1,10 @@
+{
+  "Name": "ApiCoverageProbe",
+  "Version": "1.0.0",
+  "Author": "ValleyRain",
+  "Description": "插件 API 覆盖自检：apiprobe 逐服务调用公开 API 并输出 APIPROBE PASS/FAIL，用于回归验证。",
+  "ApiVersion": 6,
+  "MinimumServerVersion": "0.9.0",
+  "EntryType": "ApiCoverageProbe.ApiCoverageProbe",
+  "Permissions": [ "chat", "players", "world", "commands" ]
+}

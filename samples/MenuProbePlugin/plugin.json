@@ -1,0 +1,11 @@
+{
+  "Name": "MenuProbePlugin",
+  "Version": "1.0.0",
+  "Author": "ValleyRain",
+  "Description": "菜单通道探针：验证服务端写入的任务/邮箱/容器/对话能否出现在原版客户端。",
+  "EntryType": "MenuProbePlugin.MenuProbePlugin",
+  "ApiVersion": 6,
+  "MinimumServerVersion": "0.9.0",
+  "Dependencies": [],
+  "Permissions": [ "players", "world", "chat" ]
+}

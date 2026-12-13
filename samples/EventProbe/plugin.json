@@ -1,0 +1,10 @@
+{
+  "Name": "EventProbe",
+  "Version": "1.0.0",
+  "Author": "ValleyRain",
+  "Description": "新事件钩子自检：订阅物品拾取/建筑放置拆除/玩家死亡/矿洞层数/好感变化并输出 EVTPROBE 日志。",
+  "ApiVersion": 6,
+  "MinimumServerVersion": "0.9.0",
+  "EntryType": "EventProbe.EventProbe",
+  "Permissions": [ "chat", "players", "world", "commands" ]
+}

@@ -4,9 +4,18 @@ obj/
 *.zip
 *.vsp
 dist/
+publish/
+release/
+.screenshots/
+.trae-html-share-packages/
 src/ValleyRain/saved_farmhands/*.xml
 src/ValleyRain/Content/*
 .artifacts
 
 # Reference clone with its own git history; not part of this repository.
-SMAPI/
+# Anchored to the repository root so src/ValleyRain/Smapi/ stays tracked.
+/SMAPI/
+
+# Optional build-time mod-market API keys; never commit them.
+src/ValleyRain/curseforge.key
+src/ValleyRain/nexus.key

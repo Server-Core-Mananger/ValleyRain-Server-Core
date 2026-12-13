@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "ValleyRain plugin manifest",
-  "description": "plugin.json inside a .vsp package (ValleyRain plugin API v4).",
+  "description": "plugin.json inside a .vsp package (ValleyRain plugin API v6).",
   "type": "object",
   "additionalProperties": true,
   "properties": {
@@ -23,26 +23,72 @@
     "ApiVersion": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 4,
+      "maximum": 6,
       "default": 3,
-      "description": "Plugin API generation; current is 4. Newer values are rejected by the server."
+      "description": "Plugin API generation; current is 6. Newer values are rejected by the server."
     },
     "MinimumServerVersion": {
       "type": "string",
-      "description": "Minimum ValleyRain version, e.g. 0.6.14."
+      "description": "Minimum ValleyRain version, e.g. 0.9.0."
     },
     "Dependencies": {
       "type": "array",
+      "items": { "$ref": "#/definitions/dependencySpec" },
+      "description": "Hard dependencies. Missing, disabled, failed or incompatible dependencies (and required cycles) reject the plugin."
+    },
+    "SoftDependencies": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/dependencySpec" },
+      "description": "Soft dependencies: ordering only, a missing target is ignored."
+    },
+    "LoadBefore": {
+      "type": "array",
       "items": { "type": "string" },
-      "description": "Plugin dependencies as Name or Name>=1.2.0."
+      "description": "Plugins that should load after this one (ordering only)."
+    },
+    "LoadAfter": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Plugins that should load before this one (ordering only)."
     },
     "Permissions": {
       "type": "array",
       "items": {
         "type": "string",
-        "enum": [ "chat", "players", "world", "commands", "commands.admin", "*" ]
+        "enum": [ "chat", "players", "world", "commands", "commands.admin", "web", "content", "*" ]
       },
       "description": "Declared capabilities. Empty means compatibility mode (all granted with a warning)."
+    },
+    "ConfigSchema": {
+      "type": "array",
+      "description": "Optional WebUI configuration form schema.",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [ "Key" ],
+        "properties": {
+          "Key": { "type": "string" },
+          "Label": { "type": "string" },
+          "Type": {
+            "type": "string",
+            "enum": [ "text", "number", "integer", "boolean", "choice", "json" ],
+            "default": "text"
+          },
+          "Description": { "type": "string" },
+          "Default": { "type": "string" },
+          "Group": { "type": "string" },
+          "Placeholder": { "type": "string" },
+          "Required": { "type": "boolean", "default": false },
+          "Secret": { "type": "boolean", "default": false },
+          "Multiline": { "type": "boolean", "default": false },
+          "Min": { "type": "number" },
+          "Max": { "type": "number" },
+          "Choices": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
     },
     "UpdateUrl": {
       "type": "string",
@@ -71,12 +117,28 @@
             "type": "array",
             "items": {
               "type": "string",
-              "enum": [ "chat", "players", "world", "commands", "commands.admin", "*" ]
+              "enum": [ "chat", "players", "world", "commands", "commands.admin", "web", "content", "*" ]
             }
           },
           "Enabled": { "type": "boolean", "default": true }
         }
       }
+    }
+  },
+  "definitions": {
+    "dependencySpec": {
+      "type": "string",
+      "pattern": "^\\s*[A-Za-z0-9_.-]+\\s*(\\*|([<>]=?|=|\\^|~)?\\s*[0-9]+(\\.[0-9]+)*)?\\s*([<>]=?\\s*[0-9]+(\\.[0-9]+)*\\s*,?\\s*)*$",
+      "examples": [
+        "ServiceProviderPlugin",
+        "ServiceProviderPlugin*",
+        "ServiceProviderPlugin>=1.2.0",
+        "ServiceProviderPlugin=1.2.0",
+        "ServiceProviderPlugin^1.2.3",
+        "ServiceProviderPlugin~1.2",
+        "ServiceProviderPlugin>=1.2.0 <2.0.0"
+      ],
+      "description": "Dependency spec: Name, Name*, Name1.2.0, Name>=1.2.0, Name>1.2.0, Name<=2.0.0, Name=1.2.0, Name^1.2.3, Name~1.2 or an explicit range."
     }
   }
 }

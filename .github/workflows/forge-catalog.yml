@@ -1,0 +1,54 @@
+name: forge-catalog
+
+# 每 6 小时用 Secrets.CURSEFORGE_API_KEY 生成 Forge 目录，
+# 并把 catalog.json 提交到独立的 `market` 分支（不污染 main）。
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forge-catalog
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Keep the sync script
+        run: cp tools/forge-catalog/sync.mjs /tmp/sync.mjs
+
+      - name: Checkout market branch
+        run: |
+          git config user.name "forge-catalog-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git fetch origin market || true
+          if git rev-parse --verify origin/market >/dev/null 2>&1; then
+            git checkout -B market origin/market
+          else
+            git checkout --orphan market
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+      - name: Generate catalog.json
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+          CATALOG_LIMIT: '1000'
+          CATALOG_OUT: catalog.json
+        run: node /tmp/sync.mjs
+
+      - name: Commit and push
+        run: |
+          git add catalog.json
+          if git diff --cached --quiet; then
+            echo "目录没有变化，跳过提交。"
+            exit 0
+          fi
+          git commit -m "chore: sync forge catalog $(date -u +%FT%TZ)"
+          git push origin HEAD:market

@@ -1,0 +1,10 @@
+{
+  "Name": "BadProbe",
+  "Version": "1.0.0",
+  "Author": "ValleyRain",
+  "Description": "运行时安全自检：故意慢事件、抛异常命令、未授权调用，用于验证熔断/隔离/权限审计。",
+  "ApiVersion": 6,
+  "MinimumServerVersion": "0.9.0",
+  "EntryType": "BadProbe.BadProbe",
+  "Permissions": [ "commands" ]
+}

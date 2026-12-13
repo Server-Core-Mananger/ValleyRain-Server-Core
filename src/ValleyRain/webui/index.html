@@ -38,6 +38,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6"/><path d="M15 2v6"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v5"/></svg>
           <span>插件</span>
         </button>
+        <button class="nav-item" data-page="mods">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/></svg>
+          <span>SMAPI mod</span>
+        </button>
         <button class="nav-item" data-page="manage">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg>
           <span>服务器管理</span>
@@ -108,6 +112,15 @@
       <button class="btn primary wide" type="submit" id="login-btn">进入控制台</button>
       <p class="login-hint" id="login-hint"></p>
     </form>
+  </div>
+
+  <div class="global-progress" id="global-progress" hidden>
+    <div class="gp-head">
+      <span class="gp-title" id="gp-title">mod 下载中</span>
+      <span class="gp-percent" id="gp-percent">0%</span>
+    </div>
+    <div class="market-progress-track"><div class="market-progress-fill" id="gp-fill"></div></div>
+    <div class="gp-stage" id="gp-stage">准备中…</div>
   </div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>

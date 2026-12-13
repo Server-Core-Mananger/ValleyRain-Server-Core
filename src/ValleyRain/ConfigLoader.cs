@@ -51,6 +51,20 @@ namespace ValleyRain
         public static ServerConfig Load(string[] args)
         {
             ServerConfig config = LoadOrCreate(ConfigPath);
+            CaptureBaseline(config);
+            ApplyEnvironmentOverrides(config);
+            ApplyCommandLineOverrides(config, args);
+            Normalize(config);
+            Validate(config);
+            ServerConfig.Current = config;
+            Log.ConfigureFromConfig(config.Logging.MinimumLevel);
+            Log.ConfigureFile(config.Logging.File, config.Logging.Directory, config.Logging.KeepDays);
+            LogEffectiveConfig(config);
+            return config;
+        }
+
+        private static void CaptureBaseline(ServerConfig config)
+        {
             baseline = new FileBaseline
             {
                 Port = config.Network?.Port ?? 24642,
@@ -61,15 +75,122 @@ namespace ValleyRain
                 FrpToken = config.Frp?.Token ?? "",
                 SakuraAccessKey = config.Frp?.SakuraAccessKey ?? ""
             };
-            ApplyEnvironmentOverrides(config);
-            ApplyCommandLineOverrides(config, args);
-            Normalize(config);
-            Validate(config);
-            ServerConfig.Current = config;
-            Log.ConfigureFromConfig(config.Logging.MinimumLevel);
-            Log.ConfigureFile(config.Logging.File, config.Logging.Directory, config.Logging.KeepDays);
-            LogEffectiveConfig(config);
-            return config;
+        }
+
+        /// <summary>Serializes the current config with secrets blanked, for export/download.</summary>
+        public static string ExportJson()
+        {
+            string json = JsonSerializer.Serialize(ServerConfig.Current, WriteOptions);
+            ServerConfig copy = JsonSerializer.Deserialize<ServerConfig>(json, ReadOptions) ?? new ServerConfig();
+            copy.Remote.Token = "";
+            copy.Frp.Token = "";
+            copy.Frp.SakuraAccessKey = "";
+            copy.ModMarket.NexusApiKey = "";
+            copy.ModMarket.CurseForgeApiKey = "";
+            return JsonSerializer.Serialize(copy, WriteOptions);
+        }
+
+        /// <summary>Imports config JSON, backs up the current file, and applies it at runtime.</summary>
+        public static bool ImportJson(string json, out string message)
+        {
+            message = "";
+            try
+            {
+                ServerConfig? imported = JsonSerializer.Deserialize<ServerConfig>(json, ReadOptions);
+                if (imported == null)
+                {
+                    message = "配置 JSON 为空或无法解析。";
+                    return false;
+                }
+
+                Normalize(imported);
+                Validate(imported);
+
+                // Exported configs blank secrets; keep the current ones unless the import
+                // explicitly provides replacements.
+                if (string.IsNullOrWhiteSpace(imported.Remote.Token))
+                    imported.Remote.Token = ServerConfig.Current.Remote.Token;
+                if (string.IsNullOrWhiteSpace(imported.Frp.Token))
+                    imported.Frp.Token = ServerConfig.Current.Frp.Token;
+                if (string.IsNullOrWhiteSpace(imported.Frp.SakuraAccessKey))
+                    imported.Frp.SakuraAccessKey = ServerConfig.Current.Frp.SakuraAccessKey;
+                if (string.IsNullOrWhiteSpace(imported.ModMarket.NexusApiKey))
+                    imported.ModMarket.NexusApiKey = ServerConfig.Current.ModMarket.NexusApiKey;
+                if (string.IsNullOrWhiteSpace(imported.ModMarket.CurseForgeApiKey))
+                    imported.ModMarket.CurseForgeApiKey = ServerConfig.Current.ModMarket.CurseForgeApiKey;
+
+                if (!WriteConfigFile(imported, out string backupPath, out string error))
+                {
+                    message = error;
+                    return false;
+                }
+
+                CaptureBaseline(imported);
+                ApplyEnvironmentOverrides(imported);
+                ServerConfig.Current = imported;
+                Log.ConfigureFromConfig(imported.Logging.MinimumLevel);
+                Log.ConfigureFile(imported.Logging.File, imported.Logging.Directory, imported.Logging.KeepDays);
+                message = $"配置已导入，旧配置备份：{backupPath}";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                message = $"导入失败：{ex.Message}";
+                return false;
+            }
+        }
+
+        /// <summary>Restores built-in defaults (with a backup of the current file).</summary>
+        public static bool ResetToDefaults(out string message)
+        {
+            message = "";
+            try
+            {
+                var defaults = new ServerConfig();
+                Normalize(defaults);
+                Validate(defaults);
+                if (!WriteConfigFile(defaults, out string backupPath, out string error))
+                {
+                    message = error;
+                    return false;
+                }
+
+                CaptureBaseline(defaults);
+                ServerConfig.Current = defaults;
+                Log.ConfigureFromConfig(defaults.Logging.MinimumLevel);
+                Log.ConfigureFile(defaults.Logging.File, defaults.Logging.Directory, defaults.Logging.KeepDays);
+                message = $"已恢复默认配置，旧配置备份：{backupPath}";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                message = $"恢复默认失败：{ex.Message}";
+                return false;
+            }
+        }
+
+        private static bool WriteConfigFile(ServerConfig config, out string backupPath, out string error)
+        {
+            backupPath = ConfigPath + ".import-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            error = "";
+            try
+            {
+                if (File.Exists(ConfigPath))
+                    File.Copy(ConfigPath, backupPath, overwrite: true);
+
+                string tempPath = ConfigPath + ".tmp";
+                File.WriteAllText(tempPath, JsonSerializer.Serialize(config, WriteOptions));
+                if (File.Exists(ConfigPath))
+                    File.Replace(tempPath, ConfigPath, null, ignoreMetadataErrors: true);
+                else
+                    File.Move(tempPath, ConfigPath);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = $"写入 config.json 失败：{ex.Message}";
+                return false;
+            }
         }
 
         public static bool Save()
@@ -241,9 +362,12 @@ namespace ValleyRain
             config.Logging ??= new ServerConfig.LoggingSection();
             config.Host ??= new ServerConfig.HostSection();
             config.Plugins ??= new ServerConfig.PluginSection();
+            config.Smapi ??= new ServerConfig.SmapiSection();
+            config.ModMarket ??= new ServerConfig.ModMarketSection();
             config.Access ??= new ServerConfig.AccessSection();
             config.Remote ??= new ServerConfig.RemoteSection();
             config.Diagnostics ??= new ServerConfig.DiagnosticsSection();
+            config.Maintenance ??= new ServerConfig.MaintenanceSection();
             config.Update ??= new ServerConfig.UpdateSection();
             config.Frp ??= new ServerConfig.FrpSection();
 
@@ -275,6 +399,10 @@ namespace ValleyRain
             config.Update.Repository = config.Update.Repository?.Trim() ?? "";
             config.Update.Source = (config.Update.Source ?? "auto").Trim().ToLowerInvariant();
 
+            config.Maintenance.DailyRestartTime = string.IsNullOrWhiteSpace(config.Maintenance.DailyRestartTime)
+                ? "0400"
+                : config.Maintenance.DailyRestartTime.Trim();
+
             config.Frp.ExecutablePath = config.Frp.ExecutablePath?.Trim() ?? "";
             config.Frp.ConfigPath = string.IsNullOrWhiteSpace(config.Frp.ConfigPath) ? "frp/frpc.toml" : config.Frp.ConfigPath.Trim();
             config.Frp.LocalAddress = string.IsNullOrWhiteSpace(config.Frp.LocalAddress) ? "127.0.0.1" : config.Frp.LocalAddress.Trim();
@@ -282,6 +410,28 @@ namespace ValleyRain
             config.Frp.NodeHost = config.Frp.NodeHost?.Trim() ?? "";
             config.Frp.Token = config.Frp.Token?.Trim() ?? "";
             config.Frp.SakuraAccessKey = config.Frp.SakuraAccessKey?.Trim() ?? "";
+
+            config.ModMarket.NexusApiKey = config.ModMarket.NexusApiKey?.Trim() ?? "";
+            config.ModMarket.CurseForgeApiKey = config.ModMarket.CurseForgeApiKey?.Trim() ?? "";
+            config.ModMarket.TrashDirectory = string.IsNullOrWhiteSpace(config.ModMarket.TrashDirectory)
+                ? ".trash"
+                : config.ModMarket.TrashDirectory.Trim();
+
+            string catalogSource = (config.ModMarket.CatalogSource ?? "").Trim().ToLowerInvariant();
+            config.ModMarket.CatalogSource = catalogSource switch
+            {
+                "gitee" => "gitee",
+                "official" or "api" or "key" => "official",
+                _ => "github"
+            };
+
+            // Keep a usable GitHub URL even when the field is blanked in config.json.
+            config.ModMarket.CatalogGithubUrl = string.IsNullOrWhiteSpace(config.ModMarket.CatalogGithubUrl)
+                ? new ServerConfig.ModMarketSection().CatalogGithubUrl
+                : config.ModMarket.CatalogGithubUrl.Trim();
+            config.ModMarket.CatalogGiteeUrl = (config.ModMarket.CatalogGiteeUrl ?? "").Trim();
+            if (config.ModMarket.CatalogSource == "gitee" && config.ModMarket.CatalogGiteeUrl.Length == 0)
+                config.ModMarket.CatalogSource = "github";
         }
 
         private static void Validate(ServerConfig config)
@@ -340,6 +490,10 @@ namespace ValleyRain
             config.Frp.NodePort = RequireRange("Frp.NodePort", config.Frp.NodePort, 1, 65535, 7000);
             config.Frp.RestartDelaySeconds = RequireRange("Frp.RestartDelaySeconds", config.Frp.RestartDelaySeconds, 0, 600, 5);
             config.Frp.SakuraTunnelId = RequireRange("Frp.SakuraTunnelId", config.Frp.SakuraTunnelId, 0, 2_000_000_000, 0);
+            config.ModMarket.UpdateCheckHours = RequireRange(
+                "ModMarket.UpdateCheckHours", config.ModMarket.UpdateCheckHours, 0, 168, 6);
+            config.ModMarket.MaxDownloadMB = RequireRange(
+                "ModMarket.MaxDownloadMB", config.ModMarket.MaxDownloadMB, 1, 4096, 200);
             if (config.Frp.TunnelType is not ("udp" or "tcp"))
             {
                 Log.Warn("Config", $"Frp.TunnelType = \"{config.Frp.TunnelType}\" is invalid (udp/tcp); using \"udp\".");
@@ -394,6 +548,10 @@ namespace ValleyRain
                               $"AnnounceJoinLeave={config.Host.AnnounceJoinLeave} Motd={(!string.IsNullOrEmpty(config.Host.Motd) ? "set" : "empty")}");
             Log.Info("Config", $"  Plugins     Enabled={config.Plugins.Enabled} Directory={config.Plugins.ResolvePluginsRoot()} " +
                               $"Disabled={(config.Plugins.Disabled.Count > 0 ? string.Join(",", config.Plugins.Disabled) : "none")}");
+            Log.Info("Config", $"  ModMarket   Enabled={config.ModMarket.Enabled} " +
+                              $"NexusKey={(!string.IsNullOrWhiteSpace(config.ModMarket.NexusApiKey) ? "set" : "empty")} " +
+                              $"CurseForgeKey={(!string.IsNullOrWhiteSpace(config.ModMarket.CurseForgeApiKey) ? "set" : "empty")} " +
+                              $"UpdateCheckHours={config.ModMarket.UpdateCheckHours}");
             Log.Info("Config", $"  Logging     MinimumLevel={Log.MinimumLevel}{(Log.LevelLockedByOverride ? " (override)" : "")}");
         }
     }

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using ValleyRain.Cli.Tui;
+using ValleyRain.Smapi;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Locations;
@@ -40,6 +41,10 @@ namespace ValleyRain
         private static int _lastTeamMoney = -1;
         private static int _consecutiveTickFailures;
         private static long _lastAutoSaveMs = -1;
+        private static int _lastFarmBuildingCount = -1;
+
+        /// <summary>When true the world clock is frozen even while players are online.</summary>
+        public static bool TimePaused { get; set; }
 
         private static long _tickCount;
         private static double _lastTickMs;
@@ -82,6 +87,16 @@ namespace ValleyRain
             Log.Info("Clock", $"Paused at {Game1.timeOfDay} (no active players online).");
         }
 
+        /// <summary>
+        /// Drops the pending clock accumulator after a jump performed outside the loop
+        /// (post-festival skip, overnight rollover), so time never double-advances.
+        /// </summary>
+        public static void ResetClockAccumulator()
+        {
+            _clockAccumulatorMs = 0;
+            _lastLoggedTimeOfDay = Game1.timeOfDay;
+        }
+
         public static void RunUntilShutdown(HeadlessGameServer gameServer, CancellationToken shutdownToken)
         {
             var stopwatch = Stopwatch.StartNew();
@@ -101,6 +116,8 @@ namespace ValleyRain
 
                 // Scheduled world snapshots (only meaningful once the world is loaded).
                 try { BackupManager.Tick(gameServer.ActivePeerCount, nowMs); } catch { }
+                try { MaintenanceScheduler.Tick(); } catch (Exception ex) { Log.Warn("Maintenance", $"定时维护检查失败：{ex.Message}"); }
+                try { MetricsHistory.Tick(nowMs); } catch { }
                 try { MaybeAutoSave(nowMs); } catch (Exception ex) { Log.Warn("Save", $"自动存档失败：{ex.Message}"); }
 
                 if (nowMs - lastTickMs >= MsPerTick)
@@ -189,6 +206,8 @@ namespace ValleyRain
                     $"慢 tick：{tickMs:F1} ms（阈值 {slowMs} ms，玩家 {Game1.server?.connectionsCount ?? 0}）。");
             }
 
+            TickProfiler.ReportSlowTick(tickMs, nowMs, slowMs);
+
             int budgetMs = diagnostics.TickBudgetMs;
             if (budgetMs > 0)
             {
@@ -227,6 +246,8 @@ namespace ValleyRain
         private static void StepSimulationTick(HeadlessGameServer gameServer, long elapsedMs, long nowMs)
         {
             Game1.ticks++;
+            TickProfiler.Begin();
+            TickProfiler.Start("net.early");
             _totalSimulationMs += elapsedMs;
             var simTime = new GameTime(
                 TimeSpan.FromMilliseconds(_totalSimulationMs),
@@ -237,15 +258,20 @@ namespace ValleyRain
 
             // 1. Receive packets, tick all NetRoots, and prune disconnected farmers (running root.Disconnect(id)!).
             mp.UpdateEarly();
+            TickProfiler.Stop();
+            TickProfiler.Start("farmers");
 
             // 1.5. CRITICAL: Advance remote farmers (enables NetPosition dead-reckoning extrapolation when clients
             //      walk in straight lines, updates currentLocationRef, MagneticRadius buffs/rings, and tool NetEvents!).
             UpdateOnlineFarmers(simTime, nowMs);
             TrackPlayerEvents();
+            TickProfiler.Stop();
+            TickProfiler.Start("clock");
 
-            // 2. Advance world clock ONLY while at least one authenticated farmhand is online
-            //    and no festival is active (festivals freeze time until endBehaviors jumps to 22:00/24:00).
-            if (gameServer.ActivePeerCount > 0 && !Game1.isFestival())
+            // 2. Advance world clock ONLY while at least one authenticated farmhand is online,
+            //    the operator has not paused time manually, no festival/wedding/overnight transition
+            //    is active, and world time is not already capped at 02:00.
+            if (ShouldAdvanceClock(gameServer))
             {
                 if (_discardNextElapsed)
                 {
@@ -271,14 +297,31 @@ namespace ValleyRain
             }
 
             Game1.netWorldState.Value.UpdateFromGame1();
+            TickProfiler.Stop();
+            TickProfiler.Start("locations");
 
             // 3. Update locations (assigns debris magnetic targets on master game, updates machines/NPCs/monsters).
             UpdateAllLocations(simTime, nowMs, _degraded);
+            TickProfiler.Stop();
+            TickProfiler.Start("team");
 
             // 4. Update FarmerTeam (CRITICAL: arbitrates buildLock, demolishLock, globalInventoryMutexes,
             //    ordersBoardMutex, chestHit, and polls building/horse/nut/mail NetEvents, plus netReady.Update()!).
             GameInternals.SetHasDedicatedHost(Game1.player.team, true);
             Game1.player.team.Update();
+
+            // 4.5. If a farmhand built or demolished a building on Farm (for example a new Cabin at
+            //      Robin's shop), register an unclaimed farmhand slot right away so a new player can
+            //      join without restarting the server.
+            Farm? farm = Game1.getFarm();
+            if (farm != null && farm.buildings.Count != _lastFarmBuildingCount)
+            {
+                _lastFarmBuildingCount = farm.buildings.Count;
+                WorldManager.EnsureUnclaimedSlotsForEmptyCabins(farm);
+                Game1.netWorldState.Value.UpdateFromGame1();
+            }
+            TickProfiler.Stop();
+            TickProfiler.Start("events");
 
             // 5. Coordinate headless festivals (festivalStart / MainEvent / JudgeGrange / festivalEnd)
             //    and host-precondition story events (DedicatedServer warp events, BroadcastEvent, eventOver).
@@ -286,6 +329,8 @@ namespace ValleyRain
 
             // 6. Check if all online farmhands are ready to sleep and run synchronous overnight rollover if locked.
             OvernightCoordinator.EvaluateSleepAndMaybeRollDay(gameServer);
+            TickProfiler.Stop();
+            TickProfiler.Start("network");
 
             // 7. Broadcast dirty Farmer, FarmerTeam (Message 13!), GameLocation (Message 6),
             //    and NetWorldState (Message 12) deltas, and flush outbound queues.
@@ -294,7 +339,12 @@ namespace ValleyRain
             // 6.5. Run plugin interval jobs (they are already gated to the simulation thread).
             Program.DrainMainThreadTasks();
             PluginScheduler.Tick();
+            PluginChestMenus.Tick();
             PluginGameWatcher.Tick(nowMs);
+            GameEventWatcher.Tick(nowMs);
+            PluginTickBus.Tick(nowMs);
+            SmapiModHost.Tick(nowMs);
+            SmapiModMarket.Tick(nowMs);
             AccessControl.Tick(gameServer, nowMs);
 
             // 6.6. Publish an immutable player/status snapshot for the dashboard.
@@ -317,14 +367,36 @@ namespace ValleyRain
                 _lastNetSampleMs = nowMs;
                 gameServer.SampleBandwidth(nowMs);
             }
+
+            TickProfiler.Stop();
+        }
+
+        private static bool ShouldAdvanceClock(HeadlessGameServer gameServer)
+        {
+            if (TimePaused || gameServer.ActivePeerCount <= 0)
+                return false;
+
+            // Overnight rollover and festivals drive the clock themselves (festival scripts jump to
+            // 22:00/24:00, the rollover resets to 06:00), so the tick loop must stay out of the way.
+            if (OvernightCoordinator.IsActive || Game1.isFestival())
+                return false;
+
+            return !(Game1.CurrentEvent?.isWedding ?? false);
         }
 
         private static void AdvanceGameClock(long elapsedMs)
         {
+            // 02:00 is the vanilla hard stop; never accumulate past it or time would overflow the day.
+            if (Game1.timeOfDay >= 2600)
+            {
+                _clockAccumulatorMs = 0;
+                return;
+            }
+
             long msPerTenMinutes = ServerConfig.Current.Simulation.MillisecondsPerTenMinutes;
             _clockAccumulatorMs += elapsedMs;
 
-            while (_clockAccumulatorMs >= msPerTenMinutes)
+            while (_clockAccumulatorMs >= msPerTenMinutes && Game1.timeOfDay < 2600)
             {
                 _clockAccumulatorMs -= msPerTenMinutes;
 
@@ -336,12 +408,33 @@ namespace ValleyRain
                     minutes -= 60;
                 }
                 Game1.timeOfDay = Math.Min(hours * 100 + minutes, 2600);
+                if (Game1.timeOfDay >= 2600)
+                    _clockAccumulatorMs = 0;
+
                 RunTenMinuteWorldUpdate();
             }
         }
 
         private static void RunTenMinuteWorldUpdate()
         {
+            // Storms only produce lightning when the tick loop performs the vanilla update; without
+            // this the server never damages crops/objects and clients see a silent thunderstorm.
+            if (Game1.isLightning && Game1.timeOfDay < 2400)
+            {
+                try
+                {
+                    Utility.performLightningUpdate(Game1.timeOfDay);
+                }
+                catch (Exception ex)
+                {
+                    if (!_loggedTenMinErrors.TryGetValue("Lightning", out string? previous) || previous != ex.Message)
+                    {
+                        _loggedTenMinErrors["Lightning"] = ex.Message;
+                        Log.Warn("Clock", $"performLightningUpdate({Game1.timeOfDay}) failed: {ex.Message}");
+                    }
+                }
+            }
+
             foreach (GameLocation? location in Game1.locations)
             {
                 if (location == null)

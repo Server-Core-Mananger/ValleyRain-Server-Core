@@ -9,6 +9,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using StardewValley;
+using ValleyRain.Smapi;
 
 namespace ValleyRain
 {
@@ -24,8 +25,11 @@ namespace ValleyRain
         private static void HandleWeb(HttpListenerContext context, string path)
         {
             HttpListenerRequest request = context.Request;
+            ApplySecurityHeaders(context.Response);
 
-            if (request.ContentLength64 > 1024 * 1024)
+            if (request.ContentLength64 > 1024 * 1024 &&
+                !string.Equals(path, "/api/backups/upload", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(path, "/api/plugins/upload", StringComparison.OrdinalIgnoreCase))
             {
                 WriteJson(context.Response, 413, new { ok = false, error = "request body too large" });
                 return;
@@ -45,6 +49,12 @@ namespace ValleyRain
                     WriteJson(context.Response, 401,
                         new { ok = false, error = "unauthorized", authRequired = required });
                     return;
+                }
+
+                if (IsPost(request))
+                {
+                    string queryKeys = string.Join(",", request.QueryString.AllKeys.Where(key => key != null));
+                    AuditLog.Write(ClientIp(request), "POST " + path, queryKeys);
                 }
 
                 RouteApi(context, path.ToLowerInvariant());
@@ -71,8 +81,20 @@ namespace ValleyRain
                     HandleMain(context, BuildOverview);
                     return;
 
+                case "/api/commands":
+                    HandleCommands(context);
+                    return;
+
+                case "/api/plugins/repo":
+                    HandlePluginRepositorySearch(context);
+                    return;
+
                 case "/api/logs":
                     HandleLogs(context);
+                    return;
+
+                case "/api/metrics/history":
+                    HandleMetricsHistory(context);
                     return;
 
                 case "/api/logs/files":
@@ -92,6 +114,10 @@ namespace ValleyRain
                         HandleUpdateCheck(context);
                     else
                         HandleUpdateStatus(context);
+                    return;
+
+                case "/api/update/download":
+                    HandleUpdateDownload(context);
                     return;
 
                 case "/api/saves":
@@ -119,6 +145,18 @@ namespace ValleyRain
                         HandleConfigList(context);
                     return;
 
+                case "/api/config/export":
+                    HandleConfigExport(context);
+                    return;
+
+                case "/api/config/import":
+                    HandleConfigImport(context);
+                    return;
+
+                case "/api/config/reset":
+                    HandleConfigReset(context);
+                    return;
+
                 case "/api/backups":
                     HandleBackupList(context);
                     return;
@@ -137,6 +175,18 @@ namespace ValleyRain
 
                 case "/api/backups/download":
                     HandleBackupDownload(context);
+                    return;
+
+                case "/api/backups/upload":
+                    HandleBackupUpload(context);
+                    return;
+
+                case "/api/storage":
+                    HandleStorage(context);
+                    return;
+
+                case "/api/storage/cleanup":
+                    HandleStorageCleanup(context);
                     return;
 
                 case "/api/frp":
@@ -167,12 +217,100 @@ namespace ValleyRain
                     HandlePluginsList(context);
                     return;
 
+                case "/api/mods":
+                    HandleModsList(context);
+                    return;
+
+                case "/api/mods/market/status":
+                    HandleModMarketStatus(context);
+                    return;
+
+                case "/api/mods/market/search":
+                    HandleModMarketSearch(context);
+                    return;
+
+                case "/api/mods/market/install":
+                    HandleModMarketInstall(context);
+                    return;
+
+                case "/api/mods/market/update":
+                    HandleModMarketUpdate(context);
+                    return;
+
+                case "/api/mods/market/remove":
+                    HandleModMarketRemove(context);
+                    return;
+
+                case "/api/mods/market/config":
+                    if (IsPost(context.Request))
+                        HandleModMarketConfigSet(context);
+                    else
+                        HandleModMarketConfigGet(context);
+                    return;
+
+                case "/api/mods/market/sync":
+                    HandleModMarketSync(context);
+                    return;
+
+                case "/api/mods/market/disable":
+                    HandleModEnabled(context, enable: false);
+                    return;
+
+                case "/api/mods/market/enable":
+                    HandleModEnabled(context, enable: true);
+                    return;
+
+                case "/api/mods/trash":
+                    if (IsPost(context.Request))
+                        HandleModsTrashAction(context);
+                    else
+                        HandleModsTrashList(context);
+                    return;
+
                 case "/api/plugins/action":
                     HandlePluginsAction(context);
                     return;
 
+                case "/api/plugins/config":
+                    if (IsPost(context.Request))
+                        HandlePluginConfigSet(context);
+                    else
+                        HandlePluginConfigGet(context);
+                    return;
+
+                case "/api/plugins/logs":
+                    HandlePluginLogs(context);
+                    return;
+
+                case "/api/plugins/upload":
+                    HandlePluginUpload(context);
+                    return;
+
+                case "/api/plugins/web/panels":
+                    HandlePluginWebPanels(context);
+                    return;
+
+                case "/api/plugins/web/action":
+                    HandlePluginWebAction(context);
+                    return;
+
+                case "/api/plugins/web/resource":
+                    HandlePluginWebResource(context);
+                    return;
+
+                case "/api/plugins/permissions":
+                    if (IsPost(context.Request))
+                        HandlePluginPermissionSet(context);
+                    else
+                        HandlePluginPermissionGet(context);
+                    return;
+
                 case "/api/command":
                     HandleWebCommand(context);
+                    return;
+
+                case "/api/server/action":
+                    HandleServerAction(context);
                     return;
 
                 case "/api/world/action":
@@ -302,7 +440,8 @@ namespace ValleyRain
                         location = farmer?.currentLocation?.NameOrUniqueName ?? "?",
                         tileX = (int)((farmer?.Position.X ?? 0f) / 64f),
                         tileY = (int)((farmer?.Position.Y ?? 0f) / 64f),
-                        pingMs = Math.Round(server.getPingToClient(pair.Key))
+                        pingMs = Math.Round(server.getPingToClient(pair.Key)),
+                        isOp = OpStore.IsOp(farmer?.Name ?? "", pair.Key)
                     });
                 }
             }
@@ -337,6 +476,13 @@ namespace ValleyRain
                 averageTickMs = Math.Round(SimulationLoop.AverageTickMs, 2),
                 slowTickCount = SimulationLoop.SlowTickCount,
                 uptimeSeconds = UptimeSeconds(),
+                timePaused = SimulationLoop.TimePaused,
+                maintenance = new
+                {
+                    enabled = ServerConfig.Current.Maintenance.Enabled,
+                    nextRestart = MaintenanceScheduler.NextRestartLocal,
+                    warnMinutes = ServerConfig.Current.Maintenance.WarnMinutes
+                },
                 net = new
                 {
                     sentKBps = Math.Round(server?.LastSentKBps ?? 0, 1),
@@ -364,6 +510,81 @@ namespace ValleyRain
         }
 
         // ------------------------------------------------------------------ logs / update
+
+        /// <summary>Command catalog for the WebUI console's completion list.</summary>
+        private static void HandleCommands(HttpListenerContext context)
+        {
+            var commands = Program.CommandRegistry.Commands
+                .OrderBy(command => command.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(command => new
+                {
+                    name = command.Name,
+                    usage = command.Usage,
+                    description = command.Description,
+                    aliases = command.Aliases,
+                    permission = command.Permission.ToString(),
+                    scope = command.Scope.ToString()
+                })
+                .ToArray();
+            WriteJson(context.Response, 200, new { ok = true, commands });
+        }
+
+        /// <summary>Searches every configured plugin repository for the WebUI market tab.</summary>
+        private static void HandlePluginRepositorySearch(HttpListenerContext context)
+        {
+            string query = context.Request.QueryString["q"] ?? "";
+            IReadOnlyList<PluginRepositorySource> sources = PluginRepository.LoadSources();
+            if (sources.Count == 0)
+            {
+                WriteJson(context.Response, 200, new
+                {
+                    ok = true,
+                    sources = 0,
+                    plugins = Array.Empty<object>(),
+                    errors = new[] { "没有配置插件仓库：先用 plugins repo add <名字> <索引 URL> 添加。" }
+                });
+                return;
+            }
+
+            IReadOnlyList<PluginRepositoryEntry> entries = PluginRepository.Search(query, out IReadOnlyList<string> errors);
+            IReadOnlyList<DiscoveredPlugin> discovered = PluginHost.Discovered;
+            var plugins = entries.Select(entry =>
+            {
+                DiscoveredPlugin? installed = discovered
+                    .Where(plugin =>
+                        string.Equals(plugin.Name, entry.Name, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(plugin.PackageName, entry.Name, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(plugin => plugin.Status == PluginStatus.Loaded ? 0 : 1)
+                    .FirstOrDefault();
+
+                string installedVersion = installed?.Version ?? "";
+                bool updateAvailable = installed != null &&
+                                       PluginVersion.Compare(entry.Version, installedVersion) > 0;
+                string state = installed == null ? "available" : updateAvailable ? "update" : "installed";
+
+                return new
+                {
+                    repository = entry.Repository,
+                    name = entry.Name,
+                    version = entry.Version,
+                    author = entry.Author,
+                    description = entry.Description,
+                    url = entry.Url,
+                    homepage = entry.Homepage,
+                    sha256 = entry.Sha256,
+                    permissions = entry.Permissions,
+                    dependencies = entry.Dependencies,
+                    tags = entry.Tags,
+                    installed = installed != null,
+                    installedVersion,
+                    installedStatus = installed?.Status.ToString().ToLowerInvariant() ?? "",
+                    updateAvailable,
+                    state
+                };
+            }).ToArray();
+
+            WriteJson(context.Response, 200, new { ok = true, sources = sources.Count, plugins, errors });
+        }
 
         private static void HandleLogs(HttpListenerContext context)
         {
@@ -483,6 +704,23 @@ namespace ValleyRain
             }
         }
 
+        private static void HandleMetricsHistory(HttpListenerContext context)
+        {
+            var samples = MetricsHistory.Snapshot()
+                .Select(sample => new
+                {
+                    ts = sample.TimestampMs,
+                    players = sample.Players,
+                    tickMs = Math.Round(sample.TickMs, 2),
+                    memoryMB = Math.Round(sample.MemoryMb, 1),
+                    sentKBps = Math.Round(sample.SentKBps, 1),
+                    recvKBps = Math.Round(sample.ReceivedKBps, 1)
+                })
+                .ToArray();
+
+            WriteJson(context.Response, 200, new { ok = true, intervalSeconds = 10, samples });
+        }
+
         private static void HandleUpdateStatus(HttpListenerContext context)
         {
             ServerConfig.UpdateSection config = ServerConfig.Current.Update;
@@ -499,6 +737,8 @@ namespace ValleyRain
                     latestVersion = result.LatestVersion,
                     source = result.Source,
                     url = result.Url ?? "",
+                    assetName = result.AssetName ?? "",
+                    assetSize = result.AssetSize,
                     error = result.Error ?? ""
                 };
             }
@@ -530,6 +770,14 @@ namespace ValleyRain
             WriteJson(context.Response, 200, new { ok = true, checking = true });
         }
 
+        private static void HandleUpdateDownload(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string name = GetString(body, "name").Trim();
+            bool ok = UpdateChecker.DownloadLatestAsset(name.Length > 0 ? name : null, out string message);
+            WriteJson(context.Response, 200, new { ok, message });
+        }
+
         private static long ParseLong(string? text, long fallback = 0)
         {
             return long.TryParse(text, out long value) ? value : fallback;
@@ -549,7 +797,10 @@ namespace ValleyRain
                 whitelistEnabled = access.WhitelistEnabled,
                 whitelist = access.Whitelist.ToArray(),
                 muted = AccessControl.MutedEntries,
-                banned
+                banned,
+                ops = OpStore.Entries
+                    .Select(entry => new { name = entry.Name, id = entry.UniqueMultiplayerID })
+                    .ToArray()
             };
         }
 
@@ -717,6 +968,57 @@ namespace ValleyRain
 
         // ------------------------------------------------------------------ backups
 
+        private static void HandleConfigExport(HttpListenerContext context)
+        {
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                json = ConfigLoader.ExportJson()
+            });
+        }
+
+        private static void HandleConfigImport(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string json = GetString(body, "json");
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                WriteJson(context.Response, 200, new { ok = false, message = "缺少配置 JSON" });
+                return;
+            }
+
+            try
+            {
+                var result = RunOnMainThread(() =>
+                {
+                    bool ok = ConfigLoader.ImportJson(json, out string message);
+                    return new { ok, message };
+                }, 30000);
+                WriteJson(context.Response, 200, result);
+            }
+            catch (TimeoutException)
+            {
+                WriteJson(context.Response, 504, new { ok = false, message = "导入配置超时" });
+            }
+        }
+
+        private static void HandleConfigReset(HttpListenerContext context)
+        {
+            try
+            {
+                var result = RunOnMainThread(() =>
+                {
+                    bool ok = ConfigLoader.ResetToDefaults(out string message);
+                    return new { ok, message };
+                }, 30000);
+                WriteJson(context.Response, 200, result);
+            }
+            catch (TimeoutException)
+            {
+                WriteJson(context.Response, 504, new { ok = false, message = "恢复默认配置超时" });
+            }
+        }
+
         private static void HandleBackupList(HttpListenerContext context)
         {
             var items = BackupManager.ListBackups()
@@ -860,6 +1162,151 @@ namespace ValleyRain
             }
         }
 
+        private static void HandleBackupUpload(HttpListenerContext context)
+        {
+            string rawName = context.Request.Headers["X-File-Name"]
+                             ?? context.Request.QueryString["name"]
+                             ?? "";
+            string name = Path.GetFileName(Uri.UnescapeDataString(rawName)).Trim();
+            if (name.Length == 0 || !name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                WriteJson(context.Response, 200, new { ok = false, message = "只接受 .zip 备份文件" });
+                return;
+            }
+
+            const long maxBytes = 512L * 1024 * 1024;
+            if (context.Request.ContentLength64 > maxBytes)
+            {
+                WriteJson(context.Response, 413, new { ok = false, message = "备份文件超过 512MB" });
+                return;
+            }
+
+            string root = BackupManager.ResolveBackupRoot();
+            Directory.CreateDirectory(root);
+            string tempPath = Path.Combine(root, ".upload-" + Guid.NewGuid().ToString("N") + ".tmp");
+
+            try
+            {
+                long total = 0;
+                var buffer = new byte[64 * 1024];
+                using (Stream input = context.Request.InputStream)
+                using (FileStream output = File.Create(tempPath))
+                {
+                    int read;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        total += read;
+                        if (total > maxBytes)
+                            throw new InvalidOperationException("备份文件超过 512MB");
+                        output.Write(buffer, 0, read);
+                    }
+                }
+
+                if (total == 0)
+                {
+                    WriteJson(context.Response, 200, new { ok = false, message = "上传内容为空" });
+                    return;
+                }
+
+                if (!BackupManager.Verify(Path.GetFileName(tempPath), out string verifyMessage))
+                {
+                    WriteJson(context.Response, 200, new { ok = false, message = verifyMessage });
+                    return;
+                }
+
+                string target = Path.Combine(root, name);
+                if (File.Exists(target))
+                {
+                    string stem = Path.GetFileNameWithoutExtension(name);
+                    target = Path.Combine(root, $"{stem}-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+                }
+
+                File.Move(tempPath, target);
+                WriteJson(context.Response, 200, new
+                {
+                    ok = true,
+                    name = Path.GetFileName(target),
+                    message = $"已上传：{Path.GetFileName(target)}"
+                });
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 200, new { ok = false, message = $"上传失败：{ex.Message}" });
+            }
+            finally
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            }
+        }
+
+        // ------------------------------------------------------------------ storage
+
+        private static void HandleStorage(HttpListenerContext context)
+        {
+            var folders = StorageInspector.Snapshot();
+            var items = new List<object>();
+            foreach (StorageInspector.FolderUsage folder in folders)
+            {
+                items.Add(new
+                {
+                    name = folder.Name,
+                    path = folder.Path,
+                    bytes = folder.Bytes,
+                    sizeText = StorageInspector.Format(folder.Bytes),
+                    files = folder.Files,
+                    exists = folder.Exists
+                });
+            }
+
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                freeBytes = StorageInspector.FreeBytes(),
+                freeText = StorageInspector.Format(StorageInspector.FreeBytes()),
+                folders = items
+            });
+        }
+
+        private static void HandleStorageCleanup(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string target = GetString(body, "target").ToLowerInvariant();
+            int days = GetInt(body, "days");
+            if (days <= 0)
+                days = 30;
+
+            var messages = new List<string>();
+            long freed = 0;
+
+            if (target is "logs" or "all")
+            {
+                var result = StorageInspector.CleanupLogs(days);
+                messages.Add(result.Message);
+                freed += result.Freed;
+            }
+
+            if (target is "backups" or "all")
+            {
+                var result = StorageInspector.CleanupBackups(days);
+                messages.Add(result.Message);
+                freed += result.Freed;
+            }
+
+            if (target is not ("logs" or "backups" or "all"))
+            {
+                WriteJson(context.Response, 200, new { ok = false, message = "未知清理目标" });
+                return;
+            }
+
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                freedBytes = freed,
+                freedText = StorageInspector.Format(freed),
+                message = string.Join(" ", messages)
+            });
+        }
+
         // ------------------------------------------------------------------ saves
 
         private static void HandleSavesList(HttpListenerContext context)
@@ -944,6 +1391,116 @@ namespace ValleyRain
                             bool saved = ConfigLoader.Save();
                             return saved
                                 ? new { ok = true, error = "", message = $"已设为下次启动：{match.FolderName}" }
+                                : new { ok = false, error = "写入配置失败，详见日志", message = "" };
+                        }, 20000);
+                        WriteJson(context.Response, 200, result);
+                        return;
+                    }
+
+                    case "rename":
+                    case "copy":
+                    {
+                        string newName = GetString(body, "newName").Trim();
+                        object result = RunOnMainThread(() =>
+                        {
+                            SaveSelection.SaveInfo? save = SaveSelection.ListSaves()
+                                .FirstOrDefault(candidate => string.Equals(candidate.FolderName, name, StringComparison.OrdinalIgnoreCase));
+                            if (save == null)
+                                return new { ok = false, error = $"找不到世界 '{name}'", message = "" };
+
+                            if (string.Equals(save.FolderName, SaveManager.ActiveWorldFolder, StringComparison.OrdinalIgnoreCase))
+                                return new { ok = false, error = "当前正在运行的世界不能重命名或复制", message = "" };
+
+                            string root = Path.GetFullPath(ServerConfig.Current.Paths.ResolveSavesRoot());
+                            string sourceDir = Path.GetFullPath(Path.Combine(root, save.FolderName));
+
+                            string targetName;
+                            bool rename = action == "rename";
+                            if (rename)
+                            {
+                                if (!IsSafeFolderName(newName))
+                                    return new { ok = false, error = "世界名包含非法字符", message = "" };
+                                if (string.Equals(newName, save.FolderName, StringComparison.OrdinalIgnoreCase))
+                                    return new { ok = false, error = "新旧世界名相同", message = "" };
+                                if (Directory.Exists(Path.Combine(root, newName)))
+                                    return new { ok = false, error = $"世界 '{newName}' 已存在", message = "" };
+                                targetName = newName;
+                            }
+                            else
+                            {
+                                targetName = $"{save.FolderName}_copy_{DateTime.Now:yyyyMMdd-HHmmss}";
+                            }
+
+                            string targetDir = Path.GetFullPath(Path.Combine(root, targetName));
+                            try
+                            {
+                                if (rename)
+                                    Directory.Move(sourceDir, targetDir);
+                                else
+                                    CopyDirectory(sourceDir, targetDir);
+
+                                string newInner = Path.Combine(targetDir, targetName);
+                                string movedInner = Path.Combine(targetDir, save.FolderName);
+                                if (File.Exists(movedInner))
+                                    File.Move(movedInner, newInner, overwrite: true);
+                                else if (File.Exists(movedInner + ".xml"))
+                                    File.Move(movedInner + ".xml", newInner + ".xml", overwrite: true);
+
+                                if (rename)
+                                {
+                                    bool changed = false;
+                                    if (string.Equals(ServerConfig.Current.Paths.WorldSave, save.FolderName, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        ServerConfig.Current.Paths.WorldSave = targetName;
+                                        ConfigLoader.MarkEdited("Paths.WorldSave");
+                                        changed = true;
+                                    }
+                                    if (string.Equals(ServerConfig.Current.Paths.NextWorldSave, save.FolderName, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        ServerConfig.Current.Paths.NextWorldSave = targetName;
+                                        ConfigLoader.MarkEdited("Paths.NextWorldSave");
+                                        changed = true;
+                                    }
+                                    if (changed)
+                                        ConfigLoader.Save();
+                                }
+
+                                return new
+                                {
+                                    ok = true,
+                                    error = "",
+                                    message = rename ? $"已重命名为 '{targetName}'" : $"已复制为 '{targetName}'"
+                                };
+                            }
+                            catch (Exception ex)
+                            {
+                                return new { ok = false, error = $"操作失败：{ex.Message}", message = "" };
+                            }
+                        }, 60000);
+                        WriteJson(context.Response, 200, result);
+                        return;
+                    }
+
+                    case "new":
+                    {
+                        string farmName = GetString(body, "farmName").Trim();
+                        int farmType = GetInt(body, "farmType");
+                        string seedText = GetString(body, "seed").Trim();
+
+                        object result = RunOnMainThread(() =>
+                        {
+                            if (farmName.Length > 0)
+                                ServerConfig.Current.World.FarmName = farmName;
+                            if (farmType >= 0 && farmType <= 7)
+                                ServerConfig.Current.World.FarmType = farmType;
+                            if (ulong.TryParse(seedText, out ulong seed))
+                                ServerConfig.Current.World.Seed = seed;
+
+                            ServerConfig.Current.Paths.NextWorldSave = SaveSelection.NewWorldChoice;
+                            ConfigLoader.MarkEdited("Paths.NextWorldSave");
+                            bool saved = ConfigLoader.Save();
+                            return saved
+                                ? new { ok = true, error = "", message = "已排队新建世界，重启服务器后创建并载入。" }
                                 : new { ok = false, error = "写入配置失败，详见日志", message = "" };
                         }, 20000);
                         WriteJson(context.Response, 200, result);
@@ -1303,22 +1860,461 @@ namespace ValleyRain
 
         // ------------------------------------------------------------------ plugins
 
+        /// <summary>SMAPI mod list, dependency edges and host counters for the WebUI mods page.</summary>
+        private static void HandleModsList(HttpListenerContext context)
+        {
+            SmapiHostStatistics stats = SmapiModHost.GetStatistics();
+            ModMarketStatus marketStatus = SmapiModMarket.GetStatus();
+
+            var mods = SmapiModManager.Snapshot()
+                .Select(mod =>
+                {
+                    InstalledMarketMod? market = SmapiModMarket.ReadInstallInfo(mod.DirectoryPath);
+                    ModMarketUpdate? update = market == null
+                        ? null
+                        : marketStatus.Updates.FirstOrDefault(candidate =>
+                            string.Equals(candidate.Source, market.Source, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(candidate.ModId, market.ModId, StringComparison.OrdinalIgnoreCase));
+
+                    return new
+                    {
+                        id = mod.Id,
+                        name = mod.Name,
+                        version = mod.Version,
+                        author = mod.Author,
+                        description = mod.Description,
+                        folder = mod.Folder,
+                        directoryPath = mod.DirectoryPath,
+                        entryDll = mod.EntryDll,
+                        status = mod.Status,
+                        error = mod.Error,
+                        commands = mod.Commands,
+                        hasConfig = mod.HasConfig,
+                        configPath = mod.ConfigPath,
+                        market = market == null
+                            ? null
+                            : new { source = market.Source, modId = market.ModId, fileId = market.FileId },
+                        latestVersion = update?.LatestVersion ?? "",
+                        updateAvailable = update != null,
+                        dependencies = mod.Dependencies.Select(dependency => new
+                        {
+                            id = dependency.UniqueId,
+                            minimumVersion = dependency.MinimumVersion,
+                            required = dependency.IsRequired,
+                            providerVersion = dependency.ProviderVersion,
+                            satisfied = dependency.Satisfied,
+                            problem = dependency.Problem
+                        }).ToArray()
+                    };
+                })
+                .ToArray();
+
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                enabled = stats.Enabled,
+                started = stats.Started,
+                root = stats.ModsRoot,
+                uptimeSeconds = (long)stats.Uptime.TotalSeconds,
+                totals = new
+                {
+                    total = stats.Total,
+                    loaded = stats.Loaded,
+                    disabled = stats.Disabled,
+                    failed = stats.Failed,
+                    contentPacks = stats.ContentPacks,
+                    commands = stats.Commands,
+                    updates = marketStatus.Updates.Count
+                },
+                market = new
+                {
+                    enabled = marketStatus.Enabled,
+                    busy = marketStatus.Busy,
+                    nexusConfigured = marketStatus.NexusConfigured,
+                    curseForgeConfigured = marketStatus.CurseForgeConfigured,
+                    nexusBuiltIn = marketStatus.NexusKeyBuiltIn,
+                    curseForgeBuiltIn = marketStatus.CurseForgeKeyBuiltIn,
+                    updateCheckHours = marketStatus.UpdateCheckHours,
+                    lastCheckSummary = marketStatus.LastCheckSummary,
+                    restartPending = SmapiModMarket.RestartPending,
+                    catalog = SmapiForgeCatalog.Describe(),
+                    catalogCount = SmapiForgeCatalog.Count,
+                    catalogSyncing = SmapiForgeCatalog.Syncing
+                },
+                events = new
+                {
+                    ticks = stats.Ticks,
+                    seconds = stats.Seconds,
+                    gameLaunched = stats.GameLaunched,
+                    saveLoaded = stats.SaveLoaded,
+                    dayStarted = stats.DayStarted,
+                    timeChanged = stats.TimeChanged,
+                    dayEnding = stats.DayEnding,
+                    saving = stats.Saving,
+                    saved = stats.Saved,
+                    peerConnected = stats.PeerConnected,
+                    peerDisconnected = stats.PeerDisconnected,
+                    warped = stats.Warped,
+                    inventoryChanged = stats.InventoryChanged,
+                    levelChanged = stats.LevelChanged
+                },
+                mods
+            });
+        }
+
+        private static void HandleModMarketStatus(HttpListenerContext context)
+        {
+            ModMarketStatus status = SmapiModMarket.GetStatus();
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                enabled = status.Enabled,
+                busy = status.Busy,
+                stage = status.Stage,
+                percent = status.Percent,
+                message = status.Message,
+                root = status.Root,
+                restartPending = SmapiModMarket.RestartPending,
+                sources = new
+                {
+                    nexus = status.NexusConfigured,
+                    curseForge = status.CurseForgeConfigured,
+                    nexusBuiltIn = status.NexusKeyBuiltIn,
+                    curseForgeBuiltIn = status.CurseForgeKeyBuiltIn
+                },
+                updateCheckHours = status.UpdateCheckHours,
+                lastCheckUtc = status.LastCheckUtc,
+                lastCheckSummary = status.LastCheckSummary,
+                catalog = new
+                {
+                    count = SmapiForgeCatalog.Count,
+                    syncing = SmapiForgeCatalog.Syncing,
+                    percent = SmapiForgeCatalog.StagePercent,
+                    syncedAtUtc = SmapiForgeCatalog.SyncedAtUtc,
+                    error = SmapiForgeCatalog.LastError,
+                    autoSyncHours = SmapiForgeCatalog.AutoSyncHours,
+                    summary = SmapiForgeCatalog.Describe(),
+                    line = SmapiModMarket.Config.CatalogSource,
+                    source = SmapiForgeCatalog.Source,
+                    sourceUrl = SmapiForgeCatalog.SourceUrl,
+                    githubUrl = SmapiModMarket.Config.CatalogGithubUrl,
+                    giteeUrl = SmapiModMarket.Config.CatalogGiteeUrl,
+                    giteeConfigured = (SmapiModMarket.Config.CatalogGiteeUrl ?? "").Length > 0
+                },
+                updates = status.Updates.Select(update => new
+                {
+                    source = update.Source,
+                    modId = update.ModId,
+                    name = update.Name,
+                    folder = update.Folder,
+                    installedVersion = update.InstalledVersion,
+                    latestVersion = update.LatestVersion,
+                    fileId = update.FileId,
+                    pageUrl = update.PageUrl
+                }).ToArray()
+            });
+        }
+
+        private static void HandleModEnabled(HttpListenerContext context, bool enable)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string id = GetString(body, "id");
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                WriteJson(context.Response, 400, new { ok = false, message = "缺少 id。" });
+                return;
+            }
+
+            try
+            {
+                string message = SmapiModManager.SetEnabled(id, enable);
+                WriteJson(context.Response, 200, new { ok = true, message, restartPending = SmapiModMarket.RestartPending });
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 400, new { ok = false, message = ex.Message });
+            }
+        }
+
+        private static void HandleModMarketSync(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string requested = GetString(body, "source");
+            if (!string.IsNullOrWhiteSpace(requested))
+            {
+                string? saveError = SmapiModMarket.SaveCatalogSource(requested);
+                if (saveError != null)
+                {
+                    WriteJson(context.Response, 500, new { ok = false, message = saveError, summary = SmapiForgeCatalog.Describe() });
+                    return;
+                }
+            }
+
+            bool started = SmapiForgeCatalog.StartSync();
+            string message = started
+                ? "已开始同步 Forge 目录，完成后列表会自动刷新。"
+                : SmapiForgeCatalog.Syncing
+                    ? "目录正在同步中。"
+                    : SmapiForgeCatalog.LastError.Length > 0
+                        ? SmapiForgeCatalog.LastError
+                        : "同步未能启动。";
+            WriteJson(context.Response, started ? 202 : 400, new { ok = started, message, summary = SmapiForgeCatalog.Describe() });
+        }
+
+        private static void HandleModMarketSearch(HttpListenerContext context)
+        {
+            string query = context.Request.QueryString["q"] ?? "";
+            string source = context.Request.QueryString["source"] ?? "";
+            string sort = context.Request.QueryString["sort"] ?? "popular";
+            string only = context.Request.QueryString["only"] ?? "all";
+            int pageSize = (int)Math.Clamp(
+                ParseLong(context.Request.QueryString["pageSize"] ?? context.Request.QueryString["limit"], 12), 1, 50);
+            int page = (int)Math.Clamp(ParseLong(context.Request.QueryString["page"], 1), 1, 9999);
+
+            IReadOnlyList<ModMarketEntry> entries = SmapiModMarket.Search(query, source, page, pageSize, sort, only, out int total, out IReadOnlyList<string> errors);
+            List<InstalledMarketMod> installed = SmapiModMarket.GetInstalledMarketMods();
+
+            var results = entries.Select(entry =>
+            {
+                InstalledMarketMod? installedMod = installed.FirstOrDefault(item =>
+                    string.Equals(item.Source, entry.Source, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(item.ModId, entry.ModId, StringComparison.OrdinalIgnoreCase));
+
+                bool updateAvailable = installedMod != null &&
+                                       PluginVersion.Compare(entry.Version, installedMod.InstalledVersion) > 0;
+
+                return new
+                {
+                    source = entry.Source,
+                    modId = entry.ModId,
+                    name = entry.Name,
+                    author = entry.Author,
+                    summary = entry.Summary,
+                    version = entry.Version,
+                    pageUrl = entry.PageUrl,
+                    imageUrl = entry.ImageUrl,
+                    fileId = entry.FileId,
+                    downloads = entry.Downloads,
+                    updatedAt = entry.UpdatedAt,
+                    installed = installedMod != null,
+                    installedVersion = installedMod?.InstalledVersion ?? "",
+                    updateAvailable
+                };
+            }).ToArray();
+
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                results,
+                errors,
+                page,
+                pageSize,
+                total,
+                sort = SmapiModMarket.NormalizeSort(sort),
+                only = SmapiModMarket.NormalizeOnly(only),
+                hasMore = (long)page * pageSize < total,
+                restartPending = SmapiModMarket.RestartPending
+            });
+        }
+
+        private static void HandleModMarketInstall(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string source = GetString(body, "source");
+            string modId = GetString(body, "modId");
+            string fileId = GetString(body, "fileId");
+
+            try
+            {
+                bool started = SmapiModMarket.StartInstall(source, modId, fileId, out string message);
+                WriteJson(context.Response, started ? 202 : 400, new { ok = started, message });
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 500, new { ok = false, error = ex.Message });
+            }
+        }
+
+        private static void HandleModMarketUpdate(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string id = GetString(body, "id");
+
+            try
+            {
+                bool started = SmapiModMarket.StartUpdate(id, out string message);
+                WriteJson(context.Response, started ? 202 : 400, new { ok = started, message });
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 500, new { ok = false, error = ex.Message });
+            }
+        }
+
+        private static void HandleModMarketRemove(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string id = GetString(body, "id");
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                WriteJson(context.Response, 400, new { ok = false, error = "缺少 id。" });
+                return;
+            }
+
+            bool removed = SmapiModMarket.RemoveMod(id, out string message);
+            WriteJson(context.Response, removed ? 200 : 400, new { ok = removed, message });
+        }
+
+        private static void HandleModsTrashList(HttpListenerContext context)
+        {
+            string root = SmapiModMarket.ModsRoot;
+            IReadOnlyList<SmapiTrashEntry> entries = string.IsNullOrWhiteSpace(root)
+                ? Array.Empty<SmapiTrashEntry>()
+                : SmapiModTrash.List(root, SmapiModMarket.TrashFolderName);
+
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                folder = SmapiModMarket.TrashFolderName,
+                count = entries.Count,
+                totalBytes = entries.Sum(entry => entry.SizeBytes),
+                totalText = SmapiModTrash.FormatSize(entries.Sum(entry => entry.SizeBytes)),
+                entries = entries.Select(entry => new
+                {
+                    folder = entry.Folder,
+                    name = entry.Name,
+                    originalFolder = entry.OriginalFolder,
+                    modId = entry.ModId,
+                    source = entry.Source,
+                    reason = entry.Reason,
+                    trashedAtUtc = entry.TrashedAtUtc.ToString("o"),
+                    sizeBytes = entry.SizeBytes,
+                    sizeText = SmapiModTrash.FormatSize(entry.SizeBytes)
+                })
+            });
+        }
+
+        private static void HandleModsTrashAction(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string action = GetString(body, "action").ToLowerInvariant();
+            string folder = GetString(body, "folder");
+            string root = SmapiModMarket.ModsRoot;
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                WriteJson(context.Response, 400, new { ok = false, message = "SMAPI mod 目录未就绪。" });
+                return;
+            }
+
+            switch (action)
+            {
+                case "restore":
+                {
+                    bool ok = SmapiModTrash.Restore(root, SmapiModMarket.TrashFolderName, folder, out string message);
+                    if (ok)
+                        SmapiModMarket.MarkRestartPending();
+                    WriteJson(context.Response, ok ? 200 : 400, new { ok, message });
+                    return;
+                }
+
+                case "delete":
+                {
+                    bool ok = SmapiModTrash.Delete(root, SmapiModMarket.TrashFolderName, folder, out string message);
+                    WriteJson(context.Response, ok ? 200 : 400, new { ok, message });
+                    return;
+                }
+
+                case "clear":
+                {
+                    bool ok = SmapiModTrash.Clear(root, SmapiModMarket.TrashFolderName, out string message, out int removed, out long freed);
+                    WriteJson(context.Response, ok ? 200 : 400, new { ok, message, removed, freedBytes = freed });
+                    return;
+                }
+
+                default:
+                    WriteJson(context.Response, 400, new { ok = false, message = $"未知操作 '{action}'。" });
+                    return;
+            }
+        }
+
+        private static void HandleModMarketConfigGet(HttpListenerContext context)
+        {
+            ServerConfig.ModMarketSection config = SmapiModMarket.Config;
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                enabled = config.Enabled,
+                nexusConfigured = SmapiModMarket.NexusApiKey.Length > 0,
+                curseForgeConfigured = SmapiModMarket.CurseForgeApiKey.Length > 0,
+                nexusBuiltIn = SmapiModMarket.NexusKeyFromBuild,
+                curseForgeBuiltIn = SmapiModMarket.CurseForgeKeyFromBuild,
+                nexusKeyHint = SmapiModMarket.NexusKeyFromBuild ? "内置" : MaskKey(config.NexusApiKey),
+                curseForgeKeyHint = SmapiModMarket.CurseForgeKeyFromBuild ? "内置" : MaskKey(config.CurseForgeApiKey),
+                updateCheckHours = config.UpdateCheckHours
+            });
+        }
+
+        private static void HandleModMarketConfigSet(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string? nexusKey = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("nexusApiKey", out _)
+                ? GetString(body, "nexusApiKey")
+                : null;
+            string? curseKey = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("curseForgeApiKey", out _)
+                ? GetString(body, "curseForgeApiKey")
+                : null;
+            int hours = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("updateCheckHours", out _)
+                ? (int)Math.Clamp(ParseLong(GetString(body, "updateCheckHours"), SmapiModMarket.Config.UpdateCheckHours), 0, 168)
+                : -1;
+
+            string? error = SmapiModMarket.SaveConfiguration(nexusKey, curseKey, hours);
+            WriteJson(context.Response, error == null ? 200 : 500, error == null
+                ? new { ok = true, message = "已保存到 config.json。" }
+                : new { ok = false, error });
+        }
+
+        private static string MaskKey(string? key)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                return "";
+            string text = key.Trim();
+            return text.Length <= 4 ? "••••" : "••••" + text[^4..];
+        }
+
         private static void HandlePluginsList(HttpListenerContext context)
         {
             var plugins = PluginHost.Discovered
-                .Select(item => new
+                .Select(item =>
                 {
-                    name = item.Name,
-                    version = item.Version,
-                    package = item.PackageName,
-                    author = item.Manifest?.Author ?? "",
-                    sourcePath = item.SourcePath,
-                    dataPath = item.DataPath,
-                    status = item.Status.ToString(),
-                    error = item.Error ?? "",
-                    isBundle = item.IsBundle,
-                    permissions = item.Permissions,
-                    updateUrl = item.UpdateUrl ?? ""
+                    LoadedPlugin? loaded = PluginHost.Loaded
+                        .FirstOrDefault(candidate => string.Equals(candidate.Name, item.Name, StringComparison.OrdinalIgnoreCase));
+                    string status = item.Status == PluginStatus.Failed
+                        ? "Failed"
+                        : item.Status == PluginStatus.Disabled
+                            ? "Disabled"
+                            : loaded != null ? "Loaded" : "Disabled";
+                    return new
+                    {
+                        name = item.Name,
+                        version = item.Version,
+                        package = item.PackageName,
+                        author = item.Manifest?.Author ?? "",
+                        description = item.Manifest?.Description ?? "",
+                        sourcePath = item.SourcePath,
+                        dataPath = item.DataPath,
+                        status,
+                        error = item.Error ?? "",
+                        isBundle = item.IsBundle,
+                        permissions = item.Permissions,
+                        updateUrl = item.UpdateUrl ?? "",
+                        commands = loaded == null
+                            ? Array.Empty<string>()
+                            : loaded.Commands.Select(command => command.Name).ToArray(),
+                        hasConfig = !string.IsNullOrEmpty(item.DataPath) &&
+                                    File.Exists(Path.Combine(item.DataPath, "config.json")),
+                        hasConfigSchema = (item.Manifest?.ConfigSchema.Count ?? 0) > 0,
+                        webUi = loaded?.Instance is IPluginWebUi
+                    };
                 })
                 .ToArray();
 
@@ -1462,6 +2458,380 @@ namespace ValleyRain
             WriteJson(context.Response, 200, new { ok, command, output = lines });
         }
 
+        // ------------------------------------------------------------------ plugin config / logs / upload
+
+        private static DiscoveredPlugin? FindPlugin(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return null;
+            return PluginHost.Discovered.FirstOrDefault(plugin =>
+                string.Equals(plugin.Name, name, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(plugin.DirectoryName, name, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(plugin.PackageName, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static void HandlePluginConfigGet(HttpListenerContext context)
+        {
+            string name = context.Request.QueryString["name"] ?? "";
+            DiscoveredPlugin? plugin = FindPlugin(name);
+            if (plugin == null)
+            {
+                WriteJson(context.Response, 404, new { ok = false, error = "找不到插件" });
+                return;
+            }
+
+            string path = Path.Combine(plugin.DataPath, "config.json");
+            bool exists = File.Exists(path);
+            string json = "";
+            try
+            {
+                if (exists)
+                    json = File.ReadAllText(path);
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = ex.Message });
+                return;
+            }
+
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                name = plugin.Name,
+                dataPath = plugin.DataPath,
+                path,
+                exists,
+                permissions = plugin.Permissions,
+                schema = (plugin.Manifest?.ConfigSchema ?? new List<PluginManifest.PluginConfigField>())
+                    .Select(field => new
+                    {
+                        key = field.Key,
+                        label = field.Label,
+                        type = field.Type,
+                        description = field.Description,
+                        @default = field.Default,
+                        group = field.Group,
+                        placeholder = field.Placeholder,
+                        secret = field.Secret,
+                        multiline = field.Multiline,
+                        required = field.Required,
+                        min = field.Min,
+                        max = field.Max,
+                        choices = field.Choices
+                    })
+                    .ToArray(),
+                json = exists ? json : "{\n  \n}"
+            });
+        }
+
+        private static void HandlePluginConfigSet(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string name = GetString(body, "name");
+            string json = GetString(body, "json");
+            DiscoveredPlugin? plugin = FindPlugin(name);
+            if (plugin == null)
+            {
+                WriteJson(context.Response, 404, new { ok = false, error = "找不到插件" });
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = "配置内容不能为空" });
+                return;
+            }
+
+            try
+            {
+                using JsonDocument document = JsonDocument.Parse(json);
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = $"JSON 格式错误：{ex.Message}" });
+                return;
+            }
+
+            PluginManifest? manifest = plugin.Manifest ?? PluginHost.FindLoaded(plugin.Name)?.Manifest;
+            string? schemaError = manifest == null ? null : PluginConfigSchemaValidator.Validate(json, manifest);
+            if (schemaError != null)
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = schemaError });
+                return;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(plugin.DataPath);
+                string path = Path.Combine(plugin.DataPath, "config.json");
+                string temp = path + ".tmp";
+                File.WriteAllText(temp, json);
+                if (File.Exists(path))
+                    File.Replace(temp, path, null, ignoreMetadataErrors: true);
+                else
+                    File.Move(temp, path);
+
+                string? reloadError = RunOnMainThread(
+                    () => PluginHost.Reload(ServerConfig.Current, plugin.Name), 60000);
+                WriteJson(context.Response, 200, new
+                {
+                    ok = true,
+                    message = reloadError == null
+                        ? "配置已保存并重载插件"
+                        : $"配置已保存，但重载失败：{reloadError}"
+                });
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = ex.Message });
+            }
+        }
+
+        private static void HandlePluginLogs(HttpListenerContext context)
+        {
+            string name = context.Request.QueryString["name"] ?? "";
+            if (name.Length == 0)
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = "缺少插件名" });
+                return;
+            }
+
+            LogRecord[] records = Log.Recent(0, 500, LogLevel.Trace, "Plugin:" + name);
+            var lines = records
+                .Select(record => $"{record.Timestamp:HH:mm:ss} [{record.Level}] {record.Message}")
+                .ToArray();
+            WriteJson(context.Response, 200, new { ok = true, name, lines });
+        }
+
+        private static void HandlePluginUpload(HttpListenerContext context)
+        {
+            string rawName = context.Request.Headers["X-File-Name"]
+                             ?? context.Request.QueryString["name"]
+                             ?? "";
+            string name = Path.GetFileName(Uri.UnescapeDataString(rawName)).Trim();
+            string extension = Path.GetExtension(name).ToLowerInvariant();
+            if (name.Length == 0 || (extension != ".vsp" && extension != ".zip"))
+            {
+                WriteJson(context.Response, 200, new { ok = false, message = "只接受 .vsp 或 .zip 插件包" });
+                return;
+            }
+
+            const long maxBytes = 256L * 1024 * 1024;
+            if (context.Request.ContentLength64 > maxBytes)
+            {
+                WriteJson(context.Response, 413, new { ok = false, message = "插件包超过 256MB" });
+                return;
+            }
+
+            string temp = Path.Combine(Path.GetTempPath(), "vr-plugin-" + Guid.NewGuid().ToString("N") + extension);
+            try
+            {
+                long total = 0;
+                var buffer = new byte[64 * 1024];
+                using (Stream input = context.Request.InputStream)
+                using (FileStream output = File.Create(temp))
+                {
+                    int read;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        total += read;
+                        if (total > maxBytes)
+                            throw new InvalidOperationException("插件包超过 256MB");
+                        output.Write(buffer, 0, read);
+                    }
+                }
+
+                string? validation = PluginInstaller.Validate(temp);
+                if (validation != null)
+                {
+                    WriteJson(context.Response, 200, new { ok = false, message = validation });
+                    return;
+                }
+
+                var result = RunOnMainThread(() =>
+                {
+                    string? installError = PluginHost.Install(ServerConfig.Current, temp, overwrite: false, out string? stem);
+                    if (installError != null)
+                        return new { ok = false, message = installError };
+
+                    string? loadError = PluginHost.LoadInstalled(ServerConfig.Current, stem!);
+                    return loadError == null
+                        ? new { ok = true, message = $"已安装并加载插件 '{stem}'" }
+                        : new { ok = true, message = $"已安装插件 '{stem}'，但加载失败：{loadError}" };
+                }, 120000);
+
+                WriteJson(context.Response, 200, result);
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 200, new { ok = false, message = $"上传失败：{ex.Message}" });
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            }
+        }
+
+        private static void HandlePluginWebPanels(HttpListenerContext context)
+        {
+            List<PluginPanelInfo> panels = RunOnMainThread(() => PluginWebManager.GetPanels(), 20000);
+            var payload = panels
+                .Select(panel => new
+                {
+                    plugin = panel.Plugin,
+                    id = panel.Id,
+                    title = panel.Title,
+                    description = panel.Description,
+                    icon = panel.Icon,
+                    order = panel.Order,
+                    refreshSeconds = panel.RefreshSeconds,
+                    html = panel.Html,
+                    allowActions = panel.AllowActions
+                })
+                .ToArray();
+            WriteJson(context.Response, 200, new { ok = true, panels = payload });
+        }
+
+        private static void HandlePluginWebAction(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string plugin = GetString(body, "plugin").Trim();
+            string action = GetString(body, "action").Trim();
+            string payload = GetString(body, "payload");
+
+            if (plugin.Length == 0 || action.Length == 0)
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = "缺少插件名或动作名" });
+                return;
+            }
+
+            AuditLog.Write(ClientIp(context.Request), "plugin-web", $"{plugin}:{action}");
+
+            var result = RunOnMainThread(() =>
+            {
+                bool ok = PluginWebManager.Invoke(plugin, action, payload, out string output, out string error);
+                return new { ok, result = output, error };
+            }, 60000);
+
+            WriteJson(context.Response, 200, result);
+        }
+
+        private static void HandlePluginWebResource(HttpListenerContext context)
+        {
+            string plugin = context.Request.QueryString["plugin"] ?? "";
+            string name = context.Request.QueryString["name"] ?? "";
+            byte[]? bytes = PluginWebManager.ReadResource(plugin, name, out string contentType);
+            if (bytes == null)
+            {
+                WriteText(context.Response, 404, "资源不存在");
+                return;
+            }
+
+            context.Response.StatusCode = 200;
+            context.Response.ContentType = contentType;
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            context.Response.Headers["Cache-Control"] = "no-cache";
+            context.Response.ContentLength64 = bytes.Length;
+            context.Response.OutputStream.Write(bytes, 0, bytes.Length);
+            context.Response.Close();
+        }
+
+        private static void HandlePluginPermissionGet(HttpListenerContext context)
+        {
+            string name = context.Request.QueryString["name"] ?? "";
+            LoadedPlugin? plugin = PluginHost.FindLoaded(name);
+            IPermissionService? service = plugin?.Context?.PermissionService;
+            if (plugin == null || service == null)
+            {
+                WriteJson(context.Response, 404, new { ok = false, error = "插件未加载或不支持权限节点" });
+                return;
+            }
+
+            var nodes = service.All
+                .Select(info => new
+                {
+                    node = info.Node,
+                    description = info.Description,
+                    defaultMode = info.Default.ToString(),
+                    defaultValue = info.DefaultValue
+                })
+                .ToArray();
+
+            IReadOnlyList<KeyValuePair<string, IReadOnlyList<string>>> grantPairs =
+                (service as PluginPermissionService)?.SnapshotGrants()
+                ?? Array.Empty<KeyValuePair<string, IReadOnlyList<string>>>();
+            var grants = grantPairs
+                .Select(pair => new { node = pair.Key, players = pair.Value })
+                .ToArray();
+
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                name = plugin.Name,
+                nodes,
+                grants
+            });
+        }
+
+        private static void HandlePluginPermissionSet(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string name = GetString(body, "name").Trim();
+            string action = GetString(body, "action").Trim().ToLowerInvariant();
+            string player = GetString(body, "player").Trim();
+            string node = GetString(body, "node").Trim();
+
+            if (action != "grant" && action != "revoke")
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = "未知操作" });
+                return;
+            }
+            if (player.Length == 0 || node.Length == 0)
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = "缺少玩家名或权限节点" });
+                return;
+            }
+
+            LoadedPlugin? plugin = PluginHost.FindLoaded(name);
+            IPermissionService? service = plugin?.Context?.PermissionService;
+            if (plugin == null || service == null)
+            {
+                WriteJson(context.Response, 404, new { ok = false, error = "插件未加载或不支持权限节点" });
+                return;
+            }
+
+            if (!service.All.Any(info => string.Equals(info.Node, node, StringComparison.OrdinalIgnoreCase)))
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = $"插件没有注册权限节点 '{node}'" });
+                return;
+            }
+
+            bool changed;
+            if (service is PluginPermissionService internalPermissions)
+            {
+                changed = action == "grant"
+                    ? internalPermissions.GrantFromServer(player, node)
+                    : internalPermissions.RevokeFromServer(player, node);
+            }
+            else
+            {
+                changed = action == "grant"
+                    ? service.Grant(player, node)
+                    : service.Revoke(player, node);
+            }
+
+            AuditLog.Write(ClientIp(context.Request), "plugin-perm",
+                $"{plugin.Name}:{action}:{player}:{node}");
+
+            WriteJson(context.Response, 200, new
+            {
+                ok = changed,
+                message = changed
+                    ? (action == "grant" ? $"已授予 {player} 节点 {node}" : $"已撤销 {player} 的节点 {node}")
+                    : (action == "grant" ? "授权未发生变化" : "该玩家没有这个节点")
+            });
+        }
+
         // ------------------------------------------------------------------ command / world
 
         private static void HandleWebCommand(HttpListenerContext context)
@@ -1473,6 +2843,8 @@ namespace ValleyRain
                 WriteJson(context.Response, 200, new { ok = false, error = "命令不能为空" });
                 return;
             }
+
+            AuditLog.Write(ClientIp(context.Request), "command", MaskCommand(command));
 
             var output = new BufferingOutput();
             try
@@ -1490,6 +2862,37 @@ namespace ValleyRain
             }
 
             WriteJson(context.Response, 200, new { ok = true, command, output = output.Lines });
+        }
+
+        private static void HandleServerAction(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string action = GetString(body, "action").ToLowerInvariant();
+
+            switch (action)
+            {
+                case "stop":
+                    Task.Run(async () =>
+                    {
+                        await Task.Delay(500);
+                        Program.RequestGracefulShutdown("WebUI");
+                    });
+                    WriteJson(context.Response, 200, new { ok = true, message = "正在保存并关闭服务器" });
+                    return;
+
+                case "restart":
+                    Task.Run(async () =>
+                    {
+                        await Task.Delay(500);
+                        Program.RequestRestart("WebUI");
+                    });
+                    WriteJson(context.Response, 200, new { ok = true, message = "正在保存并重启服务器" });
+                    return;
+
+                default:
+                    WriteJson(context.Response, 200, new { ok = false, error = "未知操作" });
+                    return;
+            }
         }
 
         private static void HandleWorldAction(HttpListenerContext context)
@@ -1527,6 +2930,25 @@ namespace ValleyRain
                             Program.ActiveServer?.ResyncAlwaysActiveLocationsToAllPeers("WebUI");
                             return new { ok = true, message = "已重新同步 AlwaysActive 地图" };
                         }, 20000);
+                        WriteJson(context.Response, 200, result);
+                        return;
+                    }
+
+                    case "pause":
+                    case "resume":
+                    case "togglepause":
+                    {
+                        bool pause = action == "pause" ||
+                                     (action == "togglepause" && !SimulationLoop.TimePaused);
+                        var result = RunOnMainThread(() =>
+                        {
+                            SimulationLoop.TimePaused = pause;
+                            string message = pause ? "已暂停游戏时间" : "已恢复游戏时间";
+                            if (Program.ActiveServer != null)
+                                ServerChat.Broadcast(pause ? "服务器已暂停游戏时间。" : "服务器已恢复游戏时间。");
+                            Log.Info("World", message);
+                            return new { ok = true, message, timePaused = SimulationLoop.TimePaused };
+                        }, 10000);
                         WriteJson(context.Response, 200, result);
                         return;
                     }
@@ -1646,6 +3068,52 @@ namespace ValleyRain
                 ".txt" => "text/plain; charset=utf-8",
                 _ => "application/octet-stream"
             };
+        }
+
+        private static string ClientIp(HttpListenerRequest request) =>
+            request.RemoteEndPoint?.Address?.ToString() ?? "unknown";
+
+        private static void ApplySecurityHeaders(HttpListenerResponse response)
+        {
+            response.Headers["X-Content-Type-Options"] = "nosniff";
+            response.Headers["X-Frame-Options"] = "DENY";
+            response.Headers["Referrer-Policy"] = "no-referrer";
+            response.Headers["Content-Security-Policy"] =
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+                "img-src 'self' data: https://media.forgecdn.net https://mediafilez.forgecdn.net https://staticdelivery.nexusmods.com; " +
+                "font-src 'self'; connect-src 'self'";
+        }
+
+        private static string MaskCommand(string command)
+        {
+            string text = command ?? "";
+            if (text.StartsWith("web token", StringComparison.OrdinalIgnoreCase))
+                return "web token ***";
+            if (text.StartsWith("frp sakura", StringComparison.OrdinalIgnoreCase))
+                return "frp sakura ***";
+            return text.Length <= 300 ? text : text[..300] + "…";
+        }
+
+        private static bool IsSafeFolderName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 120)
+                return false;
+            if (name is "." or "..")
+                return false;
+            if (name.Equals(SaveSelection.NewWorldChoice, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                return false;
+            return !name.Contains(Path.DirectorySeparatorChar) && !name.Contains(Path.AltDirectorySeparatorChar);
+        }
+
+        private static void CopyDirectory(string source, string target)
+        {
+            Directory.CreateDirectory(target);
+            foreach (string file in Directory.GetFiles(source))
+                File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
+            foreach (string directory in Directory.GetDirectories(source))
+                CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
         }
 
         // ------------------------------------------------------------------ json helpers

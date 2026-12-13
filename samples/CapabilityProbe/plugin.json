@@ -3,8 +3,8 @@
   "Version": "1.0.0",
   "Author": "ValleyRain",
   "Description": "插件 API 能力自检：启动后在服务端日志输出 PROBE PASS/FAIL，用于验证文档功能是否可调用。",
-  "ApiVersion": 4,
-  "MinimumServerVersion": "0.6.14",
+  "ApiVersion": 6,
+  "MinimumServerVersion": "0.9.0",
   "EntryType": "CapabilityProbe.CapabilityProbe",
   "Permissions": [ "chat", "players", "world", "commands" ]
 }

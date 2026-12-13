@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="ValleyRain 插件 API 参考：上下文、玩家、世界、农场、NPC、任务、配方、事件与插件系统接口。">
+  <meta name="description" content="ValleyRain 插件 API v6 参考：上下文、玩家、世界、农场、NPC、实体、容器、网络、钩子、数据补丁、ModData、存档数据、怪物、订单、商店、事件与插件系统接口。">
   <meta name="theme-color" content="#0d1517">
   <title>插件 API · ValleyRain Wiki</title>
   <link rel="stylesheet" href="assets/style.css">
@@ -15,7 +15,7 @@
     <button class="nav-toggle" id="nav-toggle" aria-label="打开导航" aria-expanded="false">菜单</button>
     <a class="site-title" href="index.html">ValleyRain Wiki</a>
     <nav class="top-nav" aria-label="主导航">
-      <span class="version">v0.6.14-alpha</span>
+      <span class="version">v0.9.0-alpha</span>
       <a href="commands.html">命令</a>
       <a href="permissions.html">权限</a>
       <a class="active" href="plugins.html">插件 API</a>
@@ -36,7 +36,8 @@
       </div>
       <div class="sidebar-group">
         <p class="sidebar-title">本页</p>
-        <nav class="sidebar-nav">
+        <input class="toc-search" id="toc-search" type="search" placeholder="筛选目录…" aria-label="筛选目录">
+        <nav class="sidebar-nav" id="toc-nav">
           <a href="#overview">概览</a>
           <a href="#context">上下文</a>
           <a href="#lifecycle">生命周期与监听器</a>
@@ -46,9 +47,15 @@
           <a href="#world">世界与物品</a>
           <a href="#farm">农场</a>
           <a href="#npc-quest-recipe">NPC / 任务 / 配方</a>
+          <a href="#data">数据与内容补丁</a>
+          <a href="#moddata">ModData / 存档数据</a>
+          <a href="#registry">插件注册表</a>
+          <a href="#monsters">怪物 / 订单 / 商店</a>
+          <a href="#deep">农场 / 世界 / 玩家追加</a>
           <a href="#events">事件</a>
           <a href="#commands">命令与调度</a>
           <a href="#storage">存储 / 消息 / 指标</a>
+          <a href="#smapi">SMAPI 对照与边界</a>
           <a href="#manifest">清单与权限</a>
         </nav>
       </div>
@@ -64,10 +71,10 @@
           访问玩家、世界、农场、NPC、任务、配方、事件、命令、调度与存储；所有回调都在模拟线程执行。
         </p>
         <div class="hero-stats">
-          <div class="hero-stat"><b>12</b><span>领域服务</span></div>
-          <div class="hero-stat"><b>32</b><span>服务端事件</span></div>
-          <div class="hero-stat"><b>6</b><span>权限能力</span></div>
-          <div class="hero-stat"><b>4</b><span>API 版本</span></div>
+          <div class="hero-stat"><b>20+</b><span>领域服务</span></div>
+          <div class="hero-stat"><b>33</b><span>服务端事件</span></div>
+          <div class="hero-stat"><b>7 + *</b><span>权限能力</span></div>
+          <div class="hero-stat"><b>5</b><span>API 版本</span></div>
         </div>
         <div class="hero-actions">
           <a class="btn btn-primary" href="../plugin-capabilities.md">能做什么 →</a>
@@ -78,7 +85,7 @@
       </section>
 
       <div class="note">
-        <strong>版本：</strong>ValleyRain <code>0.6.14-alpha</code>，插件 API <code>v4</code>。
+        <strong>版本：</strong>ValleyRain <code>0.9.0-alpha</code>，插件 API <code>v6</code>。
         新增接口会同步进入本页；能力与效果见 <a href="../plugin-capabilities.md">plugin-capabilities.md</a>，
         开发规范见 <a href="../plugin-development-guide.md">plugin-development-guide.md</a>，
         完整生命周期、权限模型、示例工程与打包命令见 <a href="../plugin-api.md">docs/plugin-api.md</a>。
@@ -109,11 +116,22 @@
             <tr><td><code>Players</code></td><td>IPlayerService</td><td>玩家查询与操作</td></tr>
             <tr><td><code>World</code></td><td>IWorldService</td><td>地点、对象、时间、天气、存档</td></tr>
             <tr><td><code>Items</code></td><td>IItemService</td><td>物品元数据与全类型搜索</td></tr>
-            <tr><td><code>Farm</code></td><td>IFarmService</td><td>作物、树木、动物、机器、建筑、邮件</td></tr>
-            <tr><td><code>Npcs</code></td><td>INpcService</td><td>NPC 资料、生日、日程、礼物喜好</td></tr>
+            <tr><td><code>Farm</code></td><td>IFarmService</td><td>作物、树木、动物、机器、建筑、鱼塘、邮件</td></tr>
+            <tr><td><code>Npcs</code></td><td>INpcService</td><td>NPC 资料、生日、日程、礼物喜好、对话表</td></tr>
+            <tr><td><code>WorldState</code></td><td>IWorldStateService</td><td>金核桃、矿井进度、姜岛/浣熊等全服存档标志</td></tr>
             <tr><td><code>Quests</code></td><td>IQuestService</td><td>任务日志查询与添加/完成/移除</td></tr>
             <tr><td><code>Recipes</code></td><td>IRecipeService</td><td>制作/烹饪配方查询与学习</td></tr>
-            <tr><td><code>Services</code></td><td>IPluginServiceRegistry</td><td>跨插件服务注册表，卸载自动清理</td></tr>
+            <tr><td><code>Museum</code></td><td>IMuseumService</td><td>博物馆捐赠与可捐赠判断</td></tr>
+            <tr><td><code>Bundles</code></td><td>IBundleService</td><td>收集包定义与完成状态</td></tr>
+            <tr><td><code>Monsters</code></td><td>IMonsterService</td><td>怪物查询、伤害、击杀、生成</td></tr>
+            <tr><td><code>SpecialOrders</code></td><td>ISpecialOrderService</td><td>特殊订单查询、开始与完成</td></tr>
+            <tr><td><code>Shops</code></td><td>IShopService</td><td>只读商店定义与库存</td></tr>
+            <tr><td><code>WorldState</code></td><td>IWorldStateService</td><td>全服存档标志（金核桃、矿井、姜岛等）</td></tr>
+            <tr><td><code>Control</code></td><td>IServerControl</td><td>存档、备份、广播、踢人、重启与停止</td></tr>
+            <tr><td><code>ModRegistry</code> / <code>Helper</code></td><td>IModRegistry / IPluginHelper</td><td>插件注册表与常用服务门面</td></tr>
+            <tr><td><code>Data</code></td><td>IGameDataService</td><td>只读游戏数据目录</td></tr>
+            <tr><td><code>ModData</code> / <code>SaveData</code></td><td>IModDataService / IPluginSaveData</td><td>实体 modData 与按世界 JSON</td></tr>
+            <tr><td><code>Services</code></td><td>IPluginServiceRegistry</td><td>跨插件服务注册表：字符串键 + 契约类型键（<code>plugins/.shared</code> 共享类型标识），卸载自动清理</td></tr>
             <tr><td><code>Metrics</code></td><td>IPluginMetrics</td><td>加载、事件、命令、任务统计与耗时</td></tr>
             <tr><td><code>Scheduler</code></td><td>ISchedulerService</td><td>同步任务、主线程队列、异步任务</td></tr>
             <tr><td><code>PermissionService</code></td><td>IPermissionService</td><td>权限节点注册、玩家授权与查询</td></tr>
@@ -124,6 +142,8 @@
             <tr><td><code>Commands</code></td><td>ICommandService</td><td>注册、注销、执行命令与 fluent 构建器</td></tr>
             <tr><td><code>Messaging</code></td><td>IPluginMessaging</td><td>插件间发布订阅</td></tr>
             <tr><td><code>Storage</code></td><td>IPluginStorage</td><td><code>data/storage.json</code> 键值持久化</td></tr>
+            <tr><td><code>Advanced</code></td><td>IAdvancedPluginApi</td><td>高级层：实体、容器、网络、多文件配置、底层钩子</td></tr>
+            <tr><td><code>Compatibility</code></td><td>ICompatibilityService</td><td>API 版本与能力协商（<code>Supports</code>/<code>Require</code>）</td></tr>
             <tr><td><code>Game</code></td><td>IGameApi</td><td>扁平字符串门面（兼容/脚本式写法）</td></tr>
             <tr><td><code>Permissions</code> / <code>HasPermission</code></td><td>只读 / 方法</td><td>实际授予的能力</td></tr>
             <tr><td><code>RegisterCommand</code> / <code>BroadcastChat</code></td><td>方法</td><td>命令注册与全员广播</td></tr>
@@ -207,6 +227,8 @@
             <tr><td><code>Find(string nameOrId)</code> / <code>Find(long id)</code></td><td>按名字或联机 ID 查找</td></tr>
             <tr><td><code>IsOnline</code> / <code>IsOperator</code> / <code>Operators</code></td><td>在线与 OP 查询</td></tr>
             <tr><td><code>Kick(nameOrId, reason)</code></td><td>踢出匹配玩家（需要 <code>players</code>）</td></tr>
+            <tr><td><code>TeamMoney</code> / <code>UseSeparateWallets</code> / <code>TotalMoneyEarned</code></td><td>团队钱包；写入需要 <code>players</code></td></tr>
+            <tr><td><code>GetIndividualMoney</code> / <code>SetIndividualMoney</code></td><td>个人钱包读取 / 设置（写需要 <code>players</code>）</td></tr>
           </tbody>
         </table>
       </div>
@@ -219,6 +241,7 @@
           <tbody>
             <tr><td><code>Name</code> / <code>Id</code> / <code>IsOnline</code> / <code>IsHost</code> / <code>IsOperator</code></td><td>-</td><td>基本信息</td></tr>
             <tr><td><code>LocationName</code> / <code>TileX</code> / <code>TileY</code></td><td>-</td><td>当前位置</td></tr>
+            <tr><td><code>Ping</code> / <code>Address</code></td><td>-</td><td>延迟（ms，离线 -1）与远端 IP</td></tr>
             <tr><td><code>Money</code> / <code>Stamina</code> / <code>MaxStamina</code></td><td><code>players</code>（写）</td><td>个人金币、体力</td></tr>
             <tr><td><code>Health</code> / <code>MaxHealth</code> / <code>IsExhausted</code></td><td><code>players</code>（写）</td><td>生命、生命上限、力竭</td></tr>
             <tr><td><code>IsInBed</code> / <code>HasPassedOut</code></td><td>-</td><td>是否在床上 / 是否昏倒</td></tr>
@@ -233,6 +256,8 @@
             <tr><td><code>Message(text)</code> / <code>Kick(reason)</code></td><td><code>chat</code> / <code>players</code></td><td>私聊、踢出</td></tr>
             <tr><td><code>Teleport(x, y)</code> / <code>TeleportTo(location, x, y)</code></td><td><code>players</code></td><td>同图 / 跨图传送</td></tr>
             <tr><td><code>GiveItem</code> / <code>CountItem</code> / <code>RemoveItem</code></td><td><code>players</code>（写）</td><td>背包物品操作</td></tr>
+            <tr><td><code>SetInventorySlot</code> / <code>ClearInventorySlot</code></td><td><code>players</code></td><td>直接写入 / 清空指定槽位</td></tr>
+            <tr><td><code>AdjustMoney(delta)</code></td><td><code>players</code></td><td>增减钱包；共享钱包模式走团队余额</td></tr>
             <tr><td><code>GetFriendshipPoints</code> / <code>GetFriendshipHearts</code> / <code>SetFriendshipPoints</code> / <code>AddFriendshipPoints</code></td><td>读 / <code>players</code></td><td>NPC 好感度</td></tr>
           </tbody>
         </table>
@@ -298,9 +323,10 @@
           <tbody>
             <tr><td>作物</td><td><code>Crops</code>、<code>GetCrop</code>；<code>Plant</code> / <code>Water</code> / <code>Harvest</code> / <code>RemoveCrop</code>（<code>world</code>，指定玩家收获另需 <code>players</code>）</td></tr>
             <tr><td>树木</td><td><code>Trees</code>、<code>GetTree</code>；<code>SetTreeGrowth</code> / <code>ShakeTree</code> / <code>ChopTree</code>（<code>world</code>）</td></tr>
-            <tr><td>动物</td><td><code>Animals</code>、<code>GetAnimal</code>；<code>PetAnimal</code>（<code>players</code>）、<code>FeedAnimal</code> / <code>SetAnimalFriendship</code>（<code>world</code>）</td></tr>
+            <tr><td>动物</td><td><code>Animals</code>、<code>GetAnimal</code>；<code>PetAnimal</code>（<code>players</code>）、<code>FeedAnimal</code> / <code>SetAnimalFriendship</code>（<code>world</code>）；<code>AnimalHouses</code>、<code>AddAnimal</code></td></tr>
             <tr><td>机器</td><td><code>Machines</code>、<code>GetMachine</code>；<code>SetMachineOutput</code> / <code>ClearMachine</code>（<code>world</code>）</td></tr>
-            <tr><td>建筑</td><td><code>Buildings</code>、<code>GetBuilding</code>；<code>Build</code> / <code>RepairBuilding</code> / <code>DemolishBuilding</code>（<code>world</code>）</td></tr>
+            <tr><td>建筑</td><td><code>Buildings</code>、<code>GetBuilding</code>；<code>Build</code> / <code>RepairBuilding</code> / <code>MoveBuilding</code> / <code>DemolishBuilding</code>（<code>world</code>）</td></tr>
+            <tr><td>鱼塘</td><td><code>FishPonds</code>、<code>GetFishPond</code>：位置、鱼种 ID/名称与数量（只读）</td></tr>
             <tr><td>邮件</td><td><code>SendMail</code> / <code>HasMail</code> / <code>GetMail</code>（指定玩家需要 <code>players</code>）</td></tr>
           </tbody>
         </table>
@@ -316,6 +342,8 @@
             <tr><td><code>All</code> / <code>Names</code> / <code>Exists</code> / <code>Find</code></td><td>NPC 列表与查找</td></tr>
             <tr><td><code>GetLocation</code> / <code>GetSchedule</code></td><td>位置与日程（<code>HHMM: Location (x,y)</code>）</td></tr>
             <tr><td><code>GetGiftTaste(npc, itemId)</code></td><td><code>love</code> / <code>like</code> / <code>neutral</code> / <code>dislike</code> / <code>hate</code> / <code>unknown</code></td></tr>
+            <tr><td><code>GetDialogue</code> / <code>GetDialogueLine</code></td><td>读取 NPC 对话表（只读）</td></tr>
+            <tr><td><code>Teleport(npc, location, x, y)</code></td><td>跨地点移动 NPC（位置同步；对话/日程不同步）</td></tr>
           </tbody>
         </table>
       </div>
@@ -347,7 +375,7 @@
         </table>
       </div>
 
-      <h2 id="events">事件（32 个）</h2>
+      <h2 id="events">事件（34 个）</h2>
       <p class="muted">处理函数运行在模拟线程，单个插件异常会被隔离；插件卸载时自动退订。</p>
       <div class="table-wrap">
         <table>
@@ -356,9 +384,10 @@
           </thead>
           <tbody>
             <tr><td><code>ServerStarted</code></td><td>Port、WorldFolder</td><td>世界就绪、开始接受连接</td></tr>
+            <tr><td><code>SaveLoaded</code></td><td>WorldFolder、FarmName</td><td>世界加载完成且所有插件完成 Initialize 后</td></tr>
             <tr><td><code>ServerStopping</code></td><td>Reason</td><td>优雅关服、保存世界之前</td></tr>
-            <tr><td><code>PlayerJoining</code></td><td>PlayerName、PlayerId、Cancel、CancelMessage</td><td>玩家进入世界前；可拒绝</td></tr>
-            <tr><td><code>PlayerJoined</code> / <code>PlayerLeft</code></td><td>PlayerName、PlayerId</td><td>加入 / 离开</td></tr>
+            <tr><td><code>PlayerJoining</code></td><td>PlayerName、PlayerId、Address、Cancel、CancelMessage</td><td>玩家进入世界前；可拒绝</td></tr>
+            <tr><td><code>PlayerJoined</code> / <code>PlayerLeft</code></td><td>PlayerName、PlayerId、Address（Left 另有 Reason）</td><td>加入 / 离开</td></tr>
             <tr><td><code>ChatMessage</code></td><td>PlayerName、PlayerId、Message、Cancel</td><td>玩家聊天；可拦截</td></tr>
             <tr><td><code>DayStarted</code> / <code>DayEnding</code></td><td>Year、Season、DayOfMonth、Forced</td><td>新的一天 / 过夜结算前</td></tr>
             <tr><td><code>Saving</code> / <code>Saved</code></td><td>SavePath、Success</td><td>写盘前后</td></tr>
@@ -377,6 +406,7 @@
             <tr><td><code>PlayerPassedOut</code></td><td>Location、TileX、TileY</td><td>玩家力竭昏倒</td></tr>
             <tr><td><code>PlayerMoved</code></td><td>From/To Location、TileX/Y</td><td>玩家跨格/跨图移动</td></tr>
             <tr><td><code>ContainerOpenAttempt</code></td><td>Player、Location、Tile、Cancel、CancelMessage</td><td>客户端打开箱子；可取消并兜底推离</td></tr>
+            <tr><td><code>PacketReceived</code></td><td>MessageType、FarmerId、Address、PayloadBytes</td><td>观察入站数据包（只读）</td></tr>
             <tr><td><code>PluginLoaded / Enabled / Disabled / Unloaded</code></td><td>PluginName、Version、PackageName</td><td>插件生命周期观察</td></tr>
           </tbody>
         </table>
@@ -425,8 +455,8 @@
             <tr><td><code>IPluginStorage</code></td><td><code>Get</code>、<code>GetJson&lt;T&gt;</code>、<code>Set</code>、<code>SetJson&lt;T&gt;</code>、<code>Remove</code>、<code>Contains</code>、<code>Clear</code>、<code>Keys</code>、<code>Count</code>、<code>Flush</code></td></tr>
             <tr><td><code>IPluginMessaging</code></td><td><code>Publish(channel, payload)</code>、<code>Subscribe</code>、<code>Unsubscribe</code>、<code>Channels</code></td></tr>
             <tr><td><code>IPluginMetrics</code></td><td><code>LoadMilliseconds</code>、<code>LoadedAt</code>、事件/命令/任务的次数、错误与累计耗时、<code>LastError</code></td></tr>
-            <tr><td><code>IPluginServiceRegistry</code></td><td><code>Register</code>、<code>Get&lt;T&gt;</code>、<code>TryGet&lt;T&gt;</code>、<code>Remove</code>、<code>Names</code></td></tr>
-            <tr><td><code>IServerInfo</code></td><td><code>PlayerCount</code>、<code>MaxPlayers</code>、<code>FarmName</code>、<code>WorldFolder</code>、<code>Calendar</code>、<code>OnlinePlayers</code>、<code>Version</code>、<code>Uptime</code>、<code>IsClockRunning</code>、<code>IsPaused</code>、节日、<code>LoadedPlugins</code></td></tr>
+            <tr><td><code>IPluginServiceRegistry</code></td><td>字符串键 <code>Register</code> / <code>Get</code> / <code>Remove</code>；契约类型键 <code>Register&lt;T&gt;</code>、<code>Get&lt;T&gt;()</code>、<code>TryGet&lt;T&gt;</code>、<code>Remove&lt;T&gt;</code>（契约 DLL 放 <code>plugins/.shared/</code>）；<code>Names</code></td></tr>
+            <tr><td><code>IServerInfo</code></td><td><code>PlayerCount</code>、<code>MaxPlayers</code>、<code>FarmName</code>、<code>WorldFolder</code>、<code>Calendar</code>、<code>OnlinePlayers</code>、<code>Peers</code>（IP/延迟）、<code>SentKBps</code>、<code>ReceivedKBps</code>、<code>Version</code>、<code>Uptime</code>、<code>IsClockRunning</code>、<code>IsPaused</code>、节日、<code>LoadedPlugins</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -435,6 +465,120 @@
         <code>IGameApi</code> 保留扁平字符串门面：玩家/联机 ID 双重重载的物品、传送、聊天、踢人、命令、
         调度、存档、时间与天气；适合脚本式写法，权限规则与领域服务一致。
       </p>
+
+      <h2 id="data">数据与内容补丁（v5 新增）</h2>
+      <p>
+        <code>context.Data</code> 提供 22 类游戏数据目录的只读视图；实现 <code>IPluginDataPatcher</code>
+        的插件会在数据目录加载完成、世界创建之前收到可变数据表，适合新增/修改物品、作物、建筑、NPC、商店与特殊订单。
+      </p>
+      <pre><code>public sealed class MyPlugin : IValleyPlugin, IPluginDataPatcher
+{
+    public void PatchData(IPluginDataPatchContext context)
+    {
+        if (context.Data.Objects.TryGetValue("388", out var wood))
+            wood.Price = 100; // 世界创建前生效
+
+        context.Data.Shops["MyShop"] = new ShopData { /* ... */ };
+    }
+}</code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>接口</th><th>内容</th></tr></thead>
+          <tbody>
+            <tr><td><code>IGameDataService</code></td><td><code>Objects</code>、<code>BigCraftables</code>、<code>Weapons</code>、<code>Tools</code>、<code>Pants</code>、<code>Shirts</code>、<code>Locations</code>、<code>LocationContexts</code>、<code>Buildings</code>、<code>Characters</code>、<code>Crops</code>、<code>FruitTrees</code>、<code>FarmAnimals</code>、<code>Pets</code>、<code>FloorsAndPaths</code>、<code>NpcGiftTastes</code>、<code>CraftingRecipes</code>、<code>CookingRecipes</code>、<code>Achievements</code>、<code>Shops</code>、<code>SpecialOrders</code>、<code>GiantCrops</code></td></tr>
+            <tr><td><code>IGameDataApi</code></td><td>同一组目录的可变字典，仅传给 <code>PatchData</code></td></tr>
+            <tr><td><code>IPluginDataPatcher</code></td><td><code>PatchData(IPluginDataPatchContext)</code>，需要 <code>content</code> 权限</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">
+        <strong>边界：</strong>启动期补丁处理 <code>Data/*</code> 数据表；贴图、音频、地图等二进制资产不在本轮范围内。
+        补丁完成后宿主会调用 <code>ItemRegistry.ResetCache()</code>，确保物品元数据读取新值。
+      </div>
+
+      <h2 id="moddata">ModData / 存档数据</h2>
+      <pre><code>context.ModData.Set(player, "MyPlugin:visits", "3");
+context.ModData.SetObject(location, 10, 12, "MyPlugin:owner", player.Name);
+
+context.SaveData.Write("state", new MyState { Counter = 3 });
+MyState? state = context.SaveData.Read&lt;MyState&gt;("state");</code></pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>接口</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>IModDataService</code></td><td>玩家、地点、地图对象、建筑与背包物品的 <code>modData</code>；写玩家/物品需 <code>players</code>，写世界实体需 <code>world</code></td></tr>
+            <tr><td><code>IPluginSaveData</code></td><td>按世界保存插件 JSON：<code>saves/&lt;世界&gt;/plugin-data/&lt;插件&gt;/&lt;key&gt;.json</code>；写/删需 <code>world</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="registry">插件注册表与 Helper</h2>
+      <pre><code>IReadOnlyList&lt;IModInfo&gt; mods = context.ModRegistry.All;
+IMyApi? api = context.ModRegistry.GetApi&lt;IMyApi&gt;("OtherPlugin");
+var data = context.Helper.Data;       // 常用服务聚合
+var save = context.Helper.SaveData;</code></pre>
+      <p class="muted">插件实现 <code>IPluginApiProvider.GetApi()</code> 即可把对象暴露给其他插件。</p>
+
+      <h2 id="monsters">怪物 / 特殊订单 / 商店</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>服务</th><th>能力</th></tr></thead>
+          <tbody>
+            <tr><td><code>IMonsterService</code></td><td><code>All</code>、<code>Get</code>、<code>Count</code>、<code>Types</code>；<code>Damage</code>、<code>Kill</code>、<code>Remove</code>、<code>Spawn</code>（需 <code>world</code>）</td></tr>
+            <tr><td><code>ISpecialOrderService</code></td><td><code>Active</code>、<code>Available</code>、<code>CompletedKeys</code>、<code>Start</code>、<code>ForceComplete</code>（写操作需 <code>world</code>）</td></tr>
+            <tr><td><code>IShopService</code></td><td><code>All</code>、<code>Get</code>、<code>Count</code>；只读商店、拥有者、库存、价格与条件</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="deep">农场 / 世界 / 玩家追加</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>接口</th><th>新增能力</th></tr></thead>
+          <tbody>
+            <tr><td><code>IFarmService</code></td><td>果树查询/收获/摇树；动物改名、出售、年龄/心情/产物；动物舍查询与新增动物；建筑移动；鱼塘只读</td></tr>
+            <tr><td><code>IPlayerService</code></td><td>团队/个人钱包读写与增减；联机玩家的 <code>Ping</code> / <code>Address</code></td></tr>
+            <tr><td><code>IPlayer</code></td><td>背包槽位写入/清空；<code>AdjustMoney</code> 自动适配共享钱包</td></tr>
+            <tr><td><code>IServerInfo</code></td><td><code>Peers</code>（IP/延迟）、发送/接收带宽；连接事件带 IP 与断开原因</td></tr>
+            <tr><td><code>IWorldService</code></td><td><code>Objects</code> / <code>GetObject</code>、<code>Terrain</code> / <code>GetTerrain</code></td></tr>
+            <tr><td><code>IPlayer</code></td><td>配偶/婚姻/约会、矿井深度、好友详情、邮件查询</td></tr>
+            <tr><td><code>IPlayerService</code></td><td><code>All</code> 包含离线农场主；团队钱包与个人钱包</td></tr>
+            <tr><td><code>INpcService</code></td><td>NPC 对话表读取、写入与删除</td></tr>
+            <tr><td><code>IWorldStateService</code></td><td>金核桃、矿井进度、失落之书、浣熊、鹦鹉平台、金椰子、迷你出货箱等</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="advanced">高级 API 层</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>成员</th><th>接口</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>Advanced.Entities</code></td><td>IEntityService</td><td>统一玩家 / NPC / 怪物 / 动物视图，支持按地点与类型过滤</td></tr>
+            <tr><td><code>Advanced.Containers</code></td><td>IContainerService</td><td>箱子查询、槽位读写、添加/扣除物品、<code>CreateChest</code>（<code>world</code>）</td></tr>
+            <tr><td><code>Advanced.Network</code></td><td>INetworkService</td><td>连接列表、延迟、带宽、私聊、广播、踢人</td></tr>
+            <tr><td><code>Advanced.Config</code></td><td>IConfigService</td><td><code>config/*.json</code> 多文件配置的加载 / 保存 / 删除</td></tr>
+            <tr><td><code>Advanced.Hooks</code></td><td>IPluginHooks</td><td><code>OnTick</code>、<code>OnPacketReceived</code>、<code>Publish&lt;T&gt;</code> 自定义事件</td></tr>
+            <tr><td><code>Compatibility</code></td><td>ICompatibilityService</td><td><code>ApiVersion</code>、<code>Supports(feature)</code>、<code>Require(feature)</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="smapi">SMAPI 对照与边界</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>SMAPI 能力</th><th>ValleyRain v6</th></tr></thead>
+          <tbody>
+            <tr><td>生命周期 / 事件 / 命令</td><td>完整支持，34 个服务端事件 + 优先级监听器</td></tr>
+            <tr><td>Content Patcher 数据编辑</td><td>支持启动期 <code>Data/*</code> 补丁；纹理/音频等资产编辑暂不支持</td></tr>
+            <tr><td>ModData / SaveData</td><td>支持玩家、地点、对象、建筑、物品与按世界 JSON</td></tr>
+            <tr><td>Translation / ModRegistry / GetApi</td><td>支持本地化、插件注册表与跨插件 API</td></tr>
+            <tr><td>多人自定义网络消息</td><td>进程内 <code>Messaging</code> 可用；自定义 UDP 消息类型暂未开放</td></tr>
+            <tr><td> Harmony 运行时补丁</td><td>不提供；插件通过稳定 API 与数据补丁扩展，避免破坏服务端协议</td></tr>
+            <tr><td>Input / Menu / UI</td><td>无客户端输入与菜单；管理界面通过 <code>IPluginWebUi</code> 扩展 WebUI</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2 id="manifest">清单与权限</h2>
       <div class="table-wrap">
@@ -445,8 +589,10 @@
           <tbody>
             <tr><td><code>Name</code> / <code>Version</code> / <code>Author</code> / <code>Description</code></td><td>string</td><td>基本信息</td></tr>
             <tr><td><code>EntryType</code></td><td>string?</td><td>入口类型；多实现时必填</td></tr>
+            <tr><td><code>ApiVersion</code></td><td>int</td><td>当前为 6；高于服务端会拒绝加载</td></tr>
             <tr><td><code>MinimumServerVersion</code></td><td>string?</td><td>最低服务端版本</td></tr>
-            <tr><td><code>Dependencies</code></td><td>string[]</td><td><code>Name</code> 或 <code>Name&gt;=1.2.0</code></td></tr>
+            <tr><td><code>Dependencies</code></td><td>string[]</td><td><code>Name</code>、<code>Name&gt;=1.2.0</code>、<code>Name^1.2.0</code>、<code>Name~1.2</code>、<code>Name*</code> 或区间；缺失/禁用/版本不符/循环 → 拒绝加载</td></tr>
+            <tr><td><code>SoftDependencies</code> / <code>LoadBefore</code> / <code>LoadAfter</code></td><td>string[]</td><td>只影响加载顺序，不阻断加载</td></tr>
             <tr><td><code>Permissions</code></td><td>string[]</td><td>能力声明；空 = 兼容模式（全部允许并警告）</td></tr>
             <tr><td><code>UpdateUrl</code></td><td>string?</td><td><code>plugins update</code> 下载地址（http/https）</td></tr>
             <tr><td><code>Plugins</code></td><td>object[]</td><td>多插件包声明（共享加载上下文）</td></tr>
@@ -464,7 +610,9 @@
             <tr><td><code>players</code></td><td>踢人、传送、金币/体力/生命、物品、好感度、任务、配方</td></tr>
             <tr><td><code>world</code></td><td>地点对象、掉落物清理、时间/日期/天气、存档/备份、农场修改</td></tr>
             <tr><td><code>commands</code></td><td>执行普通服务器命令</td></tr>
-            <tr><td><code>commands.admin</code></td><td>执行 OP / 仅控制台命令（自动包含 <code>commands</code>）</td></tr>
+            <tr><td><code>commands.admin</code></td><td>执行 OP / 仅控制台命令（自动包含 <code>commands</code>），以及插件请求重启/关闭</td></tr>
+            <tr><td><code>web</code></td><td>注册 WebUI 面板、处理面板动作、读取嵌入资源、管理插件权限节点</td></tr>
+            <tr><td><code>content</code></td><td>启动期通过 <code>IPluginDataPatcher</code> 修改游戏数据表</td></tr>
             <tr><td><code>*</code></td><td>全部能力</td></tr>
           </tbody>
         </table>
@@ -477,12 +625,13 @@
       </div>
 
       <footer class="footer">
-        <span>ValleyRain v0.6.14-alpha · 插件 API v4</span>
+        <span>ValleyRain v0.9.0-alpha · 插件 API v6</span>
         <span>开发规范：<a href="../plugin-development-guide.md">plugin-development-guide.md</a> · 完整指南：<a href="../plugin-api.md">plugin-api.md</a></span>
       </footer>
     </main>
   </div>
 
   <script src="assets/app.js"></script>
+  <script src="assets/plugins.js"></script>
 </body>
 </html>

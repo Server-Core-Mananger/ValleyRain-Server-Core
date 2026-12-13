@@ -23,11 +23,14 @@ namespace ValleyRain
         public LoggingSection Logging { get; set; } = new LoggingSection();
         public HostSection Host { get; set; } = new HostSection();
         public PluginSection Plugins { get; set; } = new PluginSection();
+        public SmapiSection Smapi { get; set; } = new SmapiSection();
+        public ModMarketSection ModMarket { get; set; } = new ModMarketSection();
         public ConsoleSection Console { get; set; } = new ConsoleSection();
         public BackupSection Backup { get; set; } = new BackupSection();
         public AccessSection Access { get; set; } = new AccessSection();
         public RemoteSection Remote { get; set; } = new RemoteSection();
         public DiagnosticsSection Diagnostics { get; set; } = new DiagnosticsSection();
+        public MaintenanceSection Maintenance { get; set; } = new MaintenanceSection();
         public UpdateSection Update { get; set; } = new UpdateSection();
         public FrpSection Frp { get; set; } = new FrpSection();
 
@@ -42,6 +45,12 @@ namespace ValleyRain
 
             /// <summary>Minutes between automatic backups; 0 disables the timer.</summary>
             public int IntervalMinutes { get; set; } = 0;
+
+            /// <summary>Back up right after the overnight save that starts a new in-game day.</summary>
+            public bool AutoOnOvernight { get; set; } = true;
+
+            /// <summary>Back up right after the save performed during a graceful shutdown.</summary>
+            public bool AutoOnShutdown { get; set; } = true;
 
             /// <summary>How many snapshots to keep per world; older ones are deleted.</summary>
             public int Keep { get; set; } = 7;
@@ -93,6 +102,31 @@ namespace ValleyRain
 
             /// <summary>Allow automatic load shedding when the tick budget is exceeded.</summary>
             public bool DegradeUnderLoad { get; set; } = true;
+
+            /// <summary>
+            /// Log a warning when a single plugin callback (event listener or command) takes longer
+            /// than this many milliseconds; 0 disables the check.
+            /// </summary>
+            public int PluginHandlerWarnMs { get; set; } = 500;
+
+            /// <summary>
+            /// Automatically disable a plugin event listener after this many consecutive slow calls;
+            /// 0 disables the circuit breaker. Disabled listeners are logged as alerts.
+            /// </summary>
+            public int PluginHandlerTripCount { get; set; } = 10;
+        }
+
+        /// <summary>Optional daily maintenance restart with in-game countdown announcements.</summary>
+        public sealed class MaintenanceSection
+        {
+            /// <summary>Enable the daily restart. Without a watchdog the server stays stopped.</summary>
+            public bool Enabled { get; set; } = false;
+
+            /// <summary>Local time of day as <c>HHmm</c> or <c>HH:mm</c>, e.g. <c>0400</c>.</summary>
+            public string DailyRestartTime { get; set; } = "0400";
+
+            /// <summary>Minutes before the restart to start warning players; 0 disables warnings.</summary>
+            public int WarnMinutes { get; set; } = 10;
         }
 
         /// <summary>Notify-only update check (no automatic download/replace).</summary>
@@ -195,6 +229,9 @@ namespace ValleyRain
 
             /// <summary>Delete daily log files older than this many days.</summary>
             public int KeepDays { get; set; } = 7;
+
+            /// <summary>Record mutating dashboard requests in <c>logs/audit-YYYYMMDD.log</c>.</summary>
+            public bool Audit { get; set; } = true;
         }
 
         public sealed class NetworkSection
@@ -219,11 +256,53 @@ namespace ValleyRain
             public bool CabinsSeparate { get; set; } = false;
             public int MaxFarmhands { get; set; } = 4;
             public int StarterParsnipSeeds { get; set; } = 15;
+
+            /// <summary>
+            /// Community Center bundle set for newly created worlds: <c>Default</c> or <c>Remixed</c>.
+            /// Ignored when an existing save is loaded.
+            /// </summary>
+            public string BundleType { get; set; } = "Default";
+
+            /// <summary>
+            /// Whether farmhands may move/paint buildings: <c>On</c>, <c>OwnedBuildings</c> or <c>Off</c>.
+            /// Applied to <c>FarmerTeam.farmhandsCanMoveBuildings</c> at startup and persisted in the save.
+            /// </summary>
+            public string BuildingPermission { get; set; } = "On";
         }
 
         public sealed class SimulationSection
         {
             public int MillisecondsPerTenMinutes { get; set; } = 7000;
+
+            /// <summary>
+            /// Grace period (ms) after 02:00 before the server force-passes-out farmhands who never
+            /// went to bed, so an AFK menu cannot block the overnight rollover.
+            /// </summary>
+            public int PassoutGraceMilliseconds { get; set; } = 10000;
+
+            /// <summary>
+            /// After a forced passout, how long (ms) an unresponsive client may keep the server waiting
+            /// before it is disconnected; 0 disables the disconnect fallback.
+            /// </summary>
+            public int PassoutKickTimeoutMilliseconds { get; set; } = 15000;
+
+            /// <summary>
+            /// Seconds a lobby connection may stay connected without finishing PlayerIntroduction
+            /// before the server closes it; 0 disables the check.
+            /// </summary>
+            public int JoinTimeoutSeconds { get; set; } = 120;
+
+            /// <summary>
+            /// Seconds an authenticated player may send no packets at all before the server
+            /// disconnects them; 0 disables the check.
+            /// </summary>
+            public int PeerSilenceTimeoutSeconds { get; set; } = 120;
+
+            /// <summary>
+            /// Milliseconds of silence after which a reconnecting client may take over a farmhand
+            /// slot that a crashed session still holds; 0 disables the takeover.
+            /// </summary>
+            public int StaleSessionReclaimMilliseconds { get; set; } = 15000;
 
             /// <summary>
             /// When true, the <c>save</c> command returns after staging the snapshot in memory and
@@ -278,11 +357,93 @@ namespace ValleyRain
             /// <summary>Watch <c>plugins/*.vsp</c> and hot-reload changed packages automatically.</summary>
             public bool AutoReload { get; set; } = false;
 
+            /// <summary>
+            /// Load plugin packages from folders (<c>plugins/&lt;名字&gt;/plugin.json + *.dll</c>)
+            /// instead of forcing a <c>.vsp</c> pack, and watch those folders for rebuilds.
+            /// Intended for plugin development only.
+            /// </summary>
+            public bool DevelopmentMode { get; set; } = false;
+
+            /// <summary>
+            /// Reload packages that depend on a changed package as well, so a shared API
+            /// contract never keeps an outdated copy of its dependency.
+            /// </summary>
+            public bool CascadeReload { get; set; } = true;
+
+            /// <summary>
+            /// Automatically unload a plugin after <see cref="ErrorThreshold"/> errors inside
+            /// <see cref="ErrorWindowSeconds"/>. The plugin stays enabled in config.json and is
+            /// retried on the next server start.
+            /// </summary>
+            public bool AutoDisableOnError { get; set; } = true;
+
+            /// <summary>Sliding window for the error circuit breaker, in seconds.</summary>
+            public int ErrorWindowSeconds { get; set; } = 60;
+
+            /// <summary>Errors inside the window before a plugin is auto-disabled; 0 disables the breaker.</summary>
+            public int ErrorThreshold { get; set; } = 20;
+
+            /// <summary>Reject plugins whose package SHA-256 is not in the trusted list.</summary>
+            public bool RequireTrustedPackage { get; set; } = false;
+
+            /// <summary>When true every .vsp must ship a valid <c>&lt;包&gt;.vsp.sig</c>.</summary>
+            public bool RequireSignedPackages { get; set; } = false;
+
+            /// <summary>Public RSA key (XML) used to verify package signatures; relative to the server directory.</summary>
+            public string SigningPublicKey { get; set; } = "";
+
+            /// <summary>Trusted .vsp SHA-256 values (dashes/colons are ignored, case-insensitive).</summary>
+            public List<string> TrustedSha256 { get; set; } = new();
+
             /// <summary>Maximum plugin API commands per minute per plugin; 0 disables the limit.</summary>
             public int CommandsPerMinute { get; set; } = 0;
 
             /// <summary>Maximum plugin chat lines per minute per plugin; 0 disables the limit.</summary>
             public int ChatsPerMinute { get; set; } = 0;
+
+            /// <summary>
+            /// Collect per-plugin activity timings for <c>plugins profile</c>. Recording is a
+            /// dictionary lookup per event/command/task, so it can stay on outside benchmarks.
+            /// </summary>
+            public bool Profiling { get; set; } = true;
+
+            /// <summary>Activity slower than this (ms) counts as a slow call and keeps a stack sample.</summary>
+            public int SlowOperationMs { get; set; } = 50;
+
+            /// <summary>
+            /// Warn when the same activity accumulates slow calls faster than <see cref="SlowAlertCount"/>
+            /// per <see cref="SlowAlertWindowSeconds"/>. Requires <see cref="Profiling"/>.
+            /// </summary>
+            public bool SlowAlertEnabled { get; set; } = true;
+
+            /// <summary>Slow calls inside the window before one alert is logged; 0 falls back to 5.</summary>
+            public int SlowAlertCount { get; set; } = 5;
+
+            /// <summary>Sliding window (seconds) for the slow-call alert; the window doubles as cooldown.</summary>
+            public int SlowAlertWindowSeconds { get; set; } = 60;
+
+            /// <summary>
+            /// Enable per-plugin CPU/allocation soft quotas. Activities are summed per window and
+            /// compared against <see cref="CpuQuotaMsPerSecond"/> and
+            /// <see cref="AllocationQuotaMbPerMinute"/>; breaching only logs a warning unless
+            /// <see cref="QuotaAutoDisable"/> is on.
+            /// </summary>
+            public bool ResourceQuotaEnabled { get; set; } = false;
+
+            /// <summary>Average plugin activity milliseconds per wall-clock second; 0 disables the CPU quota.</summary>
+            public int CpuQuotaMsPerSecond { get; set; } = 400;
+
+            /// <summary>Allocated megabytes per minute inside plugin callbacks; 0 disables the memory quota.</summary>
+            public int AllocationQuotaMbPerMinute { get; set; } = 256;
+
+            /// <summary>Quota settlement window in seconds.</summary>
+            public int QuotaWindowSeconds { get; set; } = 60;
+
+            /// <summary>Consecutive over-quota windows before the optional fuse trips.</summary>
+            public int QuotaConsecutiveWindows { get; set; } = 3;
+
+            /// <summary>Unload a plugin after <see cref="QuotaConsecutiveWindows"/> over-quota windows.</summary>
+            public bool QuotaAutoDisable { get; set; } = false;
 
             /// <summary>Plugin root folder; relative paths resolve beside the executable.</summary>
             public string Directory { get; set; } = "plugins";
@@ -308,6 +469,78 @@ namespace ValleyRain
                     ? Path.GetFullPath(dir)
                     : Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, dir));
             }
+        }
+
+        /// <summary>
+        /// SMAPI mod support. The server loads standard <c>mods/&lt;Mod&gt;/manifest.json</c>
+        /// mods in-process; the network protocol stays unchanged, so vanilla clients can join.
+        /// </summary>
+        public sealed class SmapiSection
+        {
+            /// <summary>Set to false to skip SMAPI entirely and run the plain server.</summary>
+            public bool Enabled { get; set; } = true;
+
+            /// <summary>SMAPI mod root folder; relative paths resolve beside the executable.</summary>
+            public string Directory { get; set; } = "mods";
+
+            /// <summary>Log mod network traffic (reserved for the P2 mod-message bridge).</summary>
+            public bool LogNetworkTraffic { get; set; } = false;
+
+            /// <summary>Enable SMAPI's paranoid warnings for mods that may not be server-safe.</summary>
+            public bool ParanoidWarnings { get; set; } = false;
+
+            /// <summary>
+            /// Install SMAPI's content pipeline so <c>AssetRequested</c>/<c>AssetReady</c> work and
+            /// data-editing mods (e.g. ContentPatcher) apply before the world is created.
+            /// </summary>
+            public bool ContentPipeline { get; set; } = true;
+
+            public string ResolveModsRoot()
+            {
+                string dir = string.IsNullOrWhiteSpace(Directory) ? "mods" : Directory.Trim();
+                return Path.IsPathRooted(dir)
+                    ? Path.GetFullPath(dir)
+                    : Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, dir));
+            }
+        }
+
+        /// <summary>
+        /// SMAPI mod market: search and install mods from NexusMods / CurseForge, check updates
+        /// on a timer and keep one-click updates. API keys are optional; sources without a key
+        /// are simply hidden.
+        /// </summary>
+        public sealed class ModMarketSection
+        {
+            /// <summary>Enables the market endpoints and commands.</summary>
+            public bool Enabled { get; set; } = true;
+
+            /// <summary>NexusMods personal API key (free accounts can read metadata only).</summary>
+            public string NexusApiKey { get; set; } = "";
+
+            /// <summary>CurseForge for Studios API key.</summary>
+            public string CurseForgeApiKey { get; set; } = "";
+
+            /// <summary>Check installed mods for updates every N hours; 0 disables the timer.</summary>
+            public int UpdateCheckHours { get; set; } = 6;
+
+            /// <summary>Maximum download size for one mod archive.</summary>
+            public int MaxDownloadMB { get; set; } = 200;
+
+            /// <summary>Folder (relative to the mods root) receiving replaced/removed mod folders.</summary>
+            public string TrashDirectory { get; set; } = ".trash";
+
+            /// <summary>
+            /// Where the Forge catalogue comes from: <c>github</c>, <c>gitee</c> (prebuilt catalog.json,
+            /// no API key needed) or <c>official</c> (sync straight from the CurseForge API with a key).
+            /// </summary>
+            public string CatalogSource { get; set; } = "github";
+
+            /// <summary>Raw URL of <c>catalog.json</c> hosted on GitHub (default: this project's market branch).</summary>
+            public string CatalogGithubUrl { get; set; } =
+                "https://raw.githubusercontent.com/Server-Core-Mananger/ValleyRain-Server-Core/market/catalog.json";
+
+            /// <summary>Raw URL of <c>catalog.json</c> hosted on Gitee (optional mirror).</summary>
+            public string CatalogGiteeUrl { get; set; } = "";
         }
 
         public sealed class PathsSection

@@ -15,7 +15,7 @@
     <button class="nav-toggle" id="nav-toggle" aria-label="打开导航" aria-expanded="false">菜单</button>
     <a class="site-title" href="index.html">ValleyRain Wiki</a>
     <nav class="top-nav" aria-label="主导航">
-      <span class="version">v0.6.14-alpha</span>
+      <span class="version">v0.9.0-alpha</span>
       <a class="active" href="commands.html">命令</a>
       <a href="permissions.html">权限</a>
       <a href="plugins.html">插件 API</a>
@@ -199,6 +199,12 @@
                 <td>以服务器身份向所有玩家广播消息。</td>
                 <td><code>say &lt;message&gt;</code><span class="example">例：<code>/say 服务器将在 5 分钟后重启</code></span></td>
               </tr>
+              <tr data-perm="operator" data-search="announce hud bc 屏幕提示 广播 公告 原版客户端">
+                <td><span class="cmd-name"><code>announce</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>以屏幕上方的 HUD 提示广播（原版协议 21，聊天框关闭也能看到，不依赖模组）。别名 <code>hud</code>、<code>bc</code>。</td>
+                <td><code>announce &lt;message&gt;</code> / <code>announce @&lt;player&gt; &lt;message&gt;</code><span class="example">例：<code>/announce @Alice 请回到农场</code></span></td>
+              </tr>
               <tr data-perm="operator" data-search="kick 踢人 踢出 玩家">
                 <td><span class="cmd-name"><code>kick</code><span class="tag-new">新增</span></span></td>
                 <td><span class="perm perm-operator">管理员</span></td>
@@ -265,6 +271,72 @@
                 <td>查看或设置团队金币。不填数量时只显示当前金额。</td>
                 <td><code>money [amount]</code><span class="example">例：<code>/money 10000</code></span></td>
               </tr>
+              <tr data-perm="operator" data-search="buildperm 建筑权限 移动 农工">
+                <td><span class="cmd-name"><code>buildperm</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>查看或设置农工移动/涂装建筑的权限（<code>on</code> / <code>owned</code> / <code>off</code>），默认 <code>on</code>，改动立即同步给在线客户端。</td>
+                <td><code>buildperm [on|owned|off]</code><span class="example">例：<code>/buildperm owned</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="demolish buildings 拆除 建筑 农场">
+                <td><span class="cmd-name"><code>demolish</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>列出农场建筑，或按序号 / 坐标 / 名称在控制台安全拆除（主农舍、温室、最后出货箱/宠物碗、有动物或玩家在内的建筑会被拒绝）。别名 <code>buildings</code>。</td>
+                <td><code>demolish list</code> / <code>demolish #3</code> / <code>demolish 42,14</code><span class="example">例：<code>/demolish #5</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="savecheck savedoctor 存档 体检 检查">
+                <td><span class="cmd-name"><code>savecheck</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>只读体检当前世界存档：是否落盘、XML 可解析、根节点、农工位与小屋数量、备份数量。别名 <code>savedoctor</code>。</td>
+                <td><code>savecheck</code><span class="example">例：<code>/savecheck</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="weather 天气 晴 雨 雷雨 雪 大风 绿雨">
+                <td><span class="cmd-name"><code>weather</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>查看或修改天气，支持今天 / 明天，客户端的雨、闪电、雪会立即同步。</td>
+                <td><code>weather [today|tomorrow] &lt;sun|rain|storm|wind|snow|greenrain&gt;</code><span class="example">例：<code>/weather today storm</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="festival 节日 信息">
+                <td><span class="cmd-name"><code>festival</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>查看今天的节日名称、地点与起止时间。</td>
+                <td><code>festival info</code><span class="example">例：<code>/festival info</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="event 剧情 事件 结束">
+                <td><span class="cmd-name"><code>event</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>强制收尾当前卡住的剧情事件（客户端卡在剧情里时使用）。</td>
+                <td><code>event end</code><span class="example">例：<code>/event end</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="mail 邮件 寄信 信件">
+                <td><span class="cmd-name"><code>mail</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>给玩家寄一封邮件（次日送达，不含附件）。</td>
+                <td><code>mail &lt;player&gt; &lt;邮件ID&gt;</code><span class="example">例：<code>/mail Alice nightMarket</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="quest 任务 添加 移除 列表">
+                <td><span class="cmd-name"><code>quest</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>查看玩家任务列表，或添加 / 移除任务；玩家离线也能操作。</td>
+                <td><code>quest &lt;player&gt; &lt;add|remove&gt; &lt;任务ID&gt;</code> / <code>quest &lt;player&gt; list</code><span class="example">例：<code>/quest Alice add 9</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="achievement 成就 解锁">
+                <td><span class="cmd-name"><code>achievement</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>解锁玩家成就，<code>all</code> 表示全部解锁。别名 <code>achievements</code>。</td>
+                <td><code>achievement &lt;player&gt; &lt;成就ID|all&gt;</code><span class="example">例：<code>/achievement Alice all</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="animal animals 动物 牛 鸡 移除">
+                <td><span class="cmd-name"><code>animal</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>列出所有农场动物，或按序号移除一只。别名 <code>animals</code>。</td>
+                <td><code>animal [list|remove &lt;#序号&gt;]</code><span class="example">例：<code>/animal remove #2</code></span></td>
+              </tr>
+              <tr data-perm="operator" data-search="crop 作物 清除 清理">
+                <td><span class="cmd-name"><code>crop</code><span class="tag-new">新增</span></span></td>
+                <td><span class="perm perm-operator">管理员</span></td>
+                <td>清除指定地图（不填则全部）上的所有作物。</td>
+                <td><code>crop clear [地图名]</code><span class="example">例：<code>/crop clear Farm</code></span></td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -282,7 +354,7 @@
                 <td><span class="cmd-name"><code>plugins</code><span class="tag-new">新增</span></span></td>
                 <td><span class="perm perm-operator">管理员</span></td>
                 <td>列出、安装、更新、热重载、启停、配置、统计、诊断、搜索或删除 <code>.vsp</code> 插件。</td>
-                <td><code>plugins [list|install &lt;路径|URL|名字&gt;|update|reload|enable|disable|config|info|stats|perm|doctor|search|repo|delete]</code><span class="example">例：<code>/plugins doctor</code>、<code>/plugins perm grant Alice protection.claim</code></span></td>
+                <td><code>plugins [list|install &lt;路径|URL|名字&gt;|preview &lt;路径|URL&gt;|update|upgrade|check-updates|reload|enable|disable|config|info|stats|perm|deps|doctor|search|repo|history &lt;名字&gt;|rollback &lt;名字&gt; [#序号|版本]|delete]</code><span class="example">例：<code>/plugins preview ./Foo.vsp</code>、<code>/plugins rollback Foo</code></span></td>
               </tr>
               <tr data-perm="operator" data-search="rules 规则 条件 动作 重载 执行 json">
                 <td><span class="cmd-name"><code>rules</code><span class="tag-new">新增</span></span></td>
@@ -316,7 +388,7 @@
       <div class="empty-state" id="empty-state">没有匹配的命令。</div>
 
       <footer class="footer">
-        <span>ValleyRain v0.6.14-alpha</span>
+        <span>ValleyRain v0.9.0-alpha</span>
         <span>共 32 条命令</span>
       </footer>
     </main>

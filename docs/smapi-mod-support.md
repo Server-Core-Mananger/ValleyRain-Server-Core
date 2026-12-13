@@ -1,6 +1,6 @@
 # SMAPI Mod 支持：无头宿主技术方案
 
-> 目标版本：ValleyServer v3.1.1-valley + SMAPI 4.5.2 + Stardew Valley 1.6.15
+> 目标版本：ValleyRain v0.9.0-alpha（源自 ValleyServer 3.x）+ SMAPI 4.5.2 + Stardew Valley 1.6.15
 > 相关文档：[插件系统功能与 API](plugin-api.md)
 
 ---
@@ -18,7 +18,7 @@
 ### 非目标（本阶段）
 
 - 不实现客户端 GUI、贴图渲染、输入系统；纯客户端 Mod（UI、贴图替换）在服务端加载会失败并被隔离。
-- 不移除 ValleyServer 自有 `.vsp` 插件系统，两者并存（边界见 [plugin-api.md](plugin-api.md) 第 11 节）。
+- 不移除 ValleyRain 自有 `.vsp` 插件系统，两者并存（边界见 [plugin-api.md](plugin-api.md) 第 11 节）。
 - 不在服务端执行 Harmony 补丁的"游戏画面"相关目标；Harmony 本身可用，但补丁 UI/绘制方法没有意义。
 
 ---
@@ -27,7 +27,7 @@
 
 | 项目 | 结论 |
 | :--- | :--- |
-| 游戏程序集 | `src/ValleyServer/deps/Stardew Valley.dll` = **1.6.15.24356**；SMAPI 构建所用游戏 DLL 完全一致 |
+| 游戏程序集 | `src/ValleyRain/deps/Stardew Valley.dll` = **1.6.15.24356**；SMAPI 构建所用游戏 DLL 完全一致 |
 | SMAPI 版本 | tag `4.5.2`，commit `821167e`，程序集 `StardewModdingAPI 4.5.2.0` |
 | 目标框架 | SMAPI = `net6.0`，服务端 = `net8.0`，`net8.0` 进程可直接引用并运行 |
 | 构建结果 | `dotnet build` 0 错误，产物 `src/SMAPI/bin/Release/StardewModdingAPI.dll` |
@@ -47,7 +47,7 @@ dotnet build src/SMAPI/SMAPI.csproj -c Release `
 ## 3. 总体架构
 
 ```
-┌────────────────────────── ValleyServer 进程 ──────────────────────────┐
+┌────────────────────────── ValleyRain 进程 ──────────────────────────┐
 │                                                                       │
 │  Program.Run                                                          │
 │    ├─ ConfigLoader / SaveSelection / PluginHost.LoadAll                │
@@ -92,18 +92,18 @@ src/SMAPI-Fork/                  # 完整源码（tag 4.5.2 / 821167e）
   src/SMAPI/
   src/SMAPI.Toolkit/
 tools/build-smapi.ps1            # 一键构建 + 复制 DLL
-src/ValleyServer/deps/smapi/     # 构建产物（StardewModdingAPI.dll、SMAPI.Toolkit.dll）
+src/ValleyRain/deps/smapi/     # 构建产物（StardewModdingAPI.dll、SMAPI.Toolkit.dll）
 ```
 
 `tools/build-smapi.ps1` 职责：
 
 1. `dotnet build src/SMAPI-Fork/src/SMAPI/SMAPI.csproj -c Release -p:GamePath=<游戏目录> -p:CopyToGameFolder=false`
-2. 复制到 `src/ValleyServer/deps/`：
+2. 复制到 `src/ValleyRain/deps/`：
    - `StardewModdingAPI.dll`、`SMAPI.Toolkit.dll`、`SMAPI.Toolkit.CoreInterfaces.dll`
    - `0Harmony.dll`、`Pintail.dll`、`Newtonsoft.Json.dll`、`Mono.Cecil*.dll`、`MonoMod.Common.dll`
    - 不复制游戏 DLL（`Stardew Valley.dll`、`MonoGame.Framework.dll`、`xTile.dll`、`Lidgren.Network.dll`、`StardewValley.GameData.dll`）——统一用 `deps/` 里的版本，避免程序集身份冲突
 
-### 4.2 `ValleyServer.csproj`
+### 4.2 `ValleyRain.csproj`
 
 ```xml
 <Reference Include="StardewModdingAPI">
@@ -120,8 +120,8 @@ src/ValleyServer/deps/smapi/     # 构建产物（StardewModdingAPI.dll、SMAPI.
 
 | 文件 | 改动 | 原因 |
 | :--- | :--- | :--- |
-| `src/SMAPI/Properties/AssemblyInfo.cs` | 追加 `[assembly: InternalsVisibleTo("ValleyServer")]` | 宿主需要构造 `ModResolver`/`AssemblyLoader`/`ModRegistry`/各 Helper 等内部类型 |
-| `src/SMAPI.Toolkit/Properties/AssemblyInfo.cs` | 追加 `[assembly: InternalsVisibleTo("ValleyServer")]` | `ValidateManifests` 的 `Func<string, IFileLookup>` 参数与 `MinimalFileLookup` 都在 Toolkit 内部 |
+| `src/SMAPI/Properties/AssemblyInfo.cs` | 追加 `[assembly: InternalsVisibleTo("ValleyRain")]` | 宿主需要构造 `ModResolver`/`AssemblyLoader`/`ModRegistry`/各 Helper 等内部类型 |
+| `src/SMAPI.Toolkit/Properties/AssemblyInfo.cs` | 追加 `[assembly: InternalsVisibleTo("ValleyRain")]` | `ValidateManifests` 的 `Func<string, IFileLookup>` 参数与 `MinimalFileLookup` 都在 Toolkit 内部 |
 | `src/SMAPI/Framework/SMultiplayer.cs:532-535` | `GetScreenId(...)` 直接 `return null;` | 无 `SGameRunner.Instance`，分屏判定不适用 |
 | `src/SMAPI/Framework/ModHelpers/ModHelper.cs:85` | 输入状态由外部传入，宿主传 `() => new SInputState()` | 无硬件输入 |
 
@@ -134,10 +134,10 @@ src/ValleyServer/deps/smapi/     # 构建产物（StardewModdingAPI.dll、SMAPI.
 ### 5.1 新增文件
 
 ```
-src/ValleyServer/Smapi/SmapiModHost.cs            加载流水线、生命周期、事件派发、命令桥
-src/ValleyServer/Smapi/SmapiMonitor.cs            IMonitor → Log（分类 SMAPI:<ModId>）
-src/ValleyServer/Smapi/HeadlessContentHelpers.cs  IGameContentHelper / IModContentHelper / IContentPackHelper 桩
-src/ValleyServer/Smapi/SmapiCommandHelper.cs      ICommandHelper → ServerCommandRegistry 桥
+src/ValleyRain/Smapi/SmapiModHost.cs            加载流水线、生命周期、事件派发、命令桥
+src/ValleyRain/Smapi/SmapiMonitor.cs            IMonitor → Log（分类 SMAPI:<ModId>）
+src/ValleyRain/Smapi/HeadlessContentHelpers.cs  IGameContentHelper / IModContentHelper / IContentPackHelper 桩
+src/ValleyRain/Smapi/SmapiCommandHelper.cs      ICommandHelper → ServerCommandRegistry 桥
 samples/SmapiTestMod/                             验收用示例 Mod（事件/命令/配置/翻译）
 ```
 
@@ -378,20 +378,45 @@ ICommandHelper Add(string name, string documentation, Action<string, string[]> c
 
 ---
 
-## 8. 附录
+## 8. mod 市场（NexusMods / CurseForge）
 
-### 8.1 必须绕开的 SMAPI 成员
+服务端内置一个类似 MCSManager 的 mod 市场：Web 面板「SMAPI mod」页可直接搜索、安装、更新、删除，命令行对应 `mods search / install / update / remove / market`。
+
+- 面板体验：页面分「已安装 mod / mod 市场 / 运行状态」三个标签（与插件页一致）。市场标签内是紧凑横向卡片（缩略图 + 名称 / 作者 / 版本 / id / 下载量 + 两行简介 + 安装、页面按钮），每页 12 条可翻页，支持来源、仅未安装/仅已安装筛选与下载量/最近更新/名称排序；下载、安装、更新与目录同步进度在市场标签内常驻显示，另有一个右下角悬浮进度条，切到其他页面也能看到。
+- Forge 目录自动同步（免终端用户 Key）：仓库里的 `.github/workflows/forge-catalog.yml` 每 6 小时用 Secret `CURSEFORGE_API_KEY` 调用官方 API，抓前 1000 条热门 mod，生成 `catalog.json` 并提交到 **`market` 分支**；服务端从 GitHub / Gitee 两条线路拉取（面板可选线路，默认 GitHub 优先，失败自动回退），缓存到运行目录 `data/forge-cache.json`。发布包和终端用户都不需要任何 Key；也可切「官方 API」线路用自填 Key 直连。
+- 目录仓库一次性配置：① 在仓库 Settings → Secrets 添加 `CURSEFORGE_API_KEY`；② 把本次改动推到 `main`（含 workflow 与 `tools/forge-catalog/sync.mjs`）；③ 手动运行一次 `forge-catalog` workflow（或等 6 小时），它会自动更新 `market` 分支的 `catalog.json`；④ Gitee 可用镜像/导入该分支，把 `CatalogGiteeUrl` 填成 gitee raw 地址即可双线路。
+- 配置：`config.json → ModMarket`（`NexusApiKey`、`CurseForgeApiKey`、`UpdateCheckHours`、`MaxDownloadMB`、`TrashDirectory`、`CatalogSource`、`CatalogGithubUrl`、`CatalogGiteeUrl`），也可在 Web 面板保存。
+- 内置 Key：构建时可用 `-p:CurseForgeApiKey=…` / `-p:NexusApiKey=…`，或把 Key 放在项目下的 `curseforge.key` / `nexus.key`（均已加入 `.gitignore`）。Key 会作为程序集元数据打进发布包，用户开箱即用；**`config.json` 里填了自定义 Key 时优先使用自定义 Key**。
+- 安装流程：解析元数据 → 取最新文件 → 下载 zip → 安全解压（拒绝 `..` 越界）→ 读取 `manifest.json` → 尽力补装缺失的必需依赖（免 Key 时也能补装常见框架）→ 目标目录已存在则移入 `mods/.trash` → 结果落到 `mods/<Name>/` → 写入 `.market.json`（来源、modId、fileId、版本）。
+- 更新：按 `.market.json` 对比来源版本；`mods update all` 一键更新，旧版本保留在 `mods/.trash`。
+- 启停与回收站：**禁用会把 mod 目录移入 `mods/.trash`**（附 `.trashinfo.json` 标记，可在「回收站」卡片里还原），**删除是永久删除**（二次确认，不走回收站）；回收站卡片显示条目数与占用空间，支持单条还原/永久删除和一键清空。
+- 已安装列表：支持关键词筛选、全选与批量禁用（入回收站）/批量删除（永久）。
+- 一键重启：安装、更新、禁用、删除后，mod 页顶部会出现「立即重启」提示条，直接调用 `POST /api/server/action {action:restart}`。
+- 定时检查：每 `UpdateCheckHours` 小时检查一次，只写日志与面板提示，不自动下载。
+- 生效方式：安装、更新、启停、删除都需要**重启服务端**（SMAPI 在启动时加载程序集）。
+
+限制：
+
+- CurseForge 目录同步需要 API Key（免费账号可在 console.curseforge.com 申请）；**下载/安装本身仍然免 Key**：通过公共镜像 cfwidget 取文件列表、从 CurseForge CDN 直接下载。没有 Key 时市场列表为空，可用「按 ID 安装」或 `mods install CurseForge:<modId|页面链接>`。
+- CurseForge 会按 IP 限流，同步默认 6 小时一次、1000 条；频繁点「同步目录」可能返回 429。
+- Nexus 公共 API 没有关键词检索：只能浏览最近更新并按 mod id 安装（`mods install Nexus:<id>`），且**直链下载需要 Premium**。
+- CurseForge 作者可以关闭第三方下载（官方 API 返回空地址）。
+- 两种情况都会返回可读错误与 mod 页面链接，不会静默失败。
+
+## 9. 附录
+
+### 9.1 必须绕开的 SMAPI 成员
 
 | 成员 | 原因 |
 | :--- | :--- |
 | `SGameRunner` / `SGame` | 依赖 MonoGame `Game` 循环与窗口 |
-| `SCore.RunInteractively` / 控制台线程 | 与 ValleyServer 的命令行冲突 |
+| `SCore.RunInteractively` / 控制台线程 | 与 ValleyRain 的命令行冲突 |
 | `SChatBox` / `SDisplayDevice` | 需要绘制设备 |
 | `Game1.graphics` | 无图形上下文 |
 | `ModHelper` 的输入状态 | 无硬件输入 |
 | `SMultiplayer.GetScreenId` | 分屏概念不适用 |
 
-### 8.2 故障排查
+### 9.2 故障排查
 
 | 现象 | 可能原因 | 处理 |
 | :--- | :--- | :--- |
@@ -402,7 +427,7 @@ ICommandHelper Add(string name, string documentation, Action<string, string[]> c
 | 贴图相关 `NotSupportedException` | 纯客户端 Mod | 属预期；在服务端 `mods/` 中移除该 Mod 或用 `.` 前缀目录禁用 |
 | `Constants.GameVersion` 为空/NRE | 在 `HeadlessRuntime.Initialize` 之前初始化宿主 | 调整 `Program.cs` 调用顺序 |
 
-### 8.3 参考
+### 9.3 参考
 
 - SMAPI 4.5.2 源码：<https://github.com/Pathoschild/SMAPI/tree/4.5.2>
 - 关键类：`Framework/ModLoading/ModResolver.cs`、`AssemblyLoader.cs`、`Framework/ModRegistry.cs`、`Framework/Events/EventManager.cs`、`Framework/SCore.cs`（`:405-522`、`:1951-2038`、`:2187-2206`）

@@ -1,0 +1,10 @@
+{
+  "Name": "AdminProbe",
+  "Version": "1.0.0",
+  "Author": "ValleyRain",
+  "Description": "运营 API 自检：adminprobe 调用 IAdminService 并输出 ADMINPROBE PASS/FAIL，用于回归验证。",
+  "ApiVersion": 6,
+  "MinimumServerVersion": "0.9.0",
+  "EntryType": "AdminProbe.AdminProbe",
+  "Permissions": [ "chat", "players", "world", "commands" ]
+}

@@ -1,0 +1,13 @@
+{
+  "Name": "ServiceProviderPlugin",
+  "Version": "1.0.0",
+  "Author": "ValleyRain",
+  "Description": "跨插件类型化服务示例：实现 plugins/.shared 中的 IGreetingService 契约并注册。",
+  "EntryType": "ServiceProviderSample.GreetingProviderPlugin",
+  "ApiVersion": 6,
+  "MinimumServerVersion": "0.9.0",
+  "Dependencies": [],
+  "Permissions": [ "chat" ],
+  "UpdateUrl": "",
+  "Plugins": []
+}

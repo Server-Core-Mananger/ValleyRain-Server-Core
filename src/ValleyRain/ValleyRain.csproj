@@ -7,9 +7,31 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- ValleyRain server build: commands, permissions, host bot, plugins and TUI. -->
-    <Version>0.6.14</Version>
-    <InformationalVersion>0.6.14-alpha</InformationalVersion>
+    <Version>0.9.0</Version>
+    <InformationalVersion>0.9.0-alpha</InformationalVersion>
   </PropertyGroup>
+
+  <!--
+    Optional build-time API keys for the mod market. Inject with -p:CurseForgeApiKey=... or place the
+    key in curseforge.key / nexus.key beside this csproj (both files are gitignored). An empty value
+    keeps the feature off; a key saved in config.json always wins over the built-in one.
+  -->
+  <PropertyGroup>
+    <CurseForgeApiKey Condition="'$(CurseForgeApiKey)' == '' And Exists('$(MSBuildProjectDirectory)\curseforge.key')">$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\curseforge.key').Trim())</CurseForgeApiKey>
+    <NexusApiKey Condition="'$(NexusApiKey)' == '' And Exists('$(MSBuildProjectDirectory)\nexus.key')">$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\nexus.key').Trim())</NexusApiKey>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CurseForgeApiKey)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>CurseForgeApiKey</_Parameter1>
+      <_Parameter2>$(CurseForgeApiKey)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup Condition="'$(NexusApiKey)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>NexusApiKey</_Parameter1>
+      <_Parameter2>$(NexusApiKey)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
   <ItemGroup>
 
   <Content Include="Content\**\*.*" >
@@ -26,9 +48,24 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
   </ItemGroup>
-  <!-- Bundled Sakura frpc (Windows + Linux) so the tunnel works without downloading. -->
+  <!-- Bundled Sakura frpc (Windows only) so the tunnel works without downloading.
+       The executable itself is picked per RID below; everything else in frp/ (docs) ships as-is. -->
   <ItemGroup>
-    <Content Include="frp\**\*.*">
+    <Content Include="frp\**\*.*" Exclude="frp\frpc.exe;frp\frpc.arm64.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != 'win-arm64'">
+    <Content Include="frp\frpc.exe">
+      <Link>frp\frpc.exe</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-arm64'">
+    <Content Include="frp\frpc.arm64.exe">
+      <Link>frp\frpc.exe</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
@@ -56,6 +93,41 @@
     <Reference Include="Stardew Valley">
       <HintPath>deps\Stardew Valley.dll</HintPath>
     </Reference>
+    <!-- SMAPI 4.5.2, built from SMAPI/ with InternalsVisibleTo("ValleyRain") so the headless
+         host can assemble IModHelper instances and drive the mod lifecycle. -->
+    <Reference Include="StardewModdingAPI">
+      <HintPath>deps\smapi\StardewModdingAPI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SMAPI.Toolkit">
+      <HintPath>deps\smapi\SMAPI.Toolkit.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SMAPI.Toolkit.CoreInterfaces">
+      <HintPath>deps\smapi\SMAPI.Toolkit.CoreInterfaces.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>deps\smapi\Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- SMAPI runtime assemblies: copied beside the executable, never as references of the game DLLs.
+       libSkiaSharp is a native library, so it's picked per RID below instead of by this glob. -->
+  <ItemGroup>
+    <None Include="deps\smapi\*.dll" Exclude="deps\smapi\libSkiaSharp.dll">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != 'win-arm64'">
+    <None Include="deps\smapi\libSkiaSharp.dll">
+      <Link>libSkiaSharp.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
   </ItemGroup>
 
   <!--
@@ -66,17 +138,86 @@
   -->
   <ItemGroup>
     <None Include="deps\*.dll"
-          Exclude="deps\Lidgren.Network.dll;deps\MonoGame.Framework.dll;deps\xTile.dll;deps\StardewValley.GameData.dll;deps\Stardew Valley.dll">
-      <Link>%(Filename)%(Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </None>
-    <None Include="deps\*.so;deps\*.so.*">
+          Exclude="deps\Lidgren.Network.dll;deps\MonoGame.Framework.dll;deps\xTile.dll;deps\StardewValley.GameData.dll;deps\Stardew Valley.dll;deps\liblwjgl_lz4.dll;deps\liblwjgl_lz4.arm64.dll">
       <Link>%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
   </ItemGroup>
 
+  <!-- liblwjgl_lz4 is a native library, so the shipped file must match the target CPU.
+       Both builds expose it under the same name because Stardew Valley P/Invokes "liblwjgl_lz4". -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != 'win-arm64'">
+    <None Include="deps\liblwjgl_lz4.dll">
+      <Link>liblwjgl_lz4.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-arm64'">
+    <None Include="deps\liblwjgl_lz4.arm64.dll">
+      <Link>liblwjgl_lz4.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+  <!--
+    Stardew Valley.dll is IL-only but its PE header is stamped x64, and the .NET host refuses
+    to load an assembly whose machine does not match the process architecture. For the ARM64
+    publish (and only there) rewrite that field to ARM64 in the output copy; the repository
+    copy under deps/ stays untouched.
+  -->
+  <UsingTask TaskName="PatchPeMachine" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Files ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <FromMachine ParameterType="System.Int32" Required="true" />
+      <ToMachine ParameterType="System.Int32" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        foreach (var item in Files)
+        {
+            string path = item.GetMetadata("FullPath");
+            if (!File.Exists(path))
+            {
+                Log.LogMessage(MessageImportance.High, "PE machine patch skipped (missing): " + path);
+                continue;
+            }
+
+            byte[] bytes = File.ReadAllBytes(path);
+            int peOffset = BitConverter.ToInt32(bytes, 0x3C);
+            if (BitConverter.ToUInt32(bytes, peOffset) != 0x00004550)
+            {
+                Log.LogWarning("PE machine patch skipped (not a PE image): " + path);
+                continue;
+            }
+
+            int machine = BitConverter.ToUInt16(bytes, peOffset + 4);
+            if (machine != FromMachine)
+            {
+                Log.LogMessage(MessageImportance.High,
+                    "PE machine patch skipped (" + Path.GetFileName(path) + " is 0x" + machine.ToString("X4") + ")");
+                continue;
+            }
+
+            bytes[peOffset + 4] = (byte)(ToMachine & 0xFF);
+            bytes[peOffset + 5] = (byte)((ToMachine >> 8) & 0xFF);
+            File.WriteAllBytes(path, bytes);
+            Log.LogMessage(MessageImportance.High,
+                "PE machine patch " + Path.GetFileName(path) + ": 0x" + FromMachine.ToString("X4") +
+                " -> 0x" + ToMachine.ToString("X4"));
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="PatchArm64GameAssembly" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' == 'win-arm64'">
+    <PatchPeMachine Files="$(PublishDir)Stardew Valley.dll" FromMachine="34404" ToMachine="43620" />
+  </Target>
+
 </Project>
+
+
 

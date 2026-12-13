@@ -32,7 +32,7 @@ ValleyRain 插件是**只运行在服务端进程内的扩展**，可以读取�
 | 能力 | 插件可以做什么 | 典型效果 |
 | :--- | :--- | :--- |
 | 生命周期 | `OnLoad / OnEnable / OnDisable / OnUnload`，观察其他插件启停 | 初始化资源、启停时保存状态、插件联动 |
-| 事件 | 32 个服务端事件，支持优先级、取消与 `ignoreCancelled` | 拦截聊天/命令、监听加入/离开、任务完成、机器就绪、开箱等 |
+| 事件 | 34 个服务端事件，支持优先级、取消与 `ignoreCancelled` | 拦截聊天/命令、监听加入/离开、任务完成、机器就绪、开箱等 |
 | 命令 | 注册命令、别名、权限节点、冷却、参数 | `/register`、`/claim`、`/lock`、`/kit`、`/shop` |
 | 权限 | 插件级能力 + 玩家权限节点、授权/撤销 | 只有指定玩家能使用领地管理命令 |
 | 玩家 | 位置、生命/体力、Buff、装备、背包、金币、传送、踢人、邮件 | 登录冻结、状态面板、传送、发奖励、清背包 |
@@ -112,7 +112,7 @@ ValleyRain 插件是**只运行在服务端进程内的扩展**，可以读取�
 - **自动公告**：每 10 分钟轮播公告、活动提醒。
 - **活动开关**：统一启用/停用活动、商店、PVP 区域。
 - **审计与诊断**：`plugins doctor`、`plugins stats`、`PluginAudit` 日志。
-- **在线更新**：`plugins install/update/check-updates`、仓库索引、SHA-256 校验。
+- **在线更新**：`plugins install/update/upgrade/check-updates`、仓库索引（详情/安装/更新）、SHA-256 校验。
 
 ### 4.3 世界与时间
 
@@ -199,6 +199,26 @@ ValleyRain 插件是**只运行在服务端进程内的扩展**，可以读取�
 
 示例见 `samples/rules/example.json`。
 
+### 4.12 API v5：数据、实体与内容
+
+- **启动期数据补丁**：在世界创建前修改物品、作物、建筑、NPC、商店、特殊订单等 22 类数据表。
+- **ModData**：给玩家、地点、地图对象、建筑、背包物品打持久化标记。
+- **按世界存档数据**：每个插件在每个世界拥有独立 JSON 数据。
+- **怪物与订单**：查询/伤害/生成怪物；查询/开始/完成特殊订单。
+- **商店与注册表**：只读商店库存；枚举已加载插件并获取跨插件 API。
+- **深度农场/世界**：果树、动物改名/出售/产物、建筑移动、地图对象与地形要素。
+- **Web 扩展**：插件面板、动作、自动刷新、嵌入 CSS/JS/图片与配置 Schema。
+
+### 4.13 API v6：高级接口层
+
+- **统一实体视图**：`context.Advanced.Entities` 查询玩家、NPC、怪物与动物。
+- **容器内容读写**：`context.Advanced.Containers` 查询/写入/清空箱子槽位，创建箱子。
+- **网络服务**：`context.Advanced.Network` 查看连接、延迟、带宽，发送私聊/广播/踢人。
+- **多文件配置**：`context.Advanced.Config` 管理 `config/*.json`。
+- **低层钩子**：`context.Advanced.Hooks` 的 `OnTick`、`OnPacketReceived` 与自定义事件。
+- **能力协商**：`context.Compatibility` 的 `ApiVersion`、`Supports`、`Require`。
+- **事件增强**：`SubscribeOnce<T>`、`Publish<T>` 与 `PacketReceived`。
+
 ---
 
 ## 5. 能力与 API 对照
@@ -215,6 +235,13 @@ ValleyRain 插件是**只运行在服务端进程内的扩展**，可以读取�
 | 动物/机器 | `IFarmService.Animals/PetAnimal/SetMachineOutput` |
 | 礼物助手 | `INpcService.Find/GetGiftTaste` |
 | 任务线 | `IQuestService.Add/Complete/ForPlayer` |
+| 数据补丁 | `IPluginDataPatcher`、`context.Data`、`content` |
+| 实体标记 | `context.ModData` |
+| 每档数据 | `context.SaveData` |
+| 怪物管理 | `context.Monsters` |
+| 特殊订单 | `context.SpecialOrders` |
+| 商店查询 | `context.Shops` |
+| 跨插件 API | `context.ModRegistry.GetApi<T>`、`IPluginApiProvider` |
 | 配方解锁 | `IRecipeService.Learn/All/Known` |
 | 物品图鉴 | `IItemService.Search/Describe` |
 | 锁箱 | `IContainerLockService`、`ContainerOpenAttempt` |
@@ -264,7 +291,7 @@ ValleyRain 插件是**只运行在服务端进程内的扩展**，可以读取�
 
 已验证环境：
 
-- ValleyRain `0.6.14-alpha`，`Release` 构建
+- ValleyRain `0.9.0-alpha`，`Release` 构建
 - 新世界服务端 + 3 个 `ValleyClient` 无头客户端
 - `CapabilityProbe` 核心自检：**20 项 PASS，0 项 FAIL**
 - `CapabilityProbe` 保护集成：**10 项 PASS，0 项 FAIL**

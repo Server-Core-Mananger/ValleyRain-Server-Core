@@ -22,8 +22,14 @@ const fmtBytes = (bytes) => {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 };
 
-const fmtDuration = (seconds) => {
-  let s = Math.max(0, Math.floor(Number(seconds) || 0));
+const fmtCompact = (value) => {
+  const n = Number(value) || 0;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return String(n);
+};
+
+const fmtDuration = (seconds) => {  let s = Math.max(0, Math.floor(Number(seconds) || 0));
   const d = Math.floor(s / 86400); s -= d * 86400;
   const h = Math.floor(s / 3600); s -= h * 3600;
   const m = Math.floor(s / 60); s -= m * 60;
@@ -76,6 +82,14 @@ const S = {
   logTimer: null,
   logSource: '',
   logFilePath: '',
+  historyTimer: null,
+  updateResult: null,
+  extensionPanels: [],
+  extensionIndex: 0,
+  extensionTimer: 0,
+  pluginsTab: 'list',
+  pendingPanelPlugin: '',
+  modsTab: 'installed',
   busy: false
 };
 
@@ -290,7 +304,8 @@ function setConnection(ok) {
 }
 
 const PAGE_LABELS = {
-  dashboard: '概览', console: '控制台', logs: '日志', plugins: '插件', manage: '服务器管理', settings: '设置'
+  dashboard: '概览', console: '控制台', logs: '日志', plugins: '插件', mods: 'SMAPI mod',
+  manage: '服务器管理', settings: '设置'
 };
 
 function go(page) {
@@ -298,6 +313,8 @@ function go(page) {
   S.page = page;
   S.configQuery = '';
   stopLogPolling();
+  stopHistoryPolling();
+  stopExtensionTimer();
 
   $$('.nav-item').forEach((btn) => btn.classList.toggle('active', btn.dataset.page === page));
   setText('#crumb-page', PAGE_LABELS[page]);
@@ -346,7 +363,7 @@ const SETTINGS_TABS = [
 
 const SETTINGS_GROUPS = {
   network: ['网络', '远程控制'],
-  diagnostics: ['诊断', '更新'],
+  diagnostics: ['诊断', '更新', '维护'],
   interface: ['界面与日志'],
   plugins: ['插件配置'],
   access: ['访问控制', '备份']
@@ -433,18 +450,141 @@ function renderSettingsPanel() {
 function viewDiagnostics(panel) {
   panel.innerHTML = `
     <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><span class="card-title">配置导入导出</span><span class="card-sub">导出会脱敏 Token / 访问密钥</span></div>
+      <div class="row-inline">
+        <button class="btn" id="cfg-export">导出配置</button>
+        <button class="btn" id="cfg-import">导入配置</button>
+        <button class="btn danger" id="cfg-reset">恢复默认</button>
+        <input type="file" id="cfg-file" accept=".json,application/json" hidden>
+      </div>
+      <div class="hint" id="cfg-hint">导入前会自动备份当前 config.json。</div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-head"><span class="card-title">磁盘占用</span><span class="card-sub" id="storage-free">—</span></div>
+      <div id="storage-list" class="mini-list"><div class="empty">载入中…</div></div>
+      <div class="row-inline" style="margin-top:10px">
+        <button class="btn" id="storage-logs">清理 30 天前日志</button>
+        <button class="btn" id="storage-backups">清理 30 天前备份</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
       <div class="card-head"><span class="card-title">版本更新</span><span class="card-sub" id="update-current">—</span></div>
       <div class="hint" id="update-body">载入中…</div>
       <div class="row-inline" style="margin-top:12px">
         <button class="btn primary" id="update-check">检查更新</button>
+        <button class="btn" id="update-download" hidden>下载更新包</button>
         <a class="btn" id="update-link" hidden target="_blank" rel="noreferrer">下载页面</a>
       </div>
     </div>
     <div id="update-config"></div>`;
 
   $('#update-check').addEventListener('click', (event) => checkUpdate(event.currentTarget));
+  $('#update-download').addEventListener('click', (event) => downloadUpdate(event.currentTarget));
+  $('#cfg-export').addEventListener('click', () => exportConfig());
+  $('#cfg-import').addEventListener('click', () => $('#cfg-file').click());
+  $('#cfg-file').addEventListener('change', (event) => importConfig(event));
+  $('#cfg-reset').addEventListener('click', () => resetConfig());
+  $('#storage-logs').addEventListener('click', (event) => cleanupStorage('logs', event.currentTarget));
+  $('#storage-backups').addEventListener('click', (event) => cleanupStorage('backups', event.currentTarget));
+
   loadUpdateStatus();
-  renderConfigStack($('#update-config'), ['诊断', '更新']);
+  loadStorage();
+  renderConfigStack($('#update-config'), ['诊断', '更新', '维护']);
+}
+
+async function exportConfig() {
+  try {
+    const data = await api('/api/config/export');
+    saveBlob(new Blob([data.json], { type: 'application/json' }), 'valleyrain-config.json');
+    toast('配置已导出', 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function importConfig(event) {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+
+  const text = await file.text();
+  const ok = await dialog({
+    title: '导入配置',
+    body: `将用 <b>${esc(file.name)}</b> 覆盖当前 config.json，并自动备份旧配置。确定继续吗？`,
+    confirm: '导入',
+    danger: true
+  });
+  if (!ok) return;
+
+  try {
+    const result = await api('/api/config/import', { method: 'POST', body: { json: text }, timeout: 40000 });
+    toast(result.message || (result.ok ? '导入完成' : '导入失败'), result.ok ? 'success' : 'error', 6000);
+    if (result.ok) {
+      S.config = null;
+      await refreshOverview();
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function resetConfig() {
+  const ok = await dialog({
+    title: '恢复默认配置',
+    body: '将把 config.json 恢复为内置默认值，并自动备份当前配置。确定继续吗？',
+    confirm: '恢复默认',
+    danger: true
+  });
+  if (!ok) return;
+
+  try {
+    const result = await api('/api/config/reset', { method: 'POST', body: {}, timeout: 40000 });
+    toast(result.message || (result.ok ? '已恢复默认' : '操作失败'), result.ok ? 'success' : 'error', 6000);
+    if (result.ok) {
+      S.config = null;
+      await refreshOverview();
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function loadStorage() {
+  const list = $('#storage-list');
+  if (!list) return;
+  try {
+    const data = await api('/api/storage');
+    setText('#storage-free', `磁盘可用：${data.freeText}`);
+    list.innerHTML = (data.folders || []).map((folder) => `
+      <div class="setting">
+        <div class="setting-main">
+          <div class="setting-label">${esc(folder.name)}</div>
+          <div class="setting-hint">${esc(folder.path)}</div>
+        </div>
+        <div class="setting-control"><span class="mono">${esc(folder.sizeText)}</span><span class="muted">${folder.files} 个文件</span></div>
+      </div>`).join('');
+  } catch (error) {
+    list.innerHTML = `<div class="empty">读取失败：${esc(error.message)}</div>`;
+  }
+}
+
+async function cleanupStorage(target, button) {
+  setBusy(button, true);
+  try {
+    const result = await api('/api/storage/cleanup', {
+      method: 'POST',
+      body: { target, days: 30 },
+      timeout: 60000
+    });
+    toast(result.message || result.error || '清理完成', result.ok ? 'success' : 'error', 6000);
+    await loadStorage();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
 }
 
 async function loadUpdateStatus() {
@@ -461,10 +601,13 @@ function renderUpdate(data) {
 
   const body = $('#update-body');
   const link = $('#update-link');
+  const download = $('#update-download');
   if (!body) return;
+  S.updateResult = data.result || null;
 
   if (data.checking) {
     body.textContent = '正在检查更新…';
+    if (download) download.hidden = true;
     return;
   }
 
@@ -474,24 +617,47 @@ function renderUpdate(data) {
       ? '尚未检查过版本。'
       : '更新检查未启用（需在下方配置 Update.Enabled 与 Update.Repository）。';
     if (link) link.hidden = true;
+    if (download) download.hidden = true;
     return;
   }
 
   if (result.error) {
     body.textContent = `检查失败：${result.error}`;
     if (link) link.hidden = true;
+    if (download) download.hidden = true;
     return;
   }
 
   if (result.updateAvailable) {
-    body.textContent = `发现新版本 ${result.latestVersion}（来源 ${result.source}）。`;
+    const asset = result.assetName
+      ? ` 构建产物：${result.assetName}${result.assetSize ? `（${fmtBytes(result.assetSize)}）` : ''}。`
+      : '';
+    body.textContent = `发现新版本 ${result.latestVersion}（来源 ${result.source}）。${asset}`;
     if (link && result.url) {
       link.href = result.url;
       link.hidden = false;
     }
+    if (download) download.hidden = !result.assetName;
   } else {
     body.textContent = `已是最新版本 ${result.currentVersion}。`;
     if (link) link.hidden = true;
+    if (download) download.hidden = true;
+  }
+}
+
+async function downloadUpdate(button) {
+  setBusy(button, true);
+  try {
+    const result = await api('/api/update/download', {
+      method: 'POST',
+      body: { name: S.updateResult?.assetName || '' },
+      timeout: 660000
+    });
+    toast(result.message || (result.ok ? '已下载' : '下载失败'), result.ok ? 'success' : 'error', 8000);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
   }
 }
 
@@ -676,6 +842,8 @@ function viewDashboard(root) {
         <button class="btn" id="dash-refresh">刷新</button>
         <button class="btn" id="dash-save">保存世界</button>
         <button class="btn primary" id="dash-sleep">结束今天</button>
+        <button class="btn" id="dash-restart">重启服务端</button>
+        <button class="btn danger" id="dash-stop">停止服务端</button>
       </div>
     </div>
 
@@ -688,6 +856,16 @@ function viewDashboard(root) {
       ${statCard('版本', 'st-version', 'st-version-u', 'st-version-f')}
     </div>
 
+    <div class="card" style="margin-top:14px">
+      <div class="card-head"><span class="card-title">趋势</span><span class="card-sub">最近 1 小时 · 每 10 秒采样</span></div>
+      <div class="grid cols-2">
+        <div><div class="stat-label">在线玩家</div><div class="spark" id="hist-players">—</div></div>
+        <div><div class="stat-label">平均 Tick（ms）</div><div class="spark" id="hist-tick">—</div></div>
+        <div><div class="stat-label">内存（MB）</div><div class="spark" id="hist-memory">—</div></div>
+        <div><div class="stat-label">网络（KB/s）</div><div class="spark" id="hist-net">—</div></div>
+      </div>
+    </div>
+
     <div class="grid cols-2" style="margin-top:14px">
       <div class="card">
         <div class="card-head"><span class="card-title">世界</span><button class="btn sm ghost" id="dash-world">世界页</button></div>
@@ -696,6 +874,7 @@ function viewDashboard(root) {
           <dt>日期</dt><dd id="w-calendar">—</dd>
           <dt>季节 / 天数</dt><dd id="w-season">—</dd>
           <dt>时间</dt><dd id="w-time">—</dd>
+          <dt>下次维护</dt><dd id="w-maintenance">—</dd>
           <dt>慢 tick</dt><dd id="w-slow">—</dd>
         </dl>
       </div>
@@ -719,6 +898,14 @@ function viewDashboard(root) {
         <div class="card-head"><span class="card-title">樱花 FRP</span><button class="btn sm ghost" id="dash-frp-btn">打开</button></div>
         <div id="dash-frp"></div>
       </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-head"><span class="card-title">服务器广播</span><span class="card-sub">以服务器身份发送到游戏内聊天</span></div>
+      <form class="row-inline" id="dash-broadcast">
+        <input class="input" id="dash-broadcast-input" placeholder="输入要广播的内容">
+        <button class="btn primary" type="submit">发送</button>
+      </form>
     </div>`;
 
   $('#dash-refresh').addEventListener('click', async (event) => {
@@ -744,8 +931,106 @@ function viewDashboard(root) {
   $('#dash-players-btn').addEventListener('click', () => openManageTab('players'));
   $('#dash-frp-btn').addEventListener('click', () => openSettingsTab('frp'));
 
+  $('#dash-restart').addEventListener('click', async (event) => {
+    const ok = await dialog({
+      title: '重启服务端',
+      body: '将保存世界并重启服务端。无 Watchdog 时会自动拉起新进程。确定继续吗？',
+      confirm: '重启',
+      danger: true
+    });
+    if (ok) serverAction('restart', event.currentTarget);
+  });
+
+  $('#dash-stop').addEventListener('click', async (event) => {
+    const ok = await dialog({
+      title: '停止服务端',
+      body: '将保存世界、断开玩家并关闭服务端。确定继续吗？',
+      confirm: '停止',
+      danger: true
+    });
+    if (ok) serverAction('stop', event.currentTarget);
+  });
+
+  $('#dash-broadcast').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const input = $('#dash-broadcast-input');
+    const message = input.value.trim();
+    if (!message) return;
+    try {
+      await commandAndToast(`say ${message.replace(/["\\]/g, '')}`);
+      input.value = '';
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
   if (S.overview) updateDashboard(S.overview);
   else refreshOverview();
+
+  loadHistory();
+  stopHistoryPolling();
+  S.historyTimer = setInterval(() => {
+    if (!document.hidden && S.page === 'dashboard') loadHistory();
+  }, 10000);
+}
+
+function stopHistoryPolling() {
+  if (S.historyTimer) clearInterval(S.historyTimer);
+  S.historyTimer = null;
+}
+
+async function loadHistory() {
+  try {
+    const data = await api('/api/metrics/history', { timeout: 15000 });
+    const samples = data.samples || [];
+    const players = samples.map((s) => s.players);
+    const ticks = samples.map((s) => s.tickMs);
+    const memory = samples.map((s) => s.memoryMB);
+    const net = samples.map((s) => (s.sentKBps || 0) + (s.recvKBps || 0));
+
+    const plot = (id, values, color) => {
+      const node = $(`#${id}`);
+      if (!node) return;
+      node.innerHTML = values.length > 1
+        ? sparkline(values, color)
+        : '<span class="muted">采样中…</span>';
+    };
+    plot('hist-players', players, 'var(--ok)');
+    plot('hist-tick', ticks, 'var(--warn)');
+    plot('hist-memory', memory, 'var(--accent)');
+    plot('hist-net', net, 'var(--danger)');
+  } catch {
+    // History is best-effort; live stats still update.
+  }
+}
+
+function sparkline(values, color) {
+  const width = 320;
+  const height = 52;
+  const nums = values.map((value) => Number(value) || 0);
+  const max = Math.max(...nums);
+  const min = Math.min(...nums);
+  const span = max - min || 1;
+  const points = nums.map((value, index) => {
+    const x = (index / Math.max(1, nums.length - 1)) * width;
+    const y = height - 4 - ((value - min) / span) * (height - 8);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="趋势图">
+    <polyline points="${points}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+  </svg>`;
+}
+
+async function serverAction(action, button) {
+  setBusy(button, true);
+  try {
+    const result = await api('/api/server/action', { method: 'POST', body: { action }, timeout: 15000 });
+    toast(result.message || result.error || '操作已提交', result.ok ? 'success' : 'error', 5000);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
 }
 
 function updateDashboard(data) {
@@ -776,7 +1061,8 @@ function updateDashboard(data) {
   setText('#w-world', data.world || '（尚未载入）');
   setText('#w-calendar', data.calendar);
   setText('#w-season', `${data.season} · 第 ${data.day} 天 · Y${data.year}`);
-  setText('#w-time', String(data.timeOfDay).padStart(4, '0'));
+  setText('#w-time', String(data.timeOfDay).padStart(4, '0') + (data.timePaused ? '（已暂停）' : ''));
+  setText('#w-maintenance', data.maintenance?.enabled ? (data.maintenance.nextRestart || '已启用') : '未启用');
   setText('#w-slow', `${data.slowTickCount} 次`);
 
   setText('#net-speed', `${fmtNum((data.net.sentKBps || 0) + (data.net.recvKBps || 0), 1)} KB/s`);
@@ -869,6 +1155,10 @@ function updatePlayersTable(players) {
       <td>
         <div class="actions">
           <button class="btn sm" data-action="heal" data-name="${esc(p.name)}">治疗</button>
+          <button class="btn sm" data-action="op" data-name="${esc(p.name)}" data-isop="${p.isOp ? '1' : '0'}">${p.isOp ? '取消OP' : 'OP'}</button>
+          <button class="btn sm" data-action="give" data-name="${esc(p.name)}">物品</button>
+          <button class="btn sm" data-action="tp" data-name="${esc(p.name)}">传送</button>
+          <button class="btn sm" data-action="pm" data-name="${esc(p.name)}">私聊</button>
           <button class="btn sm" data-action="mute" data-name="${esc(p.name)}">禁言</button>
           <button class="btn sm" data-action="kick" data-name="${esc(p.name)}">踢出</button>
           <button class="btn sm danger" data-action="ban" data-name="${esc(p.name)}">封禁</button>
@@ -883,6 +1173,86 @@ function safeName(name) {
 
 async function playerAction(action, name, button) {
   if (!name) return;
+  const safe = safeName(name);
+  let giveItem = '';
+  let giveCount = 1;
+  let tpTarget = '';
+  let pmText = '';
+
+  if (action === 'op') {
+    const isOp = button?.dataset.isop === '1';
+    setBusy(button, true);
+    try {
+      await commandAndToast(`${isOp ? 'deop' : 'op'} "${safe}"`);
+      await refreshOverview();
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      setBusy(button, false);
+    }
+    return;
+  }
+
+  if (action === 'give') {
+    const promise = dialog({
+      title: `给予物品：${name}`,
+      body: `<div class="stack">
+        <input class="input" id="give-item" placeholder="物品 ID，例如 (O)388">
+        <input class="input" id="give-count" type="number" min="1" value="1" placeholder="数量">
+      </div>`,
+      confirm: '给予'
+    });
+    const itemInput = $('#give-item');
+    const countInput = $('#give-count');
+    if (itemInput) {
+      giveItem = itemInput.value.trim();
+      itemInput.addEventListener('input', () => { giveItem = itemInput.value.trim(); });
+      itemInput.focus();
+    }
+    if (countInput) {
+      giveCount = Number(countInput.value || 1);
+      countInput.addEventListener('input', () => { giveCount = Number(countInput.value || 1); });
+    }
+    if (!(await promise)) return;
+    if (!giveItem) { toast('请填写物品 ID', 'warn'); return; }
+  }
+
+  if (action === 'tp') {
+    const promise = dialog({
+      title: `传送：${name}`,
+      body: `<div class="stack">
+        <input class="input" id="tp-target" placeholder="目标玩家名">
+        <div class="hint">输入在线玩家名，把 ${esc(name)} 传送到对方身边。</div>
+      </div>`,
+      confirm: '传送'
+    });
+    const targetInput = $('#tp-target');
+    if (targetInput) {
+      tpTarget = targetInput.value.trim();
+      targetInput.addEventListener('input', () => { tpTarget = targetInput.value.trim(); });
+      targetInput.focus();
+    }
+    if (!(await promise)) return;
+    if (!tpTarget) { toast('请填写目标玩家', 'warn'); return; }
+  }
+
+  if (action === 'pm') {
+    const promise = dialog({
+      title: `私聊：${name}`,
+      body: `<div class="stack">
+        <input class="input" id="pm-text" placeholder="要发送的内容">
+      </div>`,
+      confirm: '发送'
+    });
+    const textInput = $('#pm-text');
+    if (textInput) {
+      pmText = textInput.value.trim();
+      textInput.addEventListener('input', () => { pmText = textInput.value.trim(); });
+      textInput.focus();
+    }
+    if (!(await promise)) return;
+    if (!pmText) { toast('请输入消息内容', 'warn'); return; }
+  }
 
   if (action === 'kick' || action === 'ban') {
     const isBan = action === 'ban';
@@ -907,6 +1277,12 @@ async function playerAction(action, name, button) {
       S.access = result.access;
     } else if (action === 'heal') {
       await commandAndToast(`heal "${safeName(name)}"`);
+    } else if (action === 'give') {
+      await commandAndToast(`give "${safeName(name)}" ${giveItem.replace(/\s/g, '')} ${Math.max(1, giveCount || 1)}`);
+    } else if (action === 'tp') {
+      await commandAndToast(`tp "${safeName(name)}" "${safeName(tpTarget)}"`);
+    } else if (action === 'pm') {
+      await commandAndToast(`msg "${safeName(name)}" ${pmText.replace(/["\\]/g, '')}`);
     } else if (action === 'kick') {
       await commandAndToast(`kick "${safeName(name)}"`);
     } else if (action === 'ban') {
@@ -950,6 +1326,15 @@ function viewAccess(root, embedded = false) {
     <div class="card" style="margin-top:14px">
       <div class="card-head"><div><div class="card-title">封禁名单</div><div class="card-sub">按 IP 封禁；解除需输入 IP</div></div></div>
       <div class="list" id="ban-list"><div class="empty">载入中…</div></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-head"><div><div class="card-title">管理员（OP）</div><div class="card-sub">拥有游戏内管理命令权限</div></div></div>
+      <div class="row-inline">
+        <input class="input" id="op-input" placeholder="在线玩家名或已绑定 ID">
+        <button class="btn primary" id="op-add">添加</button>
+      </div>
+      <div class="list" id="op-list"><div class="empty">载入中…</div></div>
     </div>`;
 
   $('#access-refresh').addEventListener('click', (event) => loadAccess(event.currentTarget));
@@ -958,6 +1343,30 @@ function viewAccess(root, embedded = false) {
   $('#mute-add').addEventListener('click', () => mutateMute('mute', $('#mute-input').value, $('#mute-input')));
   $('#mute-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') mutateMute('mute', $('#mute-input').value, $('#mute-input')); });
   $('#wl-switch').addEventListener('change', (event) => mutateAccess(event.target.checked ? 'on' : 'off'));
+
+  const addOp = async () => {
+    const value = $('#op-input').value.trim();
+    if (!value) return;
+    try {
+      await commandAndToast(`op "${safeName(value)}"`);
+      $('#op-input').value = '';
+      await loadAccess();
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  };
+  $('#op-add').addEventListener('click', addOp);
+  $('#op-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') addOp(); });
+  $('#op-list').addEventListener('click', async (event) => {
+    const btn = event.target.closest('button[data-op-value]');
+    if (!btn) return;
+    try {
+      await commandAndToast(`deop "${safeName(btn.dataset.opValue)}"`);
+      await loadAccess();
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
 
   $('#wl-list').addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-value]');
@@ -1013,6 +1422,18 @@ function renderAccess(access) {
     banList.innerHTML = banned.length
       ? banned.map((b) => `<div class="list-row"><span class="mono">${esc(b.ip)}</span><span class="muted">${esc(b.name || '')}</span><button class="btn sm ghost" data-value="${esc(b.ip)}">解除</button></div>`).join('')
       : '<div class="empty">没有封禁记录</div>';
+  }
+
+  const opList = $('#op-list');
+  if (opList) {
+    const ops = access.ops || [];
+    opList.innerHTML = ops.length
+      ? ops.map((op) => {
+        const value = op.id ? String(op.id) : (op.name || '');
+        const label = `${esc(op.name || '（未绑定）')}${op.id ? ` · ${op.id}` : ''}`;
+        return `<div class="list-row"><span class="mono">${label}</span><button class="btn sm ghost" data-op-value="${esc(value)}">移除</button></div>`;
+      }).join('')
+      : '<div class="empty">没有管理员</div>';
   }
 }
 
@@ -1071,8 +1492,9 @@ function viewConsole(root) {
     <div class="card console-card">
       <div class="console" id="console-log"></div>
       <form class="console-form" id="console-form" autocomplete="off">
-        <span class="prompt">vls&gt;</span>
-        <input class="input" id="console-input" placeholder="输入命令，例如 status / save / say 你好" autocomplete="off">
+        <span class="prompt">vrs&gt;</span>
+        <input class="input" id="console-input" list="console-commands" placeholder="输入命令，例如 status / save / say 你好" autocomplete="off">
+        <datalist id="console-commands"></datalist>
         <button class="btn primary" type="submit" id="console-run">执行</button>
       </form>
     </div>`;
@@ -1121,6 +1543,29 @@ function viewConsole(root) {
   });
 
   input.focus();
+  loadConsoleCommands();
+}
+
+/** Fills the console datalist with every command and alias (best effort). */
+async function loadConsoleCommands() {
+  const list = $('#console-commands');
+  if (!list) return;
+  try {
+    const data = await api('/api/commands', { timeout: 15000 });
+    const seen = new Set();
+    const options = [];
+    (data.commands || []).forEach((cmd) => {
+      [cmd.name, ...(cmd.aliases || [])].forEach((name) => {
+        if (!name || seen.has(name)) return;
+        seen.add(name);
+        const label = cmd.usage || cmd.description || name;
+        options.push(`<option value="${esc(name)}" label="${esc(label)}"></option>`);
+      });
+    });
+    list.innerHTML = options.join('');
+  } catch (error) {
+    // Completion is optional; leave the console usable when the endpoint is unavailable.
+  }
 }
 
 function appendConsole(log, text, kind = '') {
@@ -1369,7 +1814,7 @@ function appendLogLine(box, item) {
 function viewPlugins(root) {
   root.innerHTML = `
     <div class="page-head">
-      <div><h2>插件</h2><p>安装、重载、启停与诊断插件包</p></div>
+      <div><h2>插件</h2><p>安装、重载、启停与诊断插件包，查看插件 WebUI 面板</p></div>
       <div class="page-actions">
         <button class="btn" id="plugins-refresh">刷新</button>
         <button class="btn" id="plugins-reload-all">全部重载</button>
@@ -1377,29 +1822,67 @@ function viewPlugins(root) {
       </div>
     </div>
 
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-head"><span class="card-title">安装插件</span><span class="card-sub">.vsp 本地路径、http(s) 地址或仓库名字</span></div>
-      <div class="row-inline">
-        <input class="input" id="plugin-install-input" placeholder="例如 C:\\plugins\\Foo.vsp 或 https://…/Foo.vsp">
-        <button class="btn primary" id="plugin-install-btn">安装</button>
+    <div class="tabs" id="plugins-tabs">
+      <button class="tab" data-ptab="list">插件列表</button>
+      <button class="tab" data-ptab="panels">WebUI 面板</button>
+      <button class="tab" data-ptab="market">插件市场</button>
+    </div>
+
+    <div class="tab-panel" id="plugins-list">
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><span class="card-title">安装插件</span><span class="card-sub">.vsp 本地路径、http(s) 地址或仓库名字</span></div>
+        <div class="row-inline">
+          <input class="input" id="plugin-install-input" placeholder="例如 C:\\plugins\\Foo.vsp 或 https://…/Foo.vsp">
+          <button class="btn primary" id="plugin-install-btn">安装</button>
+          <button class="btn" id="plugin-upload-btn">上传安装</button>
+          <input type="file" id="plugin-file" accept=".vsp,.zip" hidden>
+        </div>
+        <div class="hint" id="plugins-root">插件目录：—</div>
       </div>
-      <div class="hint" id="plugins-root">插件目录：—</div>
+
+      <div class="grid stat-grid" style="margin-bottom:14px">
+        <div class="stat"><div class="stat-label">总计</div><div class="stat-value"><span class="num" id="pl-total">0</span></div></div>
+        <div class="stat"><div class="stat-label">已加载</div><div class="stat-value"><span class="num" id="pl-loaded">0</span></div></div>
+        <div class="stat"><div class="stat-label">已禁用</div><div class="stat-value"><span class="num" id="pl-disabled">0</span></div></div>
+        <div class="stat"><div class="stat-label">失败</div><div class="stat-value"><span class="num" id="pl-failed">0</span></div></div>
+      </div>
+
+      <div class="plugin-grid" id="plugins-grid">
+        <div class="card"><div class="loading-block"><div class="spinner"></div></div></div>
+      </div>
     </div>
 
-    <div class="grid stat-grid" style="margin-bottom:14px">
-      <div class="stat"><div class="stat-label">总计</div><div class="stat-value"><span class="num" id="pl-total">0</span></div></div>
-      <div class="stat"><div class="stat-label">已加载</div><div class="stat-value"><span class="num" id="pl-loaded">0</span></div></div>
-      <div class="stat"><div class="stat-label">已禁用</div><div class="stat-value"><span class="num" id="pl-disabled">0</span></div></div>
-      <div class="stat"><div class="stat-label">失败</div><div class="stat-value"><span class="num" id="pl-failed">0</span></div></div>
+    <div class="tab-panel" id="plugins-panels" hidden>
+      <div class="tabs" id="ext-tabs"></div>
+      <div id="ext-panel" class="card"><div class="empty">载入中…</div></div>
     </div>
 
-    <div class="plugin-grid" id="plugins-grid">
-      <div class="card"><div class="loading-block"><div class="spinner"></div></div></div>
+    <div class="tab-panel" id="plugins-market" hidden>
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><span class="card-title">插件市场</span><span class="card-sub">来自 plugins/repositories.json 的索引</span></div>
+        <div class="row-inline">
+          <input class="input" id="market-q" placeholder="搜索插件名、作者或关键词">
+          <button class="btn primary" id="market-search">搜索</button>
+        </div>
+        <div class="hint" id="market-hint">输入关键词后搜索；安装需要 Remote.Token。</div>
+      </div>
+      <div class="plugin-grid" id="market-grid"></div>
     </div>`;
 
-  $('#plugins-refresh').addEventListener('click', (event) => loadPlugins(event.currentTarget));
+  $('#plugins-refresh').addEventListener('click', (event) => {
+    if (S.pluginsTab === 'panels') loadExtensions(true);
+    else if (S.pluginsTab === 'market') loadPluginMarket($('#market-q')?.value.trim() || '');
+    else loadPlugins(event.currentTarget);
+  });
   $('#plugins-reload-all').addEventListener('click', () => pluginAction('reload', 'all'));
   $('#plugins-check').addEventListener('click', () => pluginOutputAction('check-updates', '', '检查插件更新'));
+  $('#plugins-tabs').addEventListener('click', (event) => {
+    const tab = event.target.closest('button[data-ptab]');
+    if (!tab) return;
+    S.pluginsTab = tab.dataset.ptab;
+    S.pendingPanelPlugin = '';
+    renderPluginsTab();
+  });
   $('#plugin-install-btn').addEventListener('click', () => {
     const value = $('#plugin-install-input').value.trim();
     if (!value) { toast('请输入插件包路径或 URL', 'warn'); return; }
@@ -1413,8 +1896,180 @@ function viewPlugins(root) {
     if (!btn) return;
     pluginAction(btn.dataset.action, btn.dataset.name, btn);
   });
+  $('#market-search').addEventListener('click', () => loadPluginMarket($('#market-q').value.trim()));
+  $('#market-q').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    $('#market-search').click();
+  });
+  $('#market-grid').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-market-name]');
+    if (btn) runMarketAction(btn.dataset.marketName, btn.dataset.marketAction || 'install', btn);
+  });
 
-  loadPlugins();
+  $('#plugin-upload-btn').addEventListener('click', () => $('#plugin-file').click());
+  $('#plugin-file').addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const ok = await dialog({
+      title: '上传安装插件',
+      body: `将上传 <b>${esc(file.name)}</b>（${fmtBytes(file.size)}）并安装，确定继续吗？`,
+      confirm: '安装'
+    });
+    if (!ok) return;
+
+    try {
+      const response = await fetch('/api/plugins/upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-File-Name': encodeURIComponent(file.name),
+          ...(S.token ? { 'X-Auth-Token': S.token } : {})
+        },
+        body: file
+      });
+      const result = await response.json();
+      toast(result.message || result.error || (result.ok ? '安装完成' : '安装失败'), result.ok ? 'success' : 'error', 6000);
+      if (result.ok) setTimeout(() => loadPlugins(), 1200);
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+
+  renderPluginsTab();
+}
+
+/** Switches the plugin page between the package list, WebUI panels and the market. */
+function renderPluginsTab() {
+  const list = $('#plugins-list');
+  const panels = $('#plugins-panels');
+  const market = $('#plugins-market');
+  if (!list || !panels || !market) return;
+
+  const showPanels = S.pluginsTab === 'panels';
+  const showMarket = S.pluginsTab === 'market';
+  list.hidden = showPanels || showMarket;
+  panels.hidden = !showPanels;
+  market.hidden = !showMarket;
+  $$('#plugins-tabs .tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.ptab === S.pluginsTab);
+  });
+
+  if (showPanels) loadExtensions();
+  else if (showMarket) loadPluginMarket($('#market-q')?.value.trim() || '');
+  else loadPlugins();
+}
+
+/** Renders repository search results inside the market tab. */
+async function loadPluginMarket(query) {
+  const grid = $('#market-grid');
+  const hint = $('#market-hint');
+  if (!grid) return;
+
+  grid.innerHTML = '<div class="card"><div class="loading-block"><div class="spinner"></div></div></div>';
+  try {
+    const data = await api('/api/plugins/repo?q=' + encodeURIComponent(query || ''), { timeout: 60000 });
+    const errors = (data.errors || []).filter(Boolean);
+    hint.textContent = (data.sources ? `已查询 ${data.sources} 个仓库` : '未配置仓库') +
+      (errors.length ? ` · ${errors.join('；')}` : '');
+
+    const items = data.plugins || [];
+    if (!items.length) {
+      grid.innerHTML = '<div class="card"><div class="empty">没有匹配的插件</div></div>';
+      return;
+    }
+
+    const updates = items.filter((item) => item.state === 'update').length;
+    if (updates > 0) hint.textContent += ` · 有 ${updates} 个可更新`;
+
+    grid.innerHTML = items.map((item) => {
+      const stateBadge = item.state === 'update'
+        ? '<span class="badge warn">可更新</span>'
+        : item.state === 'installed'
+          ? `<span class="badge ok">已安装 v${esc(item.installedVersion || '')}</span>`
+          : '<span class="badge muted">未安装</span>';
+      const statusBadge = item.installedStatus === 'disabled'
+        ? '<span class="badge danger">已禁用</span>'
+        : item.installedStatus === 'failed'
+          ? '<span class="badge danger">加载失败</span>'
+          : '';
+      const permissions = (item.permissions || [])
+        .map((permission) => `<span class="badge muted">${esc(permission)}</span>`).join(' ');
+      const tags = (item.tags || [])
+        .map((tag) => `<span class="badge muted">#${esc(tag)}</span>`).join(' ');
+      const dependencies = (item.dependencies || [])
+        .map((dependency) => `<code>${esc(dependency)}</code>`).join(' · ');
+      const details = [
+        item.homepage
+          ? `主页：<a href="${esc(item.homepage)}" target="_blank" rel="noreferrer">${esc(item.homepage)}</a>`
+          : '',
+        dependencies ? `依赖：${dependencies}` : '',
+        item.sha256 ? `SHA-256：<code>${esc(item.sha256.slice(0, 16))}…</code>` : ''
+      ].filter(Boolean).join('<br>');
+      const action = item.state === 'update'
+        ? `<button class="btn sm primary" data-market-name="${esc(item.name)}" data-market-action="upgrade">更新到 v${esc(item.version)}</button>`
+        : item.state === 'installed'
+          ? '<button class="btn sm" disabled>已安装</button>'
+          : `<button class="btn sm primary" data-market-name="${esc(item.name)}" data-market-action="install">安装</button>`;
+
+      return `
+      <div class="plugin-card">
+        <div class="plugin-head">
+          <div>
+            <div class="plugin-title">${esc(item.name)}
+              <span class="badge muted">${esc(item.repository)}</span>${stateBadge}${statusBadge}</div>
+            <div class="plugin-meta">${[item.version ? `v${esc(item.version)}` : '', esc(item.author || '')].filter(Boolean).join(' · ')}</div>
+          </div>
+        </div>
+        ${item.description ? `<div class="plugin-meta">${esc(item.description)}</div>` : ''}
+        ${permissions || tags ? `<div class="row-inline" style="flex-wrap:wrap;gap:4px">${permissions} ${tags}</div>` : ''}
+        ${details ? `<details><summary class="hint">详情</summary><div class="plugin-meta">${details}</div></details>` : ''}
+        <div class="plugin-path">${esc(item.url || '')}</div>
+        <div class="plugin-actions">${action}</div>
+      </div>`;
+    }).join('');
+  } catch (error) {
+    hint.textContent = `读取失败：${error.message}`;
+    grid.innerHTML = '';
+  }
+}
+
+/** Installs or upgrades a repository entry through the command API. */
+async function runMarketAction(name, action, button) {
+  const upgrade = action === 'upgrade';
+  const command = upgrade ? `plugins upgrade ${name}` : `plugins install ${name}`;
+  setBusy(button, true);
+  try {
+    const result = await api('/api/command', {
+      method: 'POST',
+      body: { command },
+      timeout: 180000
+    });
+    const output = (result.output || []).filter(Boolean).join(' ');
+    if (result.ok) {
+      toast(`${upgrade ? '更新' : '安装'}请求已提交：${name}`, 'success', 5000);
+      setTimeout(() => {
+        loadPlugins();
+        loadPluginMarket($('#market-q')?.value.trim() || '');
+      }, 3000);
+    } else {
+      toast(output || `${name} 操作失败`, 'error', 6000);
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/** Opens the plugin page on the panel tab, optionally focusing one plugin's panel. */
+function openPluginsPanels(pluginName) {
+  S.pluginsTab = 'panels';
+  S.pendingPanelPlugin = pluginName || '';
+  if (S.page === 'plugins') renderPluginsTab();
+  else go('plugins');
 }
 
 async function loadPlugins(sender) {
@@ -1442,22 +2097,32 @@ async function loadPlugins(sender) {
         ? `<button class="btn sm" data-action="disable" data-name="${esc(plugin.name)}">禁用</button>`
         : `<button class="btn sm" data-action="enable" data-name="${esc(plugin.name)}">启用</button>`;
       const error = plugin.error ? `<div class="plugin-error">${esc(plugin.error)}</div>` : '';
+      const description = plugin.description ? `<div class="plugin-meta">${esc(plugin.description)}</div>` : '';
+      const commands = (plugin.commands || []).length
+        ? `<div class="plugin-meta">命令：${(plugin.commands || []).map((cmd) => `/${esc(cmd)}`).join(' ')}</div>`
+        : '';
       const meta = [`v${esc(plugin.version)}`, esc(plugin.package), plugin.author ? esc(plugin.author) : ''].filter(Boolean).join(' · ');
 
       return `<div class="plugin-card">
         <div class="plugin-head">
           <div>
-            <div class="plugin-title">${esc(plugin.name)}${plugin.isBundle ? '<span class="badge muted">包</span>' : ''}</div>
+            <div class="plugin-title">${esc(plugin.name)}${plugin.isBundle ? '<span class="badge muted">包</span>' : ''}${plugin.webUi ? '<span class="badge ok">Web</span>' : ''}</div>
             <div class="plugin-meta">${meta}</div>
           </div>
           <span class="badge ${statusClass}">${statusText}</span>
         </div>
         ${error}
+        ${description}
+        ${commands}
         <div class="plugin-perms">${permissions}</div>
         <div class="plugin-path">${esc(plugin.sourcePath)}</div>
         <div class="plugin-actions">
           <button class="btn sm" data-action="reload" data-name="${esc(plugin.name)}">重载</button>
           ${toggle}
+          <button class="btn sm ghost" data-action="config" data-name="${esc(plugin.name)}">配置</button>
+          <button class="btn sm ghost" data-action="permissions" data-name="${esc(plugin.name)}">权限</button>
+          <button class="btn sm ghost" data-action="logs" data-name="${esc(plugin.name)}">日志</button>
+          ${plugin.webUi ? `<button class="btn sm ghost" data-action="panels" data-name="${esc(plugin.name)}">面板</button>` : ''}
           <button class="btn sm ghost" data-action="info" data-name="${esc(plugin.name)}">详情</button>
           <button class="btn sm ghost" data-action="update" data-name="${esc(plugin.name)}">更新</button>
           <button class="btn sm danger" data-action="delete" data-name="${esc(plugin.name)}">删除</button>
@@ -1471,10 +2136,942 @@ async function loadPlugins(sender) {
   }
 }
 
+/* ------------------------------------------------------------------ SMAPI mods */
+function viewMods(root) {
+  root.innerHTML = `
+    <div class="page-head">
+      <div><h2>SMAPI mod</h2><p>服务端进程内运行的 SMAPI mod：已安装列表、mod 市场安装与依赖/运行状态（协议不变，原版客户端可直接加入）</p></div>
+      <div class="page-actions">
+        <button class="btn" id="mods-refresh">刷新</button>
+      </div>
+    </div>
+
+    <div class="tabs" id="mods-tabs">
+      <button class="tab" data-mtab="installed">已安装 mod</button>
+      <button class="tab" data-mtab="market">mod 市场</button>
+      <button class="tab" data-mtab="status">运行状态</button>
+    </div>
+
+    <div class="card" id="mods-restart-banner" hidden style="margin-bottom:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <span class="hint" style="margin:0">安装 / 更新 / 禁用 / 删除已写入磁盘，重启服务端后生效。</span>
+        <button class="btn sm primary" id="mods-restart-now">立即重启</button>
+      </div>
+    </div>
+
+    <div class="tab-panel" id="mods-tab-installed">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <input class="input" id="mods-filter" placeholder="筛选已安装 mod（名称 / 作者 / UniqueID）" style="flex:1;min-width:220px">
+        <button class="btn ghost" id="mods-select-all">全选</button>
+        <button class="btn ghost" id="mods-batch-disable">批量禁用</button>
+        <button class="btn ghost" id="mods-batch-delete">批量删除</button>
+        <button class="btn ghost" id="mods-trash-toggle">回收站</button>
+      </div>
+
+      <div class="grid stat-grid" style="margin-bottom:14px">
+        <div class="stat"><div class="stat-label">总计</div><div class="stat-value"><span class="num" id="mo-total">0</span></div></div>
+        <div class="stat"><div class="stat-label">已加载</div><div class="stat-value"><span class="num" id="mo-loaded">0</span></div></div>
+        <div class="stat"><div class="stat-label">已禁用</div><div class="stat-value"><span class="num" id="mo-disabled">0</span></div></div>
+        <div class="stat"><div class="stat-label">失败</div><div class="stat-value"><span class="num" id="mo-failed">0</span></div></div>
+      </div>
+
+      <div class="plugin-grid" id="mods-grid">
+        <div class="card"><div class="loading-block"><div class="spinner"></div></div></div>
+      </div>
+
+      <div class="card" id="mods-trash-card" style="margin-top:14px">
+        <div class="card-head">
+          <span class="card-title">回收站 <span class="badge muted" id="mods-trash-count">0 项</span></span>
+          <div style="display:flex;gap:6px;align-items:center">
+            <span class="card-sub" id="mods-trash-size">—</span>
+            <button class="btn sm" id="mods-trash-refresh">刷新</button>
+            <button class="btn sm danger" id="mods-trash-clear">清空</button>
+          </div>
+        </div>
+        <div class="hint" id="mods-trash-hint">禁用的 mod 与更新时被替换的旧版本会停在这里，重启服务端后生效。</div>
+        <div class="list" id="mods-trash-list"></div>
+      </div>
+    </div>
+
+    <div class="tab-panel" id="mods-tab-market" hidden>
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head">
+          <span class="card-title">mod 市场</span>
+          <span class="card-sub" id="mods-market-state">—</span>
+        </div>
+        <div class="hint" id="mods-market-hint">Forge 目录来自公开的 catalog.json（GitHub / Gitee 双线路，每 6 小时由 Actions 自动更新），选中线路后点「同步目录」即可拉取，<b>不需要任何 API Key</b>；也可切换「官方 API」并用你自己的 Key 直连。安装/更新后需重启服务端生效。</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+          <input class="input" id="mods-market-query" placeholder="搜索 mod 名称、作者或关键词（留空浏览热门）" style="flex:1;min-width:220px">
+          <select class="input" id="mods-market-source" style="width:160px">
+            <option value="">全部来源</option>
+            <option value="CurseForge">CurseForge</option>
+            <option value="Nexus">NexusMods</option>
+          </select>
+          <select class="input" id="mods-market-only" style="width:130px">
+            <option value="all">全部 mod</option>
+            <option value="uninstalled">仅未安装</option>
+            <option value="installed">仅已安装</option>
+          </select>
+          <select class="input" id="mods-market-sort" style="width:140px">
+            <option value="popular">按下载量</option>
+            <option value="updated">最近更新</option>
+            <option value="name">按名称</option>
+          </select>
+          <select class="input" id="mods-market-catalog" style="width:180px" title="目录线路">
+            <option value="github">线路：GitHub</option>
+            <option value="gitee">线路：Gitee</option>
+            <option value="official">线路：官方 API</option>
+          </select>
+          <button class="btn" id="mods-market-search">搜索</button>
+          <button class="btn ghost" id="mods-market-sync">同步目录</button>
+          <button class="btn ghost" id="mods-market-update-all">全部更新</button>
+        </div>
+        <details id="mods-market-direct-wrap" style="margin:0 0 8px">
+          <summary class="hint">按 mod ID 或页面链接安装（目录里没有的 mod）</summary>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <input class="input" id="mods-market-direct" placeholder="CurseForge mod ID 或页面链接，例如 1450267 或 https://www.curseforge.com/stardewvalley/mods/…" style="flex:1;min-width:260px">
+            <button class="btn ghost" id="mods-market-install-direct">按 ID 安装</button>
+          </div>
+        </details>
+        <details id="mods-market-config">
+          <summary class="hint">API Key 设置（写入 config.json → ModMarket）</summary>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <input class="input" id="mods-market-nexus" type="password" placeholder="NexusMods API Key（留空保持不变）" style="flex:1;min-width:220px" autocomplete="off">
+            <input class="input" id="mods-market-curse" type="password" placeholder="CurseForge API Key（留空保持不变）" style="flex:1;min-width:220px" autocomplete="off">
+            <input class="input" id="mods-market-hours" type="number" min="0" max="168" style="width:150px" placeholder="检查间隔（小时）">
+            <button class="btn" id="mods-market-save">保存</button>
+          </div>
+          <div class="hint" id="mods-market-keyhint">—</div>
+        </details>
+        <div class="market-progress" id="mods-market-progress">
+          <div class="market-progress-head">
+            <span id="mods-market-progress-text">空闲</span>
+            <span id="mods-market-progress-percent">—</span>
+          </div>
+          <div class="market-progress-track"><div class="market-progress-fill idle" id="mods-market-progress-fill"></div></div>
+        </div>
+        <div class="market-grid" id="mods-market-results" style="margin-top:10px"></div>
+        <div class="pager" id="mods-market-pager" hidden>
+          <button class="btn sm ghost" id="mods-market-prev">上一页</button>
+          <span class="pager-info" id="mods-market-pageinfo">第 1 / 1 页</span>
+          <button class="btn sm ghost" id="mods-market-next">下一页</button>
+        </div>
+        <div class="hint" id="mods-market-errors"></div>
+      </div>
+    </div>
+
+    <div class="tab-panel" id="mods-tab-status" hidden>
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head"><span class="card-title">依赖图与运行状态</span><span class="card-sub" id="mods-deps-summary">—</span></div>
+        <div class="hint" id="mods-root">mod 目录：—</div>
+        <div class="hint" id="mods-events">—</div>
+        <div class="hint" id="mods-unmet">—</div>
+      </div>
+    </div>`;
+
+  $('#mods-refresh').addEventListener('click', (event) => {
+    if (S.modsTab === 'market') {
+      refreshModMarketStatus();
+      modMarketSearch(event.currentTarget);
+    } else {
+      loadMods(event.currentTarget);
+    }
+  });
+  $('#mods-tabs').addEventListener('click', (event) => {
+    const tab = event.target.closest('button[data-mtab]');
+    if (!tab) return;
+    S.modsTab = tab.dataset.mtab;
+    renderModsTab();
+  });
+  $('#mods-grid').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-mod-action]');
+    if (!btn) return;
+    modAction(btn.dataset.modAction, btn.dataset.modId, btn);
+  });
+
+  $('#mods-market-search').addEventListener('click', (event) => modMarketSearch(event.currentTarget));
+  $('#mods-market-query').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') modMarketSearch($('#mods-market-search'));
+  });
+  $('#mods-market-source').addEventListener('change', () => modMarketSearch($('#mods-market-search')));
+  $('#mods-market-only').addEventListener('change', () => modMarketSearch($('#mods-market-search')));
+  $('#mods-market-sort').addEventListener('change', () => modMarketSearch($('#mods-market-search')));
+  $('#mods-market-prev').addEventListener('click', () => modMarketSearch(null, modMarketState.page - 1));
+  $('#mods-market-next').addEventListener('click', () => modMarketSearch(null, modMarketState.page + 1));
+  $('#mods-market-update-all').addEventListener('click', (event) => modMarketUpdate('all', event.currentTarget));
+  $('#mods-market-sync').addEventListener('click', (event) => modCatalogSync(event.currentTarget));
+  $('#mods-market-catalog').addEventListener('change', (event) => modCatalogSync(event.currentTarget, event.currentTarget.value));
+  $('#mods-market-install-direct').addEventListener('click', (event) => modMarketInstallDirect(event.currentTarget));
+  $('#mods-market-direct').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') modMarketInstallDirect($('#mods-market-install-direct'));
+  });
+  $('#mods-market-save').addEventListener('click', (event) => modMarketSaveConfig(event.currentTarget));
+  $('#mods-market-results').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-market-action]');
+    if (!btn) return;
+    if (btn.dataset.marketAction === 'install') {
+      modMarketInstall(btn.dataset.marketSource, btn.dataset.marketId, btn, btn.dataset.marketName);
+    }
+  });
+
+  $('#mods-filter').addEventListener('input', () => renderModsList());
+  $('#mods-select-all').addEventListener('click', toggleModsSelection);
+  $('#mods-batch-disable').addEventListener('click', (event) => modsBatchAction('disable', event.currentTarget));
+  $('#mods-batch-delete').addEventListener('click', (event) => modsBatchAction('delete', event.currentTarget));
+  $('#mods-trash-toggle').addEventListener('click', () => {
+    const card = $('#mods-trash-card');
+    card?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    loadTrash();
+  });
+  $('#mods-trash-refresh').addEventListener('click', () => loadTrash());
+  $('#mods-trash-clear').addEventListener('click', (event) => clearTrash(event.currentTarget));
+  $('#mods-trash-list').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-trash-action]');
+    if (!btn) return;
+    trashAction(btn.dataset.trashAction, btn.dataset.trashFolder, btn.dataset.trashName, btn);
+  });
+  $('#mods-grid').addEventListener('change', (event) => {
+    const box = event.target.closest('input[data-mod-select]');
+    if (!box) return;
+    if (box.checked) modsSelection.add(box.dataset.modSelect);
+    else modsSelection.delete(box.dataset.modSelect);
+    updateModsSelectionUI();
+  });
+  $('#mods-restart-now').addEventListener('click', (event) => restartServerNow(event.currentTarget));
+
+  renderModsTab();
+}
+
+/** Switches the mod page between installed mods, the market and runtime status. */
+function renderModsTab() {
+  const installed = $('#mods-tab-installed');
+  const market = $('#mods-tab-market');
+  const status = $('#mods-tab-status');
+  if (!installed || !market || !status) return;
+
+  installed.hidden = S.modsTab !== 'installed';
+  market.hidden = S.modsTab !== 'market';
+  status.hidden = S.modsTab !== 'status';
+  $$('#mods-tabs .tab').forEach((btn) => btn.classList.toggle('active', btn.dataset.mtab === S.modsTab));
+
+  if (S.modsTab === 'market') modMarketSearch(null, modMarketState.page);
+  else loadMods();
+}
+
+/** Loads the SMAPI mod list and dependency summary from /api/mods. */
+async function loadMods(sender) {
+  setBusy(sender, true);
+  try {
+    const data = await api('/api/mods');
+    setText('#mods-root', `mod 目录：${data.root || '—'}${data.enabled === false ? ' · 兼容层未启用' : ''}`);
+    animateNumber('#mo-total', data.totals.total);
+    animateNumber('#mo-loaded', data.totals.loaded);
+    animateNumber('#mo-disabled', data.totals.disabled);
+    animateNumber('#mo-failed', data.totals.failed);
+
+    const events = data.events || {};
+    setText('#mods-events',
+      `运行 ${fmtDuration(data.uptimeSeconds || 0)} · UpdateTicked ${events.ticks || 0} · 每秒 tick ${events.seconds || 0} · ` +
+      `DayStarted ${events.dayStarted || 0} · DayEnding ${events.dayEnding || 0} · Saved ${events.saved || 0} · ` +
+      `PeerConnected ${events.peerConnected || 0} · Warped ${events.warped || 0} · 命令 ${data.totals.commands || 0}`);
+
+    const market = data.market || {};
+    const keyState = (configured, builtIn) => configured ? (builtIn ? '内置' : '已配置') : '未配置';
+    setText('#mods-market-state', market.enabled === false
+      ? '市场未启用'
+      : `待更新 ${data.totals.updates || 0} 个 · Nexus ${keyState(market.nexusConfigured, market.nexusBuiltIn)} · ` +
+        `CurseForge ${keyState(market.curseForgeConfigured, market.curseForgeBuiltIn)}`);
+    refreshModMarketStatus();
+
+    const mods = data.mods || [];
+    const edges = mods.flatMap((mod) => (mod.dependencies || [])
+      .filter((dep) => dep.satisfied && dep.providerVersion)
+      .map((dep) => ({ target: dep.id, version: dep.providerVersion, owner: mod.name })));
+
+    const providers = [];
+    edges.forEach((edge) => {
+      let entry = providers.find((item) => item.target.toLowerCase() === edge.target.toLowerCase());
+      if (!entry) { entry = { target: edge.target, version: edge.version, owners: [] }; providers.push(entry); }
+      entry.owners.push(edge.owner);
+    });
+    setText('#mods-deps-summary', providers.length
+      ? `提供方 ${providers.length} 个 · 依赖边 ${edges.length} 条`
+      : '没有已满足的依赖关系');
+    const providedText = providers.length
+      ? '依赖提供方：' + providers.map((item) => `${item.target} v${item.version} ← ${item.owners.join('、')}`).join(' · ')
+      : '依赖提供方：—';
+
+    const unmet = mods.flatMap((mod) => (mod.dependencies || [])
+      .filter((dep) => !dep.satisfied)
+      .map((dep) => `${mod.name} 需要 ${dep.id}${dep.minimumVersion ? ' ≥ ' + dep.minimumVersion : ''}：${dep.problem || '未满足'}`));
+    const unmetNode = $('#mods-unmet');
+    if (unmetNode) {
+      unmetNode.textContent = unmet.length ? '未满足：' + unmet.join(' · ') : providedText;
+      unmetNode.style.color = unmet.length ? 'var(--danger, #e5484d)' : '';
+    }
+
+    installedModsCache = mods;
+    renderModsList();
+    loadTrash();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(sender, false);
+  }
+}
+
+const modsSelection = new Set();
+let installedModsCache = [];
+
+/** Renders the installed mod cards, honouring the filter box and the current selection. */
+function renderModsList() {
+  const grid = $('#mods-grid');
+  if (!grid) return;
+
+  const filter = ($('#mods-filter')?.value || '').trim().toLowerCase();
+  const mods = installedModsCache.filter((mod) => {
+    if (!filter) return true;
+    return `${mod.name || ''} ${mod.id || ''} ${mod.author || ''} ${mod.folder || ''}`.toLowerCase().includes(filter);
+  });
+
+  for (const id of Array.from(modsSelection)) {
+    if (!installedModsCache.some((mod) => mod.id === id))
+      modsSelection.delete(id);
+  }
+
+  if (!mods.length) {
+    grid.innerHTML = installedModsCache.length
+      ? '<div class="card"><div class="empty">没有匹配的 mod，换个关键词试试</div></div>'
+      : '<div class="card"><div class="empty">没有发现 mod：把文件夹放到 mods/ 下（需含 manifest.json）</div></div>';
+    updateModsSelectionUI();
+    return;
+  }
+
+  grid.innerHTML = mods.map((mod) => {
+    const statusClass = mod.status === 'Loaded' ? 'ok' : mod.status === 'Disabled' ? 'muted' : 'danger';
+    const statusText = mod.status === 'Loaded' ? '已加载' : mod.status === 'Disabled' ? '已禁用' : '失败';
+    const toggle = mod.status === 'Disabled'
+      ? `<button class="btn sm" data-mod-action="enable" data-mod-id="${esc(mod.id)}">启用</button>`
+      : `<button class="btn sm" data-mod-action="disable" data-mod-id="${esc(mod.id)}">禁用</button>`;
+    const updateButton = mod.updateAvailable
+      ? `<button class="btn sm primary" data-mod-action="market-update" data-mod-id="${esc(mod.folder)}">更新到 v${esc(mod.latestVersion)}</button>`
+      : '';
+    const removeButton = `<button class="btn sm danger" data-mod-action="remove" data-mod-id="${esc(mod.id)}">删除</button>`;
+    const checked = modsSelection.has(mod.id) ? ' checked' : '';
+    const dependencies = (mod.dependencies || []).map((dep) => {
+      const mark = dep.satisfied ? '✓' : '✗';
+      const version = dep.providerVersion ? `v${esc(dep.providerVersion)}` : '未安装';
+      const required = dep.required ? '' : ' · 可选';
+      return `<span class="badge ${dep.satisfied ? 'muted' : 'danger'}">${mark} ${esc(dep.id)}${dep.minimumVersion ? ' ≥ ' + esc(dep.minimumVersion) : ''} · ${version}${required}</span>`;
+    }).join(' ') || '<span class="muted">无依赖</span>';
+    const commands = (mod.commands || []).length
+      ? `<div class="plugin-meta">命令：${(mod.commands || []).map((cmd) => `/${esc(cmd)}`).join(' ')}</div>`
+      : '';
+    const error = mod.error ? `<div class="plugin-error">${esc(mod.error)}</div>` : '';
+    const description = mod.description ? `<div class="plugin-meta">${esc(mod.description)}</div>` : '';
+    const meta = [mod.version ? `v${esc(mod.version)}` : '', mod.author ? esc(mod.author) : '', esc(mod.id)].filter(Boolean).join(' · ');
+
+    return `<div class="plugin-card">
+      <div class="plugin-head">
+        <div style="display:flex;gap:10px;align-items:flex-start;min-width:0">
+          <input type="checkbox" data-mod-select="${esc(mod.id)}"${checked} style="margin-top:3px" aria-label="选择 ${esc(mod.name)}">
+          <div>
+            <div class="plugin-title">${esc(mod.name)}</div>
+            <div class="plugin-meta">${meta}</div>
+          </div>
+        </div>
+        <span class="badge ${statusClass}">${statusText}</span>
+      </div>
+      ${error}
+      ${description}
+      ${commands}
+      <div class="plugin-perms" style="flex-wrap:wrap;gap:4px">${dependencies}</div>
+      <div class="plugin-path">${esc(mod.directoryPath)}</div>
+      <div class="plugin-actions">${updateButton}${toggle}${removeButton}</div>
+    </div>`;
+  }).join('');
+
+  updateModsSelectionUI();
+}
+
+/** Keeps the batch buttons in sync with the selection. */
+function updateModsSelectionUI() {
+  const count = modsSelection.size;
+  const all = $('#mods-select-all');
+  const disable = $('#mods-batch-disable');
+  const remove = $('#mods-batch-delete');
+  if (all) all.textContent = count > 0 ? `取消全选（${count}）` : '全选';
+  if (disable) disable.disabled = count === 0;
+  if (remove) remove.disabled = count === 0;
+}
+
+function toggleModsSelection() {
+  const filter = ($('#mods-filter')?.value || '').trim().toLowerCase();
+  const visible = installedModsCache.filter((mod) => {
+    if (!filter) return true;
+    return `${mod.name || ''} ${mod.id || ''} ${mod.author || ''} ${mod.folder || ''}`.toLowerCase().includes(filter);
+  });
+
+  if (modsSelection.size > 0) {
+    modsSelection.clear();
+  } else {
+    visible.forEach((mod) => modsSelection.add(mod.id));
+  }
+  renderModsList();
+}
+
+/** Bulk disable (moves to trash) or permanent delete for the selected mods. */
+async function modsBatchAction(action, button) {
+  const ids = Array.from(modsSelection);
+  if (!ids.length) return;
+
+  const disable = action === 'disable';
+  const ok = await dialog({
+    title: disable ? '批量禁用 mod' : '批量删除 mod',
+    body: disable
+      ? `将把选中的 ${ids.length} 个 mod 移入 <code>mods/.trash</code>，<b>重启服务端后</b>不再加载，可在「回收站」还原。确定吗？`
+      : `将<b>永久删除</b>选中的 ${ids.length} 个 mod 目录（不可恢复），<b>重启服务端后</b>从内存移除。确定吗？`,
+    confirm: disable ? '禁用' : '永久删除',
+    danger: !disable
+  });
+  if (!ok) return;
+
+  setBusy(button, true);
+  let okCount = 0;
+  const failures = [];
+  try {
+    for (const id of ids) {
+      try {
+        if (disable) {
+          const result = await api('/api/mods/market/disable', { method: 'POST', body: { id }, timeout: 30000 });
+          if (!result.ok) failures.push(`${id}：${result.message || '禁用失败'}`);
+          else okCount++;
+        } else {
+          const result = await api('/api/mods/market/remove', { method: 'POST', body: { id } });
+          if (!result.ok) failures.push(`${id}：${result.message || '删除失败'}`);
+          else okCount++;
+        }
+      } catch (error) {
+        failures.push(`${id}：${error.message}`);
+      }
+    }
+  } finally {
+    setBusy(button, false);
+  }
+
+  modsSelection.clear();
+  toast(failures.length
+    ? `完成 ${okCount} 个，失败 ${failures.length} 个：${failures.slice(0, 2).join('；')}`
+    : `已${disable ? '禁用' : '删除'} ${okCount} 个 mod`, failures.length ? 'warn' : 'success', 6000);
+  await loadMods();
+}
+
+/** Loads the trash list into the installed tab. */
+async function loadTrash() {
+  const list = $('#mods-trash-list');
+  if (!list) return;
+
+  try {
+    const data = await api('/api/mods/trash');
+    const entries = data.entries || [];
+    setText('#mods-trash-count', `${data.count || 0} 项`);
+    setText('#mods-trash-size', data.totalText || '0 B');
+
+    if (!entries.length) {
+      list.innerHTML = '<div class="hint" style="margin:0">回收站是空的。</div>';
+      return;
+    }
+
+    list.innerHTML = entries.map((entry) => {
+      const reason = entry.reason === 'disabled' ? '已禁用' : entry.reason === 'update' ? '被更新替换' : '已移除';
+      const meta = [reason, entry.modId ? `#${esc(entry.modId)}` : '', entry.sizeText].filter(Boolean).join(' · ');
+      return `<div class="list-row">
+        <div style="min-width:0">
+          <div>${esc(entry.name)}</div>
+          <div class="hint" style="margin:0">${meta} · ${esc(entry.folder)}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0">
+          <button class="btn sm" data-trash-action="restore" data-trash-folder="${esc(entry.folder)}" data-trash-name="${esc(entry.name)}">还原</button>
+          <button class="btn sm danger" data-trash-action="delete" data-trash-folder="${esc(entry.folder)}" data-trash-name="${esc(entry.name)}">删除</button>
+        </div>
+      </div>`;
+    }).join('');
+  } catch (error) {
+    list.innerHTML = `<div class="hint" style="margin:0">读取回收站失败：${esc(error.message)}</div>`;
+  }
+}
+
+/** Restore or permanently delete one trash entry. */
+async function trashAction(action, folder, name, button) {
+  if (!folder) return;
+
+  if (action === 'delete') {
+    const ok = await dialog({
+      title: '删除回收站条目',
+      body: `将<b>永久删除</b>回收站里的 <b>${esc(name || folder)}</b>（不可恢复）。确定吗？`,
+      confirm: '永久删除',
+      danger: true
+    });
+    if (!ok) return;
+  }
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/mods/trash', { method: 'POST', body: { action, folder } });
+    toast(result.message || (result.ok ? '完成' : '操作失败'), result.ok ? 'success' : 'error', 5000);
+    await loadTrash();
+    if (action === 'restore') await loadMods();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/** Permanently delete every trash entry. */
+async function clearTrash(button) {
+  const ok = await dialog({
+    title: '清空回收站',
+    body: '将<b>永久删除</b><code>mods/.trash</code> 里的全部内容（不可恢复）。确定吗？',
+    confirm: '清空',
+    danger: true
+  });
+  if (!ok) return;
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/mods/trash', { method: 'POST', body: { action: 'clear' } });
+    toast(result.message || (result.ok ? '已清空' : '清空失败'), result.ok ? 'success' : 'error', 5000);
+    await loadTrash();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/** Restart the server so installs/updates/removals take effect. */
+async function restartServerNow(button) {
+  const ok = await dialog({
+    title: '重启服务端',
+    body: '将保存世界并重启服务端进程（约 10 秒），玩家会短暂断线。确定吗？',
+    confirm: '重启'
+  });
+  if (!ok) return;
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/server/action', { method: 'POST', body: { action: 'restart' }, timeout: 15000 });
+    toast(result.message || '正在重启服务端', 'success', 6000);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/** Enables or disables one mod through the console command bridge (restart required). */
+async function modAction(action, id, button) {
+  if (!id) return;
+
+  if (action === 'market-update') {
+    await modMarketUpdate(id, button);
+    return;
+  }
+
+  if (action === 'remove') {
+    const ok = await dialog({
+      title: '永久删除 mod',
+      body: `将<b>永久删除</b> <b>${esc(id)}</b> 的 mod 目录（不可恢复），<b>重启服务端后</b>从内存移除。确定吗？`,
+      confirm: '永久删除',
+      danger: true
+    });
+    if (!ok) return;
+
+    setBusy(button, true);
+    try {
+      const result = await api('/api/mods/market/remove', { method: 'POST', body: { id } });
+      toast(result.message || (result.ok ? '已删除' : '删除失败'), result.ok ? 'success' : 'error', 5000);
+      await loadMods();
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      setBusy(button, false);
+    }
+    return;
+  }
+
+  const verb = action === 'enable' ? '启用' : '禁用';
+  const ok = await dialog({
+    title: `${verb} mod`,
+    body: action === 'disable'
+      ? `将把 <b>${esc(id)}</b> 移入 <code>mods/.trash</code>（可在「回收站」还原），<b>重启服务端后</b>不再加载。确定吗？`
+      : `将把 <b>${esc(id)}</b> 从回收站还原到 mods/，<b>重启服务端后</b>生效。确定吗？`,
+    confirm: verb
+  });
+  if (!ok) return;
+
+  setBusy(button, true);
+  try {
+    const result = await api(`/api/mods/market/${action}`, { method: 'POST', body: { id }, timeout: 30000 });
+    toast(result.message || `已${verb} ${id}`, result.ok ? 'success' : 'error', 6000);
+    await loadMods();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/* ------------------------------------------------------------------ mod market */
+const modMarketState = { query: '', source: '', page: 1, pageSize: 12, total: 0, sort: 'popular', only: 'all' };
+let modMarketWasBusy = false;
+let modCatalogWasSyncing = false;
+let modMarketPollStarted = false;
+let globalProgressState = 'hidden';
+let globalProgressTimer = null;
+
+/** Poll the market task every 2s so progress shows on any page. */
+function startModMarketPolling() {
+  if (modMarketPollStarted) return;
+  modMarketPollStarted = true;
+  setInterval(refreshModMarketStatus, 2000);
+}
+
+/** Floating progress panel, visible on every page while a mod task runs. */
+function updateGlobalProgress(status) {
+  const box = $('#global-progress');
+  if (!box) return;
+  const percent = Math.max(0, Math.min(100, Number(status.percent) || 0));
+
+  if (status.busy) {
+    clearTimeout(globalProgressTimer);
+    globalProgressState = 'busy';
+    box.hidden = false;
+    setText('#gp-title', 'mod 下载中');
+    setText('#gp-percent', `${percent}%`);
+    setText('#gp-stage', status.stage || '准备中…');
+    const fill = $('#gp-fill');
+    if (fill) fill.style.width = `${percent}%`;
+    return;
+  }
+
+  if (globalProgressState !== 'busy') return;
+  globalProgressState = 'done';
+  setText('#gp-title', 'mod 任务完成');
+  setText('#gp-percent', `${percent || 100}%`);
+  setText('#gp-stage', status.message || '已完成');
+  const fill = $('#gp-fill');
+  if (fill) fill.style.width = `${percent || 100}%`;
+  clearTimeout(globalProgressTimer);
+  globalProgressTimer = setTimeout(() => {
+    box.hidden = true;
+    globalProgressState = 'hidden';
+  }, 6000);
+}
+
+/** Always-visible progress strip inside the market card (downloads and catalogue sync). */
+function updateMarketProgress(status) {
+  const fill = $('#mods-market-progress-fill');
+  const syncing = !!status.catalog?.syncing;
+
+  if (status.busy) {
+    const percent = Math.max(0, Math.min(100, Number(status.percent) || 0));
+    setText('#mods-market-progress-text', `进行中：${status.stage || '下载'}`);
+    setText('#mods-market-progress-percent', `${percent}%`);
+    if (fill) {
+      fill.classList.remove('idle');
+      fill.style.width = `${percent}%`;
+    }
+    return;
+  }
+
+  if (syncing) {
+    const percent = Math.max(0, Math.min(100, Number(status.catalog?.percent) || 0));
+    setText('#mods-market-progress-text', '正在同步 Forge 目录');
+    setText('#mods-market-progress-percent', `${percent}%`);
+    if (fill) {
+      fill.classList.remove('idle');
+      fill.style.width = `${percent}%`;
+    }
+    return;
+  }
+
+  setText('#mods-market-progress-text', status.message || '空闲（没有正在进行的任务）');
+  setText('#mods-market-progress-percent', '—');
+  if (fill) {
+    fill.classList.add('idle');
+    fill.style.width = '0%';
+  }
+}
+
+/** Ask the server to mirror the Forge catalogue now, optionally switching the line. */
+async function modCatalogSync(button, source) {
+  setBusy(button, true);
+  try {
+    const body = source ? { source } : {};
+    const result = await api('/api/mods/market/sync', { method: 'POST', body, timeout: 20000 });
+    toast(result.message || (result.ok ? '已开始同步 Forge 目录' : '同步失败'), result.ok ? 'success' : 'error', 6000);
+    refreshModMarketStatus();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/** Refresh the market summary plus both progress indicators. */
+async function refreshModMarketStatus() {
+  let status;
+  try {
+    status = await api('/api/mods/market/status');
+  } catch {
+    return;
+  }
+
+  const updates = status.updates || [];
+  const keyState = (configured, builtIn) => configured ? (builtIn ? '内置' : '已配置') : '未配置';
+  const parts = [
+    status.enabled ? '市场已启用' : '市场未启用',
+    status.catalog?.summary || '目录未同步',
+    `待更新 ${updates.length}`
+  ];
+  setText('#mods-market-state', parts.join(' · '));
+  setText('#mods-market-keyhint',
+    `Forge ${keyState(status.sources?.curseForge, status.sources?.curseForgeBuiltIn)} · ` +
+    `Nexus ${keyState(status.sources?.nexus, status.sources?.nexusBuiltIn)} · ` +
+    `${status.lastCheckSummary || '尚未检查更新'} · 检查间隔 ${status.updateCheckHours || 0} 小时`);
+  updateGlobalProgress(status);
+  updateMarketProgress(status);
+  setRestartBanner(status.restartPending);
+
+  const lineSelect = $('#mods-market-catalog');
+  if (lineSelect && status.catalog?.line) {
+    lineSelect.value = status.catalog.line;
+    const gitee = lineSelect.querySelector('option[value="gitee"]');
+    if (gitee) {
+      gitee.disabled = !status.catalog.giteeConfigured;
+      gitee.textContent = status.catalog.giteeConfigured ? '线路：Gitee' : '线路：Gitee（未配置）';
+    }
+  }
+
+  const catalogSyncing = !!status.catalog?.syncing;
+  if (modCatalogWasSyncing && !catalogSyncing && (status.catalog?.count || 0) > 0) {
+    setTimeout(() => {
+      if ($('#mods-market-results')) modMarketSearch(null, modMarketState.page, true);
+    }, 400);
+  }
+  modCatalogWasSyncing = catalogSyncing;
+
+  if (modMarketWasBusy && !status.busy) {
+    setTimeout(() => {
+      if ($('#mods-grid')) loadMods();
+      if ($('#mods-market-results')) modMarketSearch(null, modMarketState.page, true);
+    }, 600);
+  }
+  modMarketWasBusy = status.busy;
+}
+
+/** Shows or hides the "restart to apply" banner on the mod page. */
+function setRestartBanner(pending) {
+  const banner = $('#mods-restart-banner');
+  if (banner) banner.hidden = !pending;
+}
+
+/** Search the market and render one page of compact cards. */
+async function modMarketSearch(button, page, silent) {
+  const query = ($('#mods-market-query')?.value || '').trim();
+  const source = $('#mods-market-source')?.value || '';
+  const sort = $('#mods-market-sort')?.value || 'popular';
+  const only = $('#mods-market-only')?.value || 'all';
+  const grid = $('#mods-market-results');
+  const nextPage = Math.max(1, Number(page) || 1);
+
+  modMarketState.query = query;
+  modMarketState.source = source;
+  modMarketState.sort = sort;
+  modMarketState.only = only;
+
+  if (!silent && grid) {
+    grid.innerHTML = '<div class="card"><div class="loading-block"><div class="spinner"></div></div></div>';
+  }
+
+  setBusy(button, true);
+  try {
+    const url = `/api/mods/market/search?q=${encodeURIComponent(query)}&source=${encodeURIComponent(source)}` +
+      `&page=${nextPage}&pageSize=${modMarketState.pageSize}` +
+      `&sort=${encodeURIComponent(sort)}&only=${encodeURIComponent(only)}`;
+    const data = await api(url);
+    modMarketState.page = Number(data.page) || nextPage;
+    modMarketState.total = Number(data.total) || 0;
+    setText('#mods-market-errors', (data.errors || []).join(' · '));
+    setRestartBanner(data.restartPending);
+    renderMarketResults(data.results || []);
+    renderMarketPager();
+    if (page && grid) grid.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/** Renders the compact market rows (thumbnail + info + actions). */
+function renderMarketResults(results) {
+  const grid = $('#mods-market-results');
+  if (!grid) return;
+
+  if (!results.length) {
+    grid.innerHTML = '<div class="card"><div class="empty">没有找到 mod</div></div>';
+    return;
+  }
+
+  grid.innerHTML = results.map((item) => {
+    const meta = [
+      `<span>${esc(item.source)}</span>`,
+      item.version ? `<span>v${esc(item.version)}</span>` : '',
+      item.author ? `<span>${esc(item.author)}</span>` : '',
+      `<span>#${esc(item.modId)}</span>`,
+      Number(item.downloads) > 0 ? `<span>⬇ ${fmtCompact(item.downloads)}</span>` : ''
+    ].filter(Boolean).join('');
+    const badge = item.updateAvailable
+      ? '<span class="badge ok">可更新</span>'
+      : item.installed ? '<span class="badge muted">已安装</span>' : '';
+    const page = item.pageUrl
+      ? `<a class="btn sm ghost" href="${esc(item.pageUrl)}" target="_blank" rel="noreferrer">页面</a>`
+      : '';
+    const action = item.installed && !item.updateAvailable
+      ? ''
+      : `<button class="btn sm primary" data-market-action="install" data-market-source="${esc(item.source)}" data-market-id="${esc(item.modId)}" data-market-name="${esc(item.name)}">${item.installed ? '更新' : '安装'}</button>`;
+    const thumb = item.imageUrl
+      ? `<img class="market-thumb" src="${esc(item.imageUrl)}" alt="" loading="lazy">`
+      : `<div class="market-thumb fallback">${esc((item.name || '?').slice(0, 1).toUpperCase())}</div>`;
+
+    return `<div class="market-card">
+      ${thumb}
+      <div class="market-body">
+        <div class="market-title">${esc(item.name)}${badge}</div>
+        <div class="market-meta">${meta}</div>
+        ${item.summary ? `<div class="market-summary">${esc(item.summary)}</div>` : ''}
+      </div>
+      <div class="market-actions">${action}${page}</div>
+    </div>`;
+  }).join('');
+}
+
+/** Updates the pager under the market list. */
+function renderMarketPager() {
+  const pager = $('#mods-market-pager');
+  const info = $('#mods-market-pageinfo');
+  const prev = $('#mods-market-prev');
+  const next = $('#mods-market-next');
+  if (!pager) return;
+
+  const totalPages = Math.max(1, Math.ceil(modMarketState.total / modMarketState.pageSize));
+  pager.hidden = modMarketState.total === 0;
+  if (info) info.textContent = `第 ${modMarketState.page} / ${totalPages} 页 · 共 ${modMarketState.total} 个 mod`;
+  if (prev) prev.disabled = modMarketState.page <= 1;
+  if (next) next.disabled = modMarketState.page >= totalPages;
+}
+
+/** Download and install one market mod; a restart is required afterwards. */
+async function modMarketInstall(source, modId, button, name) {
+  const label = name ? `<b>${esc(name)}</b>（${esc(modId)}）` : `<code>${esc(modId)}</code>`;
+  const ok = await dialog({
+    title: '安装 mod',
+    body: `将从 <b>${esc(source)}</b> 下载 ${label} 并解压到 mods/，<b>重启服务端后生效</b>。确定吗？`,
+    confirm: '安装'
+  });
+  if (!ok) return;
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/mods/market/install', { method: 'POST', body: { source, modId }, timeout: 30000 });
+    toast(result.message || (result.ok ? '已开始安装' : '安装失败'), result.ok ? 'success' : 'error', 6000);
+    refreshModMarketStatus();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/** Install a CurseForge mod by numeric id or page URL (works without an API key). */
+async function modMarketInstallDirect(button) {
+  const value = ($('#mods-market-direct')?.value || '').trim();
+  if (!value) {
+    toast('请输入 CurseForge mod ID 或页面链接', 'error');
+    return;
+  }
+
+  await modMarketInstall('CurseForge', value, button);
+  const input = $('#mods-market-direct');
+  if (input) input.value = '';
+}
+
+/** Update one mod (folder id) or every market-installed mod. */
+async function modMarketUpdate(id, button) {
+  const scope = !id || id === 'all' ? '全部通过市场安装的 mod' : `mod ${id}`;
+  const ok = await dialog({
+    title: '更新 mod',
+    body: `将检查并更新${esc(scope)}，旧版本保留在 <code>mods/.trash</code>，<b>重启服务端后生效</b>。确定吗？`,
+    confirm: '更新'
+  });
+  if (!ok) return;
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/mods/market/update', {
+      method: 'POST',
+      body: { id: id === 'all' ? '' : (id || '') },
+      timeout: 30000
+    });
+    toast(result.message || (result.ok ? '已开始更新' : '更新失败'), result.ok ? 'success' : 'error', 6000);
+    refreshModMarketStatus();
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+/** Persist API keys / update cadence to config.json. */
+async function modMarketSaveConfig(button) {
+  const body = {};
+  const nexus = ($('#mods-market-nexus')?.value || '').trim();
+  const curse = ($('#mods-market-curse')?.value || '').trim();
+  const hours = $('#mods-market-hours')?.value;
+
+  if (nexus) body.nexusApiKey = nexus;
+  if (curse) body.curseForgeApiKey = curse;
+  if (hours !== '' && hours !== undefined && hours !== null) body.updateCheckHours = Number(hours);
+
+  setBusy(button, true);
+  try {
+    const result = await api('/api/mods/market/config', { method: 'POST', body });
+    toast(result.message || (result.ok ? '已保存' : '保存失败'), result.ok ? 'success' : 'error', 5000);
+    if (result.ok) {
+      const nexusInput = $('#mods-market-nexus');
+      const curseInput = $('#mods-market-curse');
+      if (nexusInput) nexusInput.value = '';
+      if (curseInput) curseInput.value = '';
+      refreshModMarketStatus();
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
 async function pluginAction(action, name, button) {
   if (!name) return;
 
   if (action === 'info') { await pluginOutputAction('info', name, `插件详情：${name}`); return; }
+  if (action === 'config') { await pluginConfigDialog(name); return; }
+  if (action === 'permissions') { await pluginPermissionsDialog(name); return; }
+  if (action === 'logs') { await pluginLogsDialog(name); return; }
+  if (action === 'panels') { openPluginsPanels(name); return; }
 
   if (action === 'delete') {
     const ok = await dialog({
@@ -1500,6 +3097,302 @@ async function pluginAction(action, name, button) {
     toast(error.message, 'error');
   } finally {
     setBusy(button, false);
+  }
+}
+
+async function pluginConfigDialog(name) {
+  let text = '{}';
+  let schema = [];
+  let permissions = [];
+  try {
+    const data = await api(`/api/plugins/config?name=${encodeURIComponent(name)}`);
+    if (!data.ok) {
+      toast(data.error || '读取插件配置失败', 'error');
+      return;
+    }
+    text = data.json || '{}';
+    schema = data.schema || [];
+    permissions = data.permissions || [];
+  } catch (error) {
+    toast(error.message, 'error');
+    return;
+  }
+
+  let values = {};
+  let parsed = true;
+  try {
+    values = JSON.parse(text) || {};
+  } catch {
+    parsed = false;
+    values = {};
+  }
+
+  const useForm = schema.length > 0 && parsed && typeof values === 'object' && !Array.isArray(values);
+  const permissionLine = permissions.length
+    ? `<div class="hint">权限：${permissions.map((item) => `<span class="badge muted">${esc(item)}</span>`).join(' ')}</div>`
+    : '';
+
+  let body;
+  if (useForm) {
+    const groups = [];
+    const groupMap = new Map();
+    schema.forEach((field, index) => {
+      const group = field.group || '';
+      if (!groupMap.has(group)) {
+        groupMap.set(group, []);
+        groups.push(group);
+      }
+      groupMap.get(group).push({ field, index });
+    });
+    const controls = groups.map((group) => {
+      const inner = groupMap.get(group).map(({ field, index }) => {
+        const value = values[field.key] !== undefined ? values[field.key] : field.default;
+        return pluginConfigFieldHtml(field, value, index);
+      }).join('');
+      return `${group ? `<div class="config-group-name">${esc(group)}</div>` : ''}${inner}`;
+    }).join('');
+    body = `<div class="stack" id="plugin-config-form">
+      ${permissionLine}
+      ${controls}
+      <div class="hint">保存后会尝试重载插件以应用配置。</div>
+      <details><summary class="hint">原始 JSON</summary><pre class="pre" id="plugin-config-preview">${esc(JSON.stringify(values, null, 2))}</pre></details>
+    </div>`;
+  } else {
+    body = `<div class="stack">
+      ${permissionLine}
+      <textarea class="input" id="plugin-config-text" spellcheck="false" style="height:320px;font-family:var(--f-mono);font-size:12.5px">${esc(text)}</textarea>
+      <div class="hint">保存后会尝试重载插件以应用配置。</div>
+    </div>`;
+  }
+
+  const promise = dialog({ title: `插件配置：${name}`, body, confirm: '保存' });
+
+  const updatePreview = () => {
+    const preview = $('#plugin-config-preview');
+    if (preview) preview.textContent = JSON.stringify(values, null, 2);
+  };
+
+  if (useForm) {
+    schema.forEach((field, index) => {
+      const node = document.querySelector(`[data-config-index="${index}"]`);
+      if (!node) return;
+
+      if (field.type === 'boolean') {
+        values[field.key] = node.checked;
+        node.addEventListener('change', () => {
+          values[field.key] = node.checked;
+          updatePreview();
+        });
+      } else if (field.type === 'number' || field.type === 'integer') {
+        node.addEventListener('input', () => {
+          values[field.key] = node.value === '' ? null : Number(node.value);
+          updatePreview();
+        });
+        if (node.value !== '') values[field.key] = Number(node.value);
+      } else {
+        node.addEventListener('input', () => {
+          values[field.key] = node.value;
+          updatePreview();
+        });
+        node.addEventListener('change', () => {
+          values[field.key] = node.value;
+          updatePreview();
+        });
+        values[field.key] = node.value;
+      }
+    });
+  } else {
+    const area = $('#plugin-config-text');
+    if (area) {
+      text = area.value;
+      area.addEventListener('input', () => { text = area.value; });
+    }
+  }
+
+  if (!(await promise)) return;
+
+  if (useForm) text = JSON.stringify(values, null, 2);
+
+  try {
+    const result = await api('/api/plugins/config', {
+      method: 'POST',
+      body: { name, json: text },
+      timeout: 90000
+    });
+    toast(result.message || result.error || (result.ok ? '已保存' : '保存失败'), result.ok ? 'success' : 'error', 6000);
+    if (result.ok) await loadPlugins();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+function permissionBadge(player) {
+  return `<span class="badge muted" data-perm-badge="${esc(player)}">${esc(player)} <button class="btn sm ghost" data-perm-revoke="${esc(player)}" title="撤销">×</button></span>`;
+}
+
+async function pluginPermissionsDialog(name) {
+  let data;
+  try {
+    data = await api(`/api/plugins/permissions?name=${encodeURIComponent(name)}`);
+  } catch (error) {
+    toast(error.message, 'error');
+    return;
+  }
+  if (!data.ok) {
+    toast(data.error || '读取权限失败', 'error');
+    return;
+  }
+
+  const nodes = data.nodes || [];
+  if (!nodes.length) {
+    await dialog({
+      title: `插件权限：${name}`,
+      body: '<div class="empty">该插件没有注册权限节点。</div>',
+      confirm: '关闭',
+      hideCancel: true
+    });
+    return;
+  }
+
+  const grantMap = {};
+  (data.grants || []).forEach((entry) => { grantMap[entry.node] = entry.players || []; });
+
+  const rows = nodes.map((node) => {
+    const players = grantMap[node.node] || [];
+    const badges = players.map(permissionBadge).join('') || '<span class="hint" data-perm-empty>无单独授权</span>';
+    return `<div class="setting" data-perm-node="${esc(node.node)}">
+      <div class="setting-main">
+        <div class="setting-key">${esc(node.node)}</div>
+        <div class="setting-label">${esc(node.description || node.node)} <span class="badge ${node.defaultValue ? 'muted' : 'warn'}">${node.defaultValue ? '默认允许' : '默认拒绝'}</span></div>
+      </div>
+      <div class="setting-control">
+        <div class="plugin-perms" data-perm-grants>${badges}</div>
+        <div class="row" style="gap:6px;margin-top:6px">
+          <input class="input" placeholder="玩家名" data-perm-player style="max-width:160px">
+          <button class="btn sm" data-perm-grant>授权</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const promise = dialog({
+    title: `插件权限：${name}`,
+    body: `<div class="stack">${rows}</div>`,
+    confirm: '关闭',
+    hideCancel: true
+  });
+
+  document.querySelectorAll('[data-perm-node]').forEach((row) => {
+    const node = row.dataset.permNode;
+    const container = row.querySelector('[data-perm-grants]');
+    const input = row.querySelector('[data-perm-player]');
+    const grantButton = row.querySelector('[data-perm-grant]');
+
+    const hasBadge = (player) => Array.from(container.querySelectorAll('[data-perm-badge]'))
+      .some((badge) => badge.dataset.permBadge.toLowerCase() === player.toLowerCase());
+
+    grantButton?.addEventListener('click', async () => {
+      const player = (input?.value || '').trim();
+      if (!player) {
+        toast('请输入玩家名', 'error');
+        return;
+      }
+      setBusy(grantButton, true);
+      try {
+        const result = await api('/api/plugins/permissions', {
+          method: 'POST',
+          body: { name, action: 'grant', player, node }
+        });
+        toast(result.message || result.error || '操作完成', result.ok ? 'success' : 'error');
+        if (result.ok) {
+          container.querySelector('[data-perm-empty]')?.remove();
+          if (!hasBadge(player))
+            container.insertAdjacentHTML('beforeend', permissionBadge(player));
+          if (input) input.value = '';
+        }
+      } catch (error) {
+        toast(error.message, 'error');
+      } finally {
+        setBusy(grantButton, false);
+      }
+    });
+
+    container?.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-perm-revoke]');
+      if (!button) return;
+      const player = button.dataset.permRevoke;
+      setBusy(button, true);
+      try {
+        const result = await api('/api/plugins/permissions', {
+          method: 'POST',
+          body: { name, action: 'revoke', player, node }
+        });
+        toast(result.message || result.error || '操作完成', result.ok ? 'success' : 'error');
+        if (result.ok) {
+          button.closest('[data-perm-badge]')?.remove();
+          if (!container.querySelector('[data-perm-badge]'))
+            container.innerHTML = '<span class="hint" data-perm-empty>无单独授权</span>';
+        }
+      } catch (error) {
+        toast(error.message, 'error');
+      } finally {
+        setBusy(button, false);
+      }
+    });
+  });
+
+  await promise;
+}
+
+function pluginConfigFieldHtml(field, value, index) {
+  const key = field.key || '';
+  const type = (field.type || 'text').toLowerCase();
+  const placeholder = field.placeholder ? ` placeholder="${esc(field.placeholder)}"` : '';
+  let control;
+
+  if (type === 'boolean') {
+    const checked = value === true || value === 'true' ? 'checked' : '';
+    control = `<label class="hint"><input type="checkbox" data-config-index="${index}" ${checked}> 启用</label>`;
+  } else if (type === 'choice' && (field.choices || []).length) {
+    const options = (field.choices || []).map((choice) =>
+      `<option value="${esc(choice)}" ${String(choice) === String(value ?? '') ? 'selected' : ''}>${esc(choice)}</option>`).join('');
+    control = `<select class="select" data-config-index="${index}">${options}</select>`;
+  } else if (type === 'number' || type === 'integer') {
+    const min = field.min !== null && field.min !== undefined ? `min="${field.min}"` : '';
+    const max = field.max !== null && field.max !== undefined ? `max="${field.max}"` : '';
+    const step = type === 'integer' ? 'step="1"' : 'step="any"';
+    control = `<input class="input" type="number" ${min} ${max} ${step}${placeholder} data-config-index="${index}" value="${esc(value ?? '')}">`;
+  } else if (type === 'json') {
+    control = `<textarea class="input" spellcheck="false" style="height:100px;font-family:var(--f-mono)"${placeholder} data-config-index="${index}">${esc(typeof value === 'string' ? value : JSON.stringify(value ?? null, null, 2))}</textarea>`;
+  } else if (field.multiline) {
+    control = `<textarea class="input" spellcheck="false" style="height:88px"${placeholder} data-config-index="${index}">${esc(value ?? '')}</textarea>`;
+  } else {
+    const inputType = field.secret ? 'password' : 'text';
+    control = `<input class="input" type="${inputType}"${placeholder} data-config-index="${index}" value="${esc(value ?? '')}">`;
+  }
+
+  return `<div class="setting">
+    <div class="setting-main">
+      <div class="setting-key">${esc(key)}</div>
+      <div class="setting-label">${esc(field.label || key)} ${field.required ? '<span class="badge warn">必填</span>' : ''} ${field.secret ? '<span class="badge muted">密文</span>' : ''}</div>
+      ${field.description ? `<div class="setting-hint">${esc(field.description)}</div>` : ''}
+    </div>
+    <div class="setting-control">${control}</div>
+  </div>`;
+}
+
+async function pluginLogsDialog(name) {
+  try {
+    const data = await api(`/api/plugins/logs?name=${encodeURIComponent(name)}`, { timeout: 20000 });
+    const lines = data.lines || [];
+    await dialog({
+      title: `插件日志：${name}`,
+      body: `<pre class="pre">${esc(lines.length ? lines.join('\n') : '（暂无日志）')}</pre>`,
+      confirm: '关闭',
+      hideCancel: true
+    });
+  } catch (error) {
+    toast(error.message, 'error');
   }
 }
 
@@ -1530,7 +3423,9 @@ async function showOutput(title, lines) {
 function viewBackups(root, embedded = false) {
   const actions = `
     <button class="btn" id="backup-refresh">刷新</button>
-    <button class="btn primary" id="backup-create">立即备份</button>`;
+    <button class="btn primary" id="backup-create">立即备份</button>
+    <button class="btn" id="backup-upload">上传备份</button>
+    <input type="file" id="backup-file" accept=".zip" hidden>`;
 
   root.innerHTML = `
     ${sectionHeader('备份', '世界快照的创建、校验与恢复', actions, embedded)}
@@ -1563,6 +3458,37 @@ function viewBackups(root, embedded = false) {
     const btn = event.target.closest('button[data-action]');
     if (!btn) return;
     backupAction(btn.dataset.action, btn.dataset.name, btn);
+  });
+
+  $('#backup-upload').addEventListener('click', () => $('#backup-file').click());
+  $('#backup-file').addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const ok = await dialog({
+      title: '上传备份',
+      body: `将上传 <b>${esc(file.name)}</b>（${fmtBytes(file.size)}）到备份目录，确定继续吗？`,
+      confirm: '上传'
+    });
+    if (!ok) return;
+
+    try {
+      const response = await fetch('/api/backups/upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-File-Name': encodeURIComponent(file.name),
+          ...(S.token ? { 'X-Auth-Token': S.token } : {})
+        },
+        body: file
+      });
+      const result = await response.json();
+      toast(result.message || result.error || (result.ok ? '上传完成' : '上传失败'), result.ok ? 'success' : 'error', 6000);
+      if (result.ok) await loadBackups();
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   });
 
   loadBackups();
@@ -2152,6 +4078,7 @@ async function saveSetting(key, value, row, revert) {
 function viewWorld(root, embedded = false) {
   const actions = `
     <button class="btn" id="world-save">保存世界</button>
+    <button class="btn" id="world-pause">暂停时间</button>
     <button class="btn" id="world-resync">重新同步地图</button>
     <button class="btn primary" id="world-sleep">结束今天</button>`;
 
@@ -2166,6 +4093,7 @@ function viewWorld(root, embedded = false) {
           <dt>日期</dt><dd id="world-calendar">—</dd>
           <dt>季节 / 天数</dt><dd id="world-season">—</dd>
           <dt>时间</dt><dd id="world-time">—</dd>
+          <dt>下次维护</dt><dd id="world-maintenance">—</dd>
           <dt>在线玩家</dt><dd id="world-players">—</dd>
         </dl>
       </div>
@@ -2190,6 +4118,12 @@ function viewWorld(root, embedded = false) {
           </div>
           <button class="btn" type="submit">仅修改时间</button>
         </form>
+        <form class="stack" id="money-form" style="margin-top:14px">
+          <div class="row-inline">
+            <input class="input" id="money-value" type="number" min="0" placeholder="团队金币数量">
+          </div>
+          <button class="btn" type="submit">设置团队金币</button>
+        </form>
       </div>
     </div>
 
@@ -2197,6 +4131,7 @@ function viewWorld(root, embedded = false) {
       <div class="card-head">
         <span class="card-title">存档</span>
         <div class="actions">
+          <button class="btn sm primary" id="saves-new-world">新建世界</button>
           <button class="btn sm ghost" id="saves-cancel-next" hidden>取消下次启动</button>
           <span class="card-sub" id="saves-root">—</span>
         </div>
@@ -2205,6 +4140,10 @@ function viewWorld(root, embedded = false) {
     </div>`;
 
   $('#world-save').addEventListener('click', (event) => worldAction('save', event.currentTarget));
+  $('#world-pause').addEventListener('click', (event) => {
+    const action = S.overview?.timePaused ? 'resume' : 'pause';
+    worldAction(action, event.currentTarget);
+  });
   $('#world-resync').addEventListener('click', (event) => worldAction('resync', event.currentTarget));
   $('#world-sleep').addEventListener('click', async () => {
     const ok = await dialog({
@@ -2231,8 +4170,15 @@ function viewWorld(root, embedded = false) {
     await refreshOverview();
   });
 
+  $('#money-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    await commandAndToast(`money ${Number($('#money-value').value || 0)}`);
+    await refreshOverview();
+  });
+
   $('#saves-list').addEventListener('click', (event) => onSaveAction(event));
   $('#saves-cancel-next').addEventListener('click', (event) => cancelNextWorld(event.currentTarget));
+  $('#saves-new-world').addEventListener('click', () => createNewWorld());
 
   if (S.overview) updateWorldInfo(S.overview);
   else refreshOverview();
@@ -2268,6 +4214,8 @@ async function loadSaves() {
         </div>
         <div class="setting-control">
           <button class="btn sm" data-save-action="use" data-name="${esc(save.folder)}" ${save.active || save.next ? 'disabled' : ''}>设为下次启动</button>
+          <button class="btn sm ghost" data-save-action="rename" data-name="${esc(save.folder)}" ${save.active ? 'disabled' : ''}>重命名</button>
+          <button class="btn sm ghost" data-save-action="copy" data-name="${esc(save.folder)}" ${save.active ? 'disabled' : ''}>复制</button>
           <button class="btn sm danger" data-save-action="delete" data-name="${esc(save.folder)}" ${save.active ? 'disabled' : ''}>删除</button>
         </div>
       </div>`;
@@ -2290,12 +4238,102 @@ async function cancelNextWorld(button) {
   }
 }
 
+async function createNewWorld() {
+  let farmName = '';
+  let farmType = 0;
+  let seed = '';
+
+  const promise = dialog({
+    title: '新建世界',
+    body: `<div class="stack">
+      <input class="input" id="new-farm-name" placeholder="农场名（留空使用当前配置）">
+      <select class="select" id="new-farm-type">
+        <option value="0">标准农场</option>
+        <option value="1">河畔农场</option>
+        <option value="2">森林农场</option>
+        <option value="3">山顶农场</option>
+        <option value="4">荒野农场</option>
+        <option value="5">四角农场</option>
+        <option value="6">海滩农场</option>
+        <option value="7">草甸农场</option>
+      </select>
+      <input class="input" id="new-farm-seed" placeholder="随机种子（可选）">
+      <div class="hint">新世界会在下次重启时创建并载入，现有存档不会被覆盖。</div>
+    </div>`,
+    confirm: '排队新建',
+    danger: true
+  });
+
+  const nameInput = $('#new-farm-name');
+  const typeInput = $('#new-farm-type');
+  const seedInput = $('#new-farm-seed');
+  if (nameInput) {
+    farmName = nameInput.value.trim();
+    nameInput.addEventListener('input', () => { farmName = nameInput.value.trim(); });
+  }
+  if (typeInput) {
+    farmType = Number(typeInput.value || 0);
+    typeInput.addEventListener('change', () => { farmType = Number(typeInput.value || 0); });
+  }
+  if (seedInput) {
+    seed = seedInput.value.trim();
+    seedInput.addEventListener('input', () => { seed = seedInput.value.trim(); });
+  }
+
+  const ok = await promise;
+  if (!ok) return;
+
+  try {
+    const result = await api('/api/saves', {
+      method: 'POST',
+      body: { action: 'new', farmName, farmType, seed },
+      timeout: 20000
+    });
+    toast(result.message || result.error || (result.ok ? '已排队' : '操作失败'), result.ok ? 'success' : 'error', 6000);
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
 async function onSaveAction(event) {
   const button = event.target.closest('button[data-save-action]');
   if (!button || button.disabled) return;
 
   const name = button.dataset.name;
   const action = button.dataset.saveAction;
+  let newName = "";
+
+  if (action === 'rename') {
+    const promise = dialog({
+      title: '重命名世界',
+      body: `<div class="stack">
+        <div class="hint">当前世界：${esc(name)}</div>
+        <input class="input" id="rename-world-input" value="${esc(name)}" placeholder="新的世界文件夹名">
+      </div>`,
+      confirm: '重命名'
+    });
+    const input = $('#rename-world-input');
+    if (input) {
+      newName = input.value.trim();
+      input.addEventListener('input', () => { newName = input.value.trim(); });
+      input.focus();
+    }
+    const ok = await promise;
+    if (!ok) return;
+    if (!newName || newName === name) {
+      toast('请输入新的世界名', 'warn');
+      return;
+    }
+  }
+
+  if (action === 'copy') {
+    const ok = await dialog({
+      title: '复制存档',
+      body: `将复制 <b>${esc(name)}</b> 为一个新的世界目录，确定继续吗？`,
+      confirm: '复制'
+    });
+    if (!ok) return;
+  }
 
   if (action === 'delete') {
     const ok = await dialog({
@@ -2311,7 +4349,7 @@ async function onSaveAction(event) {
   try {
     const result = await api('/api/saves', {
       method: 'POST',
-      body: { action, name, confirm: action === 'delete' },
+      body: { action, name, newName, confirm: action === 'delete' },
       timeout: 60000
     });
     toast(result.message || result.error || (result.ok ? '操作完成' : '操作失败'), result.ok ? 'success' : 'error', 5000);
@@ -2327,8 +4365,11 @@ function updateWorldInfo(data) {
   setText('#world-name', data.world || '（尚未载入）');
   setText('#world-calendar', data.calendar);
   setText('#world-season', `${data.season} · 第 ${data.day} 天 · Y${data.year}`);
-  setText('#world-time', String(data.timeOfDay).padStart(4, '0'));
+  setText('#world-time', String(data.timeOfDay).padStart(4, '0') + (data.timePaused ? '（已暂停）' : ''));
+  setText('#world-maintenance', data.maintenance?.enabled ? (data.maintenance.nextRestart || '已启用') : '未启用');
   setText('#world-players', `${data.playersOnline} / ${data.maxPlayers}`);
+  const pause = $('#world-pause');
+  if (pause) pause.textContent = data.timePaused ? '恢复时间' : '暂停时间';
 }
 
 async function worldAction(action, button) {
@@ -2344,18 +4385,182 @@ async function worldAction(action, button) {
   }
 }
 
+/* ------------------------------------------------------------------ plugin web panels */
+function stopExtensionTimer() {
+  if (S.extensionTimer) {
+    clearTimeout(S.extensionTimer);
+    S.extensionTimer = 0;
+  }
+}
+
+function scheduleExtensionRefresh(panel) {
+  stopExtensionTimer();
+  if (!panel || !panel.refreshSeconds) return;
+  const seconds = Math.max(5, Number(panel.refreshSeconds) || 0);
+  S.extensionTimer = setTimeout(() => loadExtensions(true), seconds * 1000);
+}
+
+async function loadExtensions(manual = false) {
+  stopExtensionTimer();
+  if (!manual) {
+    const active = document.activeElement;
+    if (active && active.closest && active.closest('#ext-panel')) {
+      // Do not replace panel HTML while the operator is typing in it.
+      scheduleExtensionRefresh(S.extensionPanels[S.extensionIndex]);
+      return;
+    }
+  }
+  const panel = $('#ext-panel');
+  if (!panel) return;
+  if (!manual) panel.innerHTML = '<div class="empty">载入中…</div>';
+  try {
+    const data = await api('/api/plugins/web/panels', { timeout: 30000 });
+    S.extensionPanels = data.panels || [];
+    if (S.pendingPanelPlugin) {
+      const wanted = S.pendingPanelPlugin;
+      const index = S.extensionPanels.findIndex((item) => item.plugin === wanted);
+      if (index >= 0) S.extensionIndex = index;
+      S.pendingPanelPlugin = '';
+    }
+    if (!S.extensionPanels.length) {
+      const tabs = $('#ext-tabs');
+      if (tabs) tabs.innerHTML = '';
+      if (panel) panel.innerHTML = '<div class="empty">当前没有插件提供 WebUI 面板。插件需声明 web 权限并实现 IPluginWebUi。</div>';
+      return;
+    }
+    if (S.extensionIndex >= S.extensionPanels.length) S.extensionIndex = 0;
+    renderExtensionTabs();
+    const current = S.extensionPanels[S.extensionIndex];
+    renderExtensionPanel(current);
+    scheduleExtensionRefresh(current);
+  } catch (error) {
+    if (panel) panel.innerHTML = `<div class="empty">读取失败：${esc(error.message)}</div>`;
+  }
+}
+
+function renderExtensionTabs() {
+  const tabs = $('#ext-tabs');
+  if (!tabs) return;
+  tabs.innerHTML = S.extensionPanels.map((panel, index) => {
+    const active = index === S.extensionIndex ? 'active' : '';
+    const icon = panel.icon ? `<span class="ext-icon">${esc(panel.icon)}</span>` : '';
+    return `<button class="tab ${active}" data-ext-index="${index}">${icon}${esc(panel.title || panel.id)}</button>`;
+  }).join('');
+
+  tabs.onclick = (event) => {
+    const button = event.target.closest('button[data-ext-index]');
+    if (!button) return;
+    S.extensionIndex = Number(button.dataset.extIndex) || 0;
+    renderExtensionTabs();
+    const panel = S.extensionPanels[S.extensionIndex];
+    renderExtensionPanel(panel);
+    scheduleExtensionRefresh(panel);
+  };
+}
+
+function renderExtensionPanel(panel) {
+  const host = $('#ext-panel');
+  if (!host || !panel) return;
+
+  host.innerHTML = `
+    <div class="card-head">
+      <div>
+        <div class="card-title">${esc(panel.title || panel.id)}</div>
+        <div class="card-sub">${esc(panel.plugin)}${panel.description ? ` · ${esc(panel.description)}` : ''}</div>
+      </div>
+    </div>
+    <div class="plugin-panel">${panel.html || '<div class="empty">插件没有返回面板内容</div>'}</div>
+    ${panel.allowActions === false ? '' : '<div id="ext-result" class="hint" style="margin-top:10px"></div>'}`;
+
+  bindExtensionActions(panel);
+}
+
+function bindExtensionActions(panel) {
+  const host = $('#ext-panel');
+  if (!host) return;
+  host.querySelectorAll('[data-plugin-action]').forEach((node) => {
+    if (node.tagName === 'FORM') {
+      node.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const payload = {};
+        new FormData(node).forEach((value, key) => { payload[key] = value; });
+        runExtensionAction(panel, node.dataset.pluginAction, payload);
+      });
+    } else {
+      if (node.tagName === 'BUTTON' && !node.getAttribute('type'))
+        node.setAttribute('type', 'button');
+      node.addEventListener('click', () => {
+        let payload = node.dataset.pluginPayload || '';
+        runExtensionAction(panel, node.dataset.pluginAction, payload);
+      });
+    }
+  });
+}
+
+function parseExtensionResult(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return {};
+  if (text.startsWith('{') || text.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch { }
+  }
+  return { text };
+}
+
+async function runExtensionAction(panel, action, payload) {
+  const resultNode = $('#ext-result');
+  if (resultNode) resultNode.textContent = '正在执行…';
+  try {
+    const result = await api('/api/plugins/web/action', {
+      method: 'POST',
+      body: {
+        plugin: panel.plugin,
+        action,
+        payload: typeof payload === 'string' ? payload : JSON.stringify(payload)
+      },
+      timeout: 90000
+    });
+
+    const data = parseExtensionResult(result.ok ? result.result : result.error);
+    const text = result.ok
+      ? (data.text || data.message || '完成')
+      : (result.error || data.text || data.message || '执行失败');
+
+    if (resultNode) resultNode.textContent = text;
+    toast(text, result.ok ? 'success' : 'error', 5000);
+
+    if (result.ok) {
+      if (typeof data.html === 'string') {
+        const panelBody = $('#ext-panel .plugin-panel');
+        if (panelBody) {
+          panelBody.innerHTML = data.html;
+          bindExtensionActions(panel);
+        }
+      }
+      if (data.reload) await loadExtensions(true);
+    }
+  } catch (error) {
+    if (resultNode) resultNode.textContent = error.message;
+    toast(error.message, 'error');
+  }
+}
+
 /* ------------------------------------------------------------------ views + boot */
 const VIEWS = {
   dashboard: viewDashboard,
   console: viewConsole,
   logs: viewLogs,
   plugins: viewPlugins,
+  mods: viewMods,
   manage: viewManage,
   settings: viewSettings
 };
 
 function showLogin() {
   stopPolling();
+  stopHistoryPolling();
   $('#app').hidden = true;
   $('#login').hidden = false;
   setConnection(false);
@@ -2365,6 +4570,7 @@ async function startApp() {
   $('#login').hidden = true;
   $('#app').hidden = false;
   startPolling();
+  startModMarketPolling();
   go('dashboard');
 }
 

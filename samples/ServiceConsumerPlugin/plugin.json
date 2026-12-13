@@ -1,0 +1,13 @@
+{
+  "Name": "ServiceConsumerPlugin",
+  "Version": "1.0.0",
+  "Author": "ValleyRain",
+  "Description": "跨插件类型化服务示例：从 plugins/.shared 契约解析 IGreetingService 并调用。",
+  "EntryType": "ServiceConsumerSample.GreetingConsumerPlugin",
+  "ApiVersion": 6,
+  "MinimumServerVersion": "0.9.0",
+  "Dependencies": [ "ServiceProviderPlugin^1.0.0" ],
+  "Permissions": [ "chat" ],
+  "UpdateUrl": "",
+  "Plugins": []
+}

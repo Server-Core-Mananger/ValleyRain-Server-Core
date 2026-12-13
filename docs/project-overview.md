@@ -1,6 +1,6 @@
 # ValleyRain 项目概览
 
-> 本文档基于当前工作区代码（`v0.6.14-alpha`，插件 API v4）整理，面向后续开发、调试与优化。
+> 本文档基于当前工作区代码（`v0.9.0-alpha`，插件 API v6）整理，面向后续开发、调试与优化。
 > 最后核对：2026-12-06；`dotnet build ValleyRain.slnx -c Release` 与 4 个示例插件的 Release 构建均通过（0 警告 / 0 错误）。
 
 ---
@@ -19,7 +19,7 @@
 | 存档管理 | 直接读写游戏标准 XML 存档到服务端 `saves/`，支持世界选择、原子保存、zip 备份回滚 |
 | 运维终端 | 全屏 TUI 仪表盘（状态栏 / 玩家列表 / 日志 / 命令输入）与纯滚动日志双模式 |
 | 命令与权限 | 32 条内置命令，Player / Operator / Console 三层权限，`ops.json` 持久化管理员 |
-| 插件系统 | 自有 `.vsp` 插件包、隔离加载、热重载、32 个事件、优先级监听器、生命周期钩子、权限节点、资源/本地化、异步调度、圈地与锁箱、仓库与在线更新 |
+| 插件系统 | 自有 `.vsp` 插件包、隔离加载、热重载、34 个事件、优先级监听器、生命周期钩子、权限节点、资源/本地化、异步调度、圈地与锁箱、仓库与在线更新 |
 | 规则引擎 | `rules/*.json` 条件 + 动作，无需编译即可扩展服务端行为 |
 | 自动化客户端 | `src/ValleyClient` 无头协议客户端，用于端到端联调与掉落物/同步验证 |
 
@@ -36,10 +36,10 @@
 | 网络 | `Lidgren.Network`（UDP），默认端口 `24642/udp` |
 | 图形/内容兼容层 | `MonoGame.Framework.dll`、`xTile.dll`（仅类型与资源加载，不实际渲染） |
 | 游戏程序集 | `Stardew Valley.dll`、`StardewValley.GameData.dll`（直接引用，来自 `deps/`） |
-| 原生库 | `liblwjgl_lz4.dll` / `.so`（存档压缩） |
+| 原生库 | `liblwjgl_lz4.dll`（Windows x64 / ARM64 需匹配架构） |
 | 数据格式 | JSON（`System.Text.Json`）、XML（星露谷存档）、ZIP（`.vsp` 插件包 / 备份） |
 | 终端 UI | 自研 ANSI/VT 备用屏差分渲染（无第三方 TUI 库） |
-| 构建 / CI | `dotnet publish`，GitHub Actions（Windows x64 / Linux x64 自包含发布） |
+| 构建 / CI | `dotnet publish`，GitHub Actions（Windows x64 / ARM64 自包含发布） |
 | 许可 | Apache License 2.0（`deps/` 下游戏程序集不在授权范围） |
 
 ---
@@ -157,7 +157,7 @@ ValleyRain/
 | `SimulationLoop` | 无人在线暂停时钟；有人在线推进 10 分钟刻度；更新地点、仲裁 `FarmerTeam`、瞬时完成传送、刷新 Netcode 增量 |
 | `OvernightCoordinator` | 处理 `sleep` ReadySynchronizer；支持 `Host.AutoSleep = players / always / off` |
 | `SaveManager` | 单轨原子化 XML 存档，直接写入服务端 `saves/`，不污染 `%APPDATA%` |
-| `BackupManager` | 启动前快照、定时快照、手动 `backup`，按 `Backup.Keep` 清理旧包 |
+| `BackupManager` | 启动前快照、定时快照、过夜保存后与关服保存后快照、手动 `backup`，按 `Backup.Keep` 清理旧包 |
 | `ServerSettings` | `config.json` 运行时可编辑键注册表，区分“热生效 / 重启生效” |
 | `OpStore` | `ops.json` 管理员持久化，联机 ID 优先、名字兜底 |
 | `GameChatCommands` | 解析游戏内 `/命令`，兼容输入法吞斜杠、全角符号与别名 |
@@ -173,9 +173,9 @@ ValleyRain/
 
 | 项 | 值 |
 | :--- | :--- |
-| 服务端版本 | `0.6.14` |
-| 展示版本 | `0.6.14-alpha` |
-| 插件 API | v4 |
+| 服务端版本 | `0.9.0` |
+| 展示版本 | `0.9.0-alpha` |
+| 插件 API | v6 |
 | 目标框架 | `net8.0` |
 | 游戏资源版本 | Content `G1.6.15` |
 
@@ -188,10 +188,11 @@ ValleyRain/
 | `Lidgren.Network.dll` | UDP 网络库 |
 | `MonoGame.Framework.dll` | XNA 兼容类型（不实际渲染） |
 | `xTile.dll` | 地图/瓦片类型 |
-| `liblwjgl_lz4.dll` / `.so` | 存档 LZ4 原生压缩 |
+| `liblwjgl_lz4.dll` | 存档 LZ4 原生压缩（按 CPU 架构提供 x64 / ARM64 版本） |
 | `System.Data.HashFunction.*.dll` | xxHash 等哈希支持 |
 
-> `csproj` 会把 `deps/` 下除直接引用外的 DLL 与 `.so` 一并复制到输出/发布目录，发布包不依赖本机游戏安装路径。
+> `csproj` 会把 `deps/` 下除直接引用外的 DLL 一并复制到输出/发布目录，发布包不依赖本机游戏安装路径。
+> 架构相关文件按 RID 选择：`win-arm64` 发布时用 `deps/liblwjgl_lz4.arm64.dll`、`frp/frpc.arm64.exe` 顶替同名 x64 原件；同时把**发布副本**里 `Stardew Valley.dll` 的 PE 架构字段由 `0x8664` 改写为 `0xAA64`（该程序集为纯 IL，但 .NET 会按 PE 架构拒绝跨架构加载），仓库内 `deps/` 原件保持不变。
 
 ---
 
@@ -233,7 +234,7 @@ ValleyRain/
 | `PluginScheduler.cs` | 间隔 / 一次性 / 每日任务，最小堆调度 |
 | `PluginMetrics.cs` | 加载耗时、事件/命令/任务次数、耗时与异常、最后错误 |
 | `PluginBus.cs` | 插件间发布订阅（同步派发、异常隔离） |
-| `ServerEvents.cs` | 32 个服务端事件（开服/关服、加入/离开、聊天、昼夜、存档、节日、传送、金币、生命/背包/技能/Buff/任务/机器/建筑/昏倒、玩家移动、开箱、插件生命周期等） |
+| `ServerEvents.cs` | 34 个服务端事件（开服/关服、存档加载、加入/离开、聊天、昼夜、存档、节日、传送、金币、生命/背包/技能/Buff/任务/机器/建筑/昏倒、玩家移动、开箱、入站包、插件生命周期等） |
 | `PluginGameWatcher.cs` | 1 秒状态观察器，派生生命/背包/技能/Buff/任务/机器/建筑/节日/移动/开箱事件 |
 | `PluginEventBus.cs` | 优先级监听器（Lowest…Monitor）、取消感知、异常隔离 |
 | `PluginPackageWatcher.cs` | `plugins/*.vsp` 文件监视、防抖自动热重载 |
@@ -246,9 +247,9 @@ ValleyRain/
 | `PluginGameActions.cs` | 插件动作适配（踢人、传送、给物品、天气、时间等） |
 | `RulesEngine.cs` | `rules/*.json` 事件 + 条件 + 动作，热重载，无编译扩展 |
 
-插件能力要点：`.vsp` ZIP 容器、多插件包、依赖 `Name>=1.2.0`、最低服务端版本、隔离加载、`plugins reload/install/update/enable/disable/config/info/stats/doctor/search/repo/delete`、自动热重载、更新回滚、示例工程、`tools/pack-plugin.ps1` 与 `docs/plugin.schema.json`。
+插件能力要点：`.vsp` ZIP 容器、多插件包、依赖约束（`Name`、`Name>=1.2.0`、`Name^1.2.0`、`Name~1.2`、`Name=1.2.0`、区间）与循环检测、`plugins reload all` 按依赖拓扑序批量重载、最低服务端版本、隔离加载、`plugins reload/install/update/enable/disable/config/info/stats/doctor/search/repo/delete`、自动热重载、更新回滚、示例工程、`tools/pack-plugin.ps1` 与 `docs/plugin.schema.json`。
 
-API 细节（v4 扩展）：玩家生命/力竭/恢复、结构化背包、Buff/装备/职业/技能经验/原版统计/邮件、地点列表与掉落物观察/清理、真实时钟状态、`IGameApi` 名字/联机 ID 双重重载、NPC 资料/生日/日程/礼物喜好、任务查询与增删完成、制作/烹饪配方与全物品类型搜索、调度器 `CancelAll`、命令 `TryRegister/Exists` 与基于注册表的权限判定、存储 `Clear`、插件配置原子写。
+API 细节（v5 扩展）：启动期数据补丁（22 类 Data 目录，`content` 权限）、只读 `context.Data`、ModData（玩家/地点/对象/建筑/物品）、按世界 SaveData、ModRegistry/GetApi、Helper 门面、怪物查询/伤害/生成、特殊订单、商店、果树/动物/建筑/地形/地图对象、配偶/婚姻/邮件/离线玩家。v4 能力：玩家生命/力竭/恢复、结构化背包、Buff/装备/职业/技能经验/原版统计/邮件、地点列表与掉落物观察/清理、真实时钟状态、`IGameApi` 名字/联机 ID 双重重载、NPC 资料/生日/日程/礼物喜好、任务查询与增删完成、制作/烹饪配方与全物品类型搜索、调度器 `CancelAll`、命令 `TryRegister/Exists` 与基于注册表的权限判定、存储 `Clear`、插件配置原子写。
 
 事件扩展：`PlayerHealthChanged`、`PlayerInventoryChanged`、`PlayerSkillLevelChanged`、`BuffsChanged`、`QuestCompleted`、`MachineReady`、`BuildingCompleted`、`PlayerPassedOut`、`FestivalEnded`，由 1 秒轮询观察器在模拟线程派发。
 
@@ -273,14 +274,15 @@ API 细节（v4 扩展）：玩家生命/力竭/恢复、结构化背包、Buff/
 | 配置段 | 关键项与默认值 |
 | :--- | :--- |
 | `Network` | `Port=24642`、`MaxConnections=16`、`ConnectionTimeoutSeconds=30`、`PingIntervalSeconds=5`、`MaximumTransmissionUnit=1200` |
-| `World` | `FarmType=0`、`FarmName=HeadlessFarm`、`HostName=Host`、`Seed=0`、`StartingCabins=4`、`CabinsSeparate=false`、`MaxFarmhands=4`、`StarterParsnipSeeds=15` |
-| `Simulation` | `MillisecondsPerTenMinutes=7000` |
+| `World` | `FarmType=0`、`FarmName=HeadlessFarm`、`HostName=Host`、`Seed=0`、`StartingCabins=4`、`CabinsSeparate=false`、`MaxFarmhands=4`、`StarterParsnipSeeds=15`、`BundleType="Default"`（新档选 `Remixed` 则用混合礼包）、`BuildingPermission="On"`（`On`/`OwnedBuildings`/`Off`） |
+| `Simulation` | `MillisecondsPerTenMinutes=7000`、`PassoutGraceMilliseconds=10000`（02:00 后强制昏倒宽限）、`PassoutKickTimeoutMilliseconds=15000`（无响应则断开，0 关闭）、`JoinTimeoutSeconds=120`（加入阶段超时）、`PeerSilenceTimeoutSeconds=120`（玩家静默断开）、`StaleSessionReclaimMilliseconds=15000`（重连接管旧会话） |
 | `Paths` | `ContentPath=""`（自动探测）、`SavesDirectory="saves"`、`WorldSave=""`（最新存档）、`AskForWorldOnStartup=true` |
 | `Logging` | `MinimumLevel="Info"` |
 | `Host` | `AutoSleep="players"`、`SleepTime=2400`、`WelcomeMessage`、`Motd`、`AnnounceJoinLeave=true` |
-| `Plugins` | `Enabled=true`、`Directory="plugins"`、`Disabled=[]`、`RequireExplicitPermissions=false`、`AutoReload=false`、`CommandsPerMinute=0`、`ChatsPerMinute=0` |
+| `Plugins` | `Enabled=true`、`Directory="plugins"`、`Disabled=[]`、`RequireExplicitPermissions=false`、`AutoReload=false`、`CommandsPerMinute=0`、`ChatsPerMinute=0`、`Profiling=true`、`SlowOperationMs=50`、`SlowAlertEnabled=true`、`SlowAlertCount=5`、`SlowAlertWindowSeconds=60` |
 | `Console` | `Tui=true` |
-| `Backup` | `Enabled=false`、`OnStartup=true`、`IntervalMinutes=0`、`Keep=7`、`Directory="backups"` |
+| `Backup` | `Enabled=false`、`OnStartup=true`、`IntervalMinutes=0`、`AutoOnOvernight=true`、`AutoOnShutdown=true`、`Keep=7`、`Directory="backups"` |
+| `Diagnostics` | `SlowTickMs=50`、`SummarySeconds=60`、`TickBudgetMs=12`、`DegradeUnderLoad=true`、`PluginHandlerWarnMs=500`（插件回调慢告警）、`PluginHandlerTripCount=10`（连续超时后自动停用监听器） |
 
 命令行 / 环境变量：
 
@@ -326,7 +328,7 @@ dotnet run --project src/ValleyClient/ValleyClient.csproj -c Release -- --server
 
 ```powershell
 dotnet publish src/ValleyRain/ValleyRain.csproj -c Release -r win-x64 --self-contained true -o publish/win-x64
-dotnet publish src/ValleyRain/ValleyRain.csproj -c Release -r linux-x64 --self-contained true -o publish/linux-x64
+dotnet publish src/ValleyRain/ValleyRain.csproj -c Release -r win-arm64 --self-contained true -o publish/win-arm64
 ```
 
 `csproj` 会把 `deps/` 原生依赖与 `Content/**` 复制到输出/发布目录，发布产物不依赖本机游戏安装。
@@ -335,7 +337,7 @@ dotnet publish src/ValleyRain/ValleyRain.csproj -c Release -r linux-x64 --self-c
 
 | 工作流 | 触发 | 内容 |
 | :--- | :--- | :--- |
-| `build-server.yml` | push / PR 到 `main`、`master`（`src/**`、`*.cs`、`*.csproj`、`*.slnx`）或手动 | 下载 Content → 发布 win-x64 / linux-x64 自包含 → 打 zip → 上传 Artifacts |
+| `build-server.yml` | push / PR 到 `main`、`master`（`src/**`、`*.cs`、`*.csproj`、`*.slnx`）或手动 | 下载 Content → 发布 win-x64 / win-arm64 自包含 → 打 zip → 上传 Artifacts |
 | `release.yml` | 推送 `v*` 标签或手动指定已存在标签 | 校验标签 → 构建并创建 GitHub Release |
 | `readme-render.yml` | 文档/README 变更 | 渲染 README 相关产物 |
 | `release-card.yml` | 发布相关 | 调用 `.github/scripts/render-release-card.mjs` 生成发布卡片 |
@@ -361,7 +363,7 @@ netsh advfirewall firewall add rule name="ValleyRain" dir=in action=allow protoc
 - **配置扩展**：在 `ServerConfig` 增加强类型配置段与默认值；需要运行时修改时同步登记到 `ServerSettings`，标注是否 `NeedsRestart`。
 - **插件边界**：公共 API 放在 `namespace ValleyRain`；插件不得引用宿主程序集之外的私有实现；权限在清单声明并在运行时校验；失败必须隔离到单个插件/包。
 - **版本管理**：版本号写在 `ValleyRain.csproj`（`Version` / `InformationalVersion`），文档与 Wiki 顶部同步标注；发布依赖预推送标签。
-- **依赖策略**：优先复用成熟方案；游戏程序集直接文件引用，新增原生依赖需同时提供 Windows/Linux 版本并确认复制规则。
+- **依赖策略**：优先复用成熟方案；游戏程序集直接文件引用；本产品仅支持 Windows（Server Core / 普通版，x64 / ARM64），新增原生依赖需提供对应架构的 DLL 并确认复制规则。
 - **提交与分支**：当前主分支 `main`；CI 在 push/PR 自动构建，发布走标签流程（不使用 `GITHUB_TOKEN` 推送工作流变更）。
 
 ---
@@ -429,4 +431,4 @@ netsh advfirewall firewall add rule name="ValleyRain" dir=in action=allow protoc
 | 规则引擎 | [RulesEngine.cs](../src/ValleyRain/Plugins/RulesEngine.cs)、[示例](../samples/rules/example.json) |
 | 无头客户端 | [ValleyClient/Program.cs](../src/ValleyClient/Program.cs) |
 | 构建发布 | [ValleyRain.csproj](../src/ValleyRain/ValleyRain.csproj)、[build-server.yml](../.github/workflows/build-server.yml)、[release.yml](../.github/workflows/release.yml) |
-| 文档 | [v0.6 使用与构建](v0.6/README_zh.md)、[插件能力](plugin-capabilities.md)、[插件开发规范](plugin-development-guide.md)、[命令 Wiki](wiki/commands.html)、[权限 Wiki](wiki/permissions.html)、[插件 API Wiki](wiki/plugins.html) |
+| 文档 | [插件游戏内功能](plugin-gameplay-features.md)、[插件能力](plugin-capabilities.md)、[插件开发规范](plugin-development-guide.md)、[命令 Wiki](wiki/commands.html)、[权限 Wiki](wiki/permissions.html)、[插件 API Wiki](wiki/plugins.html) |

@@ -1,0 +1,10 @@
+{
+  "Name": "DataPatchSample",
+  "Version": "1.0.0",
+  "Author": "ValleyRain",
+  "Description": "启动期数据补丁与 v5 服务自检示例：修改物品价格/分类、注册测试商店，检查 ModData/SaveData/Monster/Shop/Registry。",
+  "ApiVersion": 6,
+  "MinimumServerVersion": "0.9.0",
+  "Dependencies": [],
+  "Permissions": [ "content", "world", "players" ]
+}
