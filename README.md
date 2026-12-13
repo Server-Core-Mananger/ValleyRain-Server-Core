@@ -18,7 +18,9 @@
   &nbsp;·&nbsp;
   <a href="docs/plugin-development-guide.md">Dev Guide</a>
   &nbsp;·&nbsp;
-  <a href="docs/wiki/plugins.html">Plugin Wiki</a>
+  <a href="docs/smapi-mod-support.md">SMAPI Mods</a>
+  &nbsp;·&nbsp;
+  <a href="docs/wiki/index.html">Wiki</a>
   &nbsp;·&nbsp;
   <a href="NOTICE">Legal Notice</a>
 </p>
@@ -26,6 +28,7 @@
 <p>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-6B4423?style=flat-square" alt="License" /></a>
   <a href="README_zh.md"><img src="https://img.shields.io/badge/Lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-2F363D?style=flat-square" alt="简体中文" /></a>
+  <img src="https://img.shields.io/badge/QQ%E7%BE%A4-1137018602-12B7F5?style=flat-square" alt="QQ 群 1137018602" />
 </p>
 
 </div>
@@ -39,21 +42,27 @@
 <table>
   <tr>
     <th align="left">
-      0.7.x · Native Headless Server &nbsp;
+      0.9.5-alpha · Native Headless Server + WebUI + Mod Market &nbsp;
       <img src="https://img.shields.io/badge/Active%20Dev-Experimental-4F7942?style=flat-square" valign="middle" alt="Experimental" />
     </th>
   </tr>
   <tr>
     <td valign="top">
-      <p><b>Run Stardew Valley as a pure console application with no game GUI.</b></p>
+      <p><b>Run Stardew Valley 1.6.15 as a pure console application, with a WebUI, plugin system and SMAPI mod market.</b></p>
       <ul>
-        <li><b>Lighter &amp; leaner</b>: strips GUI and rendering for low memory usage, automatically pausing game time when nobody is online</li>
+        <li><b>Headless &amp; lean</b>: no GUI or rendering; low memory usage, automatically pausing game time when nobody is online</li>
         <li><b>Windows only</b>: Windows Server Core and desktop Windows, x64 / ARM64</li>
-        <li><b>Easy to start</b>: build or publish following the <a href="docs/project-overview.md">project overview</a>, then run it; listens on <code>24642/udp</code> by default</li>
-        <li><b>Best for</b>: trying out lightweight hosting, studying the multiplayer protocol, or contributing to development</li>
+        <li><b>WebUI</b>: dashboard, console, logs, players, plugins, SMAPI mod market, server management, settings and a built-in Wiki; one-click restart</li>
+        <li><b>Plugin system</b>: <code>.vsp</code> packages, permissions, dependency graph, hot reload, config and samples</li>
+        <li><b>SMAPI mods</b>: load SMAPI mods; Forge / Nexus market; keyless browsing; NXM install with a free Nexus API key; signed CDN direct-link install without any API key; recycle bin for disabled or replaced mods</li>
+        <li><b>Release packages</b>: win-x64 / win-arm64 self-contained builds with Content, webui, frp and runtime dependencies; no instance plugins or mods</li>
       </ul>
       <p>
         <a href="docs/project-overview.md"><b>Project Overview &amp; Build Docs →</b></a>
+        &nbsp;·&nbsp;
+        <a href="docs/smapi-mod-support.md">SMAPI Mod Support</a>
+        &nbsp;·&nbsp;
+        <a href="docs/wiki/index.html">Wiki</a>
       </p>
     </td>
   </tr>
@@ -63,9 +72,21 @@
 
 ---
 
-### Feedback
+### Quick Start
+
+1. Download `ValleyRain-win-x64.zip` (or `ValleyRain-win-arm64.zip`) from [Server Releases](https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0.).
+2. Extract the archive and run `ValleyRain.exe --watchdog`.
+3. Optional: set `Remote.Enabled` to `true` in the generated `config.json` and open `http://127.0.0.1:24647/` for the WebUI (default is `false`).
+4. Put SMAPI mods in `mods/` and ValleyRain plugins (`.vsp`) in `plugins/`.
+
+---
+
+### Community & Feedback
 
 Issues and pull requests are welcome in this repository; this tree maintains only the headless server itself.
+
+- QQ group: `1137018602`
+- For setup help, mod compatibility reports and release announcements, join the QQ group above.
 
 ---
 
