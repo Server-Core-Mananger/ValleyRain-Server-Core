@@ -184,7 +184,8 @@ namespace ValleyRain.Smapi
                 pendingFirst = sawValidEmpty;
                 collected = pendingFirst ? null : collected;
 
-                if (!pendingFirst && error.Length == 0 && attemptErrors.Count > 0)
+                if (!pendingFirst && (collected == null || collected.Count == 0) &&
+                    error.Length == 0 && attemptErrors.Count > 0)
                     error = string.Join("；", attemptErrors.Take(2));
 
                 lock (Sync) _pendingFirstSync = pendingFirst;

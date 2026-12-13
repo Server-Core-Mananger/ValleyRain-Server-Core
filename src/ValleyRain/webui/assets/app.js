@@ -2213,7 +2213,7 @@ function viewMods(root) {
             <option value="installed">仅已安装</option>
           </select>
           <select class="input" id="mods-market-sort" style="width:140px">
-            <option value="popular">按下载量</option>
+            <option value="popular">按热度</option>
             <option value="updated">最近更新</option>
             <option value="name">按名称</option>
           </select>

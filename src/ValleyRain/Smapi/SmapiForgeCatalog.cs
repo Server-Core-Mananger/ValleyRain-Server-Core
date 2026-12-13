@@ -204,7 +204,8 @@ namespace ValleyRain.Smapi
                     pendingFirst = sawValidEmpty;
                     collected = pendingFirst ? null : collected;
 
-                    if (!pendingFirst && error.Length == 0 && attemptErrors.Count > 0)
+                    if (!pendingFirst && (collected == null || collected.Count == 0) &&
+                        error.Length == 0 && attemptErrors.Count > 0)
                         error = string.Join("；", attemptErrors.Take(2));
 
                     // No published catalog reachable: fall back to the CurseForge API when a key exists.
@@ -289,31 +290,34 @@ namespace ValleyRain.Smapi
 
         /// <summary>
         /// GitHub raw plus China-friendly mirrors. raw.githubusercontent.com is often reset by
-        /// middleboxes, so jsDelivr and ghfast are tried before giving up on the line.
+        /// middleboxes, so ghfast is tried first (it proxies the raw file live); jsDelivr caches
+        /// branch refs and is tried last.
         /// </summary>
         internal static IEnumerable<string> GithubMirrors(string url)
         {
             if (string.IsNullOrWhiteSpace(url))
                 yield break;
 
-            yield return url;
-
             if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) ||
                 !uri.Host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase))
             {
+                yield return url;
                 yield break;
             }
 
             string[] parts = uri.AbsolutePath.TrimStart('/').Split('/', 4);
             if (parts.Length < 4)
+            {
+                yield return url;
                 yield break;
+            }
 
             string owner = parts[0];
             string repo = parts[1];
             string branch = parts[2];
             string path = parts[3];
-            // ghfast mirrors the raw file live; jsDelivr caches branch refs and is tried last.
             yield return $"https://ghfast.top/{url}";
+            yield return url;
             yield return $"https://cdn.jsdelivr.net/gh/{owner}/{repo}@{branch}/{path}";
         }
 
