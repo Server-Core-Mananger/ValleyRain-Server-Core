@@ -97,26 +97,32 @@ jobs:
           zip -r ../../ValleyRain-win-arm64.zip .
           cd ../../
 
-      # 7. 生成双语 Release 说明模板
-      - name: Generate Release Body Template
+      # 7. 生成 Release 说明：优先使用 .github/release-notes/<tag>.md，缺失时才回退到双语空模板
+      - name: Generate Release Body
         run: |
-          cat << 'EOF' > release_body.md
-          ## 新版本发布
-
-          ### 🚀 特性更新
-
-          ### 🐛 Bug 修复
-
-
-          ---
-
-          ## New Version Release
-
-          ### 🚀 Feature Updates
-
-
-          ### 🐛 Bug Fixes
-          EOF
+          NOTES=".github/release-notes/${NEW_TAG}.md"
+          if [ -f "$NOTES" ]; then
+            echo "Using release notes: $NOTES"
+            cp "$NOTES" release_body.md
+            exit 0
+          fi
+          echo "::warning::Missing $NOTES, falling back to the empty bilingual template."
+          printf '%s\n' \
+            '## 新版本发布' \
+            '' \
+            '### 🚀 特性更新' \
+            '' \
+            '### 🐛 Bug 修复' \
+            '' \
+            '' \
+            '---' \
+            '' \
+            '## New Version Release' \
+            '' \
+            '### 🚀 Feature Updates' \
+            '' \
+            '### 🐛 Bug Fixes' \
+            > release_body.md
 
       # 8. 创建 Release 并上传 ZIP 附件
       - name: Create GitHub Release
