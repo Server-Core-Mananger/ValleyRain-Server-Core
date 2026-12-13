@@ -1,7 +1,9 @@
 ﻿#pragma warning disable SYSLIB0050
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Newtonsoft.Json;
 using StardewModdingAPI;
 using StardewModdingAPI.Framework;
@@ -122,11 +124,28 @@ namespace ValleyRain.Smapi
 
             bool sendToSelf = model.ToPlayerIds == null || model.ToPlayerIds.Contains(Game1.player.UniqueMultiplayerID);
             bool anyLocalMod = model.ToModIds == null || model.ToModIds.Any(id => _registry?.Get(id) != null);
+
+            if (_logTraffic)
+            {
+                _monitor!.Log(
+                    $"mod 消息分发：type={model.Type} from={model.FromModId} sendToSelf={sendToSelf} anyLocalMod={anyLocalMod} " +
+                    $"listeners={_events!.ModMessageReceived.HasListeners} names=[{DescribeModMessageListeners()}] " +
+                    $"host={Game1.player.UniqueMultiplayerID} isMainPlayer={Context.IsMainPlayer} screen={Context.ScreenId} " +
+                    $"em={_events!.GetHashCode()}",
+                    SmapiLogLevel.Debug);
+            }
+
             if (sendToSelf && anyLocalMod)
             {
                 try
                 {
+                    if (_logTraffic)
+                        _monitor!.Log("准备派发 ModMessageReceived…", SmapiLogLevel.Debug);
+
                     _events!.ModMessageReceived.Raise(new StardewModdingAPI.Events.ModMessageReceivedEventArgs(model, _json!));
+
+                    if (_logTraffic)
+                        _monitor!.Log("ModMessageReceived 派发完成。", SmapiLogLevel.Debug);
                 }
                 catch (Exception ex)
                 {
@@ -161,18 +180,7 @@ namespace ValleyRain.Smapi
             if (!IsActive)
                 return;
 
-            RemoteContextModel? model;
-            try
-            {
-                model = _json!.Deserialize<RemoteContextModel>(json);
-            }
-            catch (Exception ex)
-            {
-                _monitor!.Log($"来自玩家 {senderId} 的 SMAPI 上下文无法解析：{ex.Message}", SmapiLogLevel.Debug);
-                return;
-            }
-
-            // Vanilla clients send no context (or one without an API version).
+            RemoteContextModel? model = ReadContext(senderId, json);
             if (model?.ApiVersion == null)
                 return;
 
@@ -186,6 +194,11 @@ namespace ValleyRain.Smapi
             _multiplayer!.Peers[senderId] = peer;
             _monitor!.Log($"玩家 {senderId} 报告 SMAPI {model.ApiVersion}，已加载 {model.Mods.Length} 个 mod。", SmapiLogLevel.Info);
 
+            // Reply with our own context, otherwise the client marks the host as vanilla and disables
+            // every mod that requires the host to have it installed (e.g. Tractor Mod).
+            peer.SendMessage(BuildHostContext());
+            SyncOtherPeers(peer);
+
             try
             {
                 _events!.PeerContextReceived.Raise(new StardewModdingAPI.Events.PeerContextReceivedEventArgs(peer));
@@ -194,6 +207,155 @@ namespace ValleyRain.Smapi
             {
                 _monitor.Log($"派发 PeerContextReceived 失败：{ex.Message}", SmapiLogLevel.Warn);
             }
+        }
+
+        /// <summary>
+        /// Handle the SMAPI context handshake of a lobby connection: SMAPI clients send it as soon as the
+        /// socket connects, before <c>PlayerIntroduction</c>, so the generic packet filter would drop it.
+        /// </summary>
+        internal static void HandleLobbyContext(long farmerId, string json, Action<OutgoingMessage> sendToPeer)
+        {
+            if (!IsActive)
+                return;
+
+            RemoteContextModel? model = ReadContext(farmerId, json);
+            if (model?.ApiVersion == null)
+                return;
+
+            var peer = new MultiplayerPeer(
+                playerId: farmerId,
+                screenId: null,
+                model: model,
+                sendMessage: sendToPeer,
+                isHost: false);
+
+            _multiplayer!.Peers[farmerId] = peer;
+            _monitor!.Log($"玩家 {farmerId} 报告 SMAPI {model.ApiVersion}，已加载 {model.Mods.Length} 个 mod（连接阶段）。", SmapiLogLevel.Info);
+
+            peer.SendMessage(BuildHostContext());
+            SyncOtherPeers(peer);
+
+            try
+            {
+                _events!.PeerContextReceived.Raise(new StardewModdingAPI.Events.PeerContextReceivedEventArgs(peer));
+            }
+            catch (Exception ex)
+            {
+                _monitor.Log($"派发 PeerContextReceived 失败：{ex.Message}", SmapiLogLevel.Warn);
+            }
+        }
+
+        /// <summary>List the mods subscribed to <c>ModMessageReceived</c> (diagnostics for headless delivery).</summary>
+        private static string DescribeModMessageListeners()
+        {
+            try
+            {
+                object managed = _events!.ModMessageReceived;
+                FieldInfo? handlersField = managed.GetType().GetField("Handlers", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (handlersField?.GetValue(managed) is not System.Collections.IEnumerable handlers)
+                    return "n/a";
+
+                var names = new List<string>();
+                foreach (object? item in handlers)
+                {
+                    Type itemType = item!.GetType();
+                    object? mod = itemType.GetProperty("SourceMod")?.GetValue(item);
+                    Delegate? callback = itemType.GetProperty("Handler")?.GetValue(item) as Delegate;
+
+                    string modName = "mod?";
+                    if (mod != null)
+                    {
+                        object? manifest = mod.GetType().GetProperty("Manifest")?.GetValue(mod);
+                        modName = manifest?.GetType().GetProperty("Name")?.GetValue(manifest)?.ToString()
+                                  ?? mod.ToString()
+                                  ?? "mod?";
+                    }
+                    string method = callback?.Method.DeclaringType?.Name + "." + callback?.Method.Name;
+
+                    names.Add($"{modName}:{method}");
+                }
+
+                return string.Join("|", names);
+            }
+            catch (Exception ex)
+            {
+                return "err:" + ex.Message;
+            }
+        }
+
+        /// <summary>Reply to a new peer with every other peer's context, and introduce the new peer to them.</summary>
+        private static void SyncOtherPeers(MultiplayerPeer newPeer)
+        {
+            foreach (MultiplayerPeer other in _multiplayer!.Peers.Values.ToArray())
+            {
+                if (other.PlayerID == newPeer.PlayerID)
+                    continue;
+
+                newPeer.SendMessage(BuildPeerContext(other));
+
+                if (!other.HasSmapi)
+                    continue;
+
+                try
+                {
+                    other.SendMessage(BuildPeerContext(newPeer));
+                }
+                catch (Exception ex)
+                {
+                    _monitor?.Log($"向玩家 {other.PlayerID} 转发上下文失败：{ex.Message}", SmapiLogLevel.Debug);
+                }
+            }
+        }
+
+        private static RemoteContextModel? ReadContext(long senderId, string json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return null;
+
+            try
+            {
+                return _json!.Deserialize<RemoteContextModel>(json);
+            }
+            catch (Exception ex)
+            {
+                _monitor!.Log($"来自玩家 {senderId} 的 SMAPI 上下文无法解析：{ex.Message}", SmapiLogLevel.Debug);
+                return null;
+            }
+        }
+
+        /// <summary>Build the dedicated server's own SMAPI context message.</summary>
+        private static OutgoingMessage BuildHostContext()
+        {
+            var model = new RemoteContextModel(
+                isHost: true,
+                platform: Constants.TargetPlatform,
+                gameVersion: Constants.GameVersion,
+                apiVersion: Constants.ApiVersion,
+                mods: _registry!.GetAll()
+                    .Select(mod => new RemoteContextModModel(mod.Manifest.UniqueID, mod.Manifest.Name, mod.Manifest.Version))
+                    .ToArray());
+
+            return new OutgoingMessage(MessageIds.SmapiModContext, Game1.player.UniqueMultiplayerID,
+                _json!.Serialize(model, Formatting.None));
+        }
+
+        /// <summary>Build another player's SMAPI context message.</summary>
+        private static OutgoingMessage BuildPeerContext(MultiplayerPeer peer)
+        {
+            if (!peer.HasSmapi || peer.ApiVersion == null || peer.GameVersion == null)
+                return new OutgoingMessage(MessageIds.SmapiModContext, peer.PlayerID, "{}");
+
+            var model = new RemoteContextModel(
+                isHost: peer.IsHost,
+                platform: peer.Platform ?? Constants.TargetPlatform,
+                gameVersion: peer.GameVersion,
+                apiVersion: peer.ApiVersion,
+                mods: peer.Mods
+                    .Select(mod => new RemoteContextModModel(mod.ID, mod.Name, mod.Version))
+                    .ToArray());
+
+            return new OutgoingMessage(MessageIds.SmapiModContext, peer.PlayerID,
+                _json!.Serialize(model, Formatting.None));
         }
 
         private static void SendTo(long playerId, OutgoingMessage message)

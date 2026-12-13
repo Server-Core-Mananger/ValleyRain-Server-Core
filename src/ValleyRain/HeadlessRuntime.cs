@@ -361,6 +361,10 @@ namespace ValleyRain
             typeof(BuffsDisplay).GetField("updatedIDs", BindingFlags.Instance | BindingFlags.Public)
                 ?.SetValue(Game1.buffsDisplay, new HashSet<string>());
             Game1.dayTimeMoneyBox = (DayTimeMoneyBox)FormatterServices.GetUninitializedObject(typeof(DayTimeMoneyBox));
+            // A leftover title-menu submenu (e.g. FarmhandMenu) would make SMAPI's Context.IsMainPlayer
+            // report false on the dedicated server, so mods that gate host-only logic (Tractor Mod's
+            // tractor request handler) silently stop working.
+            StardewValley.Menus.TitleMenu.subMenu = null;
             Game1.hudMessages = new List<HUDMessage>();
             Game1.endOfNightMenus = new Stack<IClickableMenu>();
             Game1.morningQueue = new Queue<Action>();

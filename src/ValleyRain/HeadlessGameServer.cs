@@ -644,15 +644,45 @@ namespace ValleyRain
                     PayloadBytes = Math.Max(0, inc.LengthBits / 8)
                 });
 
-                // Case A: Connection is already an authenticated active player matching FarmerID
-                if (_farmersByPeer.TryGetValue(sender, out long boundFarmerId) && boundFarmerId == incomingMsg.FarmerID)
+                // Case A: authenticated connection. SMAPI channel messages are identified by the
+                // connection instead of the FarmerID header: a mod message addressed to the host
+                // carries the host's FarmerID (99999999), not the sender's.
+                if (_farmersByPeer.TryGetValue(sender, out long boundFarmerId))
                 {
-                    ProcessAuthenticatedClientMessage(incomingMsg);
+                    if (incomingMsg.MessageType == MessageIds.SmapiModMessage)
+                    {
+                        SmapiModNetwork.HandleIncomingMessage(boundFarmerId, incomingMsg.Reader.ReadString());
+                        continue;
+                    }
+
+                    if (incomingMsg.MessageType == MessageIds.SmapiModContext)
+                    {
+                        SmapiModNetwork.HandleIncomingContext(boundFarmerId, incomingMsg.Reader.ReadString());
+                        continue;
+                    }
+
+                    if (boundFarmerId == incomingMsg.FarmerID)
+                    {
+                        ProcessAuthenticatedClientMessage(incomingMsg);
+                        continue;
+                    }
+
+                    Log.Warn("Net", $"Dropped mismatched packet type={incomingMsg.MessageType} farmer={incomingMsg.FarmerID} from {inc.SenderEndPoint} (bound {boundFarmerId}).");
+                    continue;
                 }
+
                 // Case B: Lobby connection requesting farmhand activation via PlayerIntroduction (Message 2)
-                else if (!_farmersByPeer.ContainsKey(sender) && incomingMsg.MessageType == MessageIds.PlayerIntroduction)
+                if (incomingMsg.MessageType == MessageIds.PlayerIntroduction)
                 {
                     HandlePlayerIntroduction(sender, incomingMsg);
+                }
+                // Case C: SMAPI mod context (255) from a lobby connection. SMAPI clients send it as soon
+                // as the socket connects, before PlayerIntroduction, so it must be routed here instead of
+                // being dropped as unauthenticated.
+                else if (incomingMsg.MessageType == MessageIds.SmapiModContext && SmapiModNetwork.IsActive)
+                {
+                    SmapiModNetwork.HandleLobbyContext(incomingMsg.FarmerID, incomingMsg.Reader.ReadString(),
+                        message => SendRaw(sender, message));
                 }
                 else
                 {

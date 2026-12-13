@@ -274,6 +274,8 @@ namespace ValleyRain.Smapi
 
             MarkSaveContextLoaded();
 
+            Log.Debug(Category, $"SMAPI 事件管理器 #{_eventManager.GetHashCode()}，ModMessageReceived 订阅={_eventManager.ModMessageReceived.HasListeners}。");
+
             _gameLaunchedCount++;
             Raise(_eventManager.GameLaunched, new SmapiGameLaunchedEventArgs());
 
