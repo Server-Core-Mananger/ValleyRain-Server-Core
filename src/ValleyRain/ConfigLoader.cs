@@ -432,6 +432,11 @@ namespace ValleyRain
             config.ModMarket.CatalogGiteeUrl = (config.ModMarket.CatalogGiteeUrl ?? "").Trim();
             if (config.ModMarket.CatalogSource == "gitee" && config.ModMarket.CatalogGiteeUrl.Length == 0)
                 config.ModMarket.CatalogSource = "github";
+
+            config.ModMarket.NexusCatalogGithubUrl = string.IsNullOrWhiteSpace(config.ModMarket.NexusCatalogGithubUrl)
+                ? new ServerConfig.ModMarketSection().NexusCatalogGithubUrl
+                : config.ModMarket.NexusCatalogGithubUrl.Trim();
+            config.ModMarket.NexusCatalogGiteeUrl = (config.ModMarket.NexusCatalogGiteeUrl ?? "").Trim();
         }
 
         private static void Validate(ServerConfig config)

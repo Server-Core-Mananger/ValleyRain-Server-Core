@@ -291,7 +291,7 @@ namespace ValleyRain.Smapi
         /// GitHub raw plus China-friendly mirrors. raw.githubusercontent.com is often reset by
         /// middleboxes, so jsDelivr and ghfast are tried before giving up on the line.
         /// </summary>
-        private static IEnumerable<string> GithubMirrors(string url)
+        internal static IEnumerable<string> GithubMirrors(string url)
         {
             if (string.IsNullOrWhiteSpace(url))
                 yield break;
@@ -333,7 +333,7 @@ namespace ValleyRain.Smapi
                     return null;
                 }
 
-                List<ModMarketEntry> entries = ParseCatalogJson(body, out syncedAt);
+                List<ModMarketEntry> entries = ParseCatalogJson(body, "CurseForge", out syncedAt);
                 valid = true;
                 return entries;
             }
@@ -532,7 +532,7 @@ namespace ValleyRain.Smapi
                 if (File.Exists(path))
                 {
                     string json = File.ReadAllText(path).TrimStart('\uFEFF');
-                    entries = ParseCatalogJson(json, out syncedAt);
+                    entries = ParseCatalogJson(json, "CurseForge", out syncedAt);
                 }
             }
             catch (Exception ex)
@@ -550,7 +550,7 @@ namespace ValleyRain.Smapi
         }
 
         /// <summary>Parses a <c>catalog.json</c> / <c>forge-cache.json</c> document.</summary>
-        private static List<ModMarketEntry> ParseCatalogJson(string json, out DateTime? syncedAt)
+        internal static List<ModMarketEntry> ParseCatalogJson(string json, string sourceName, out DateTime? syncedAt)
         {
             syncedAt = null;
             var entries = new List<ModMarketEntry>();
@@ -562,7 +562,7 @@ namespace ValleyRain.Smapi
             {
                 var entry = new ModMarketEntry
                 {
-                    Source = "CurseForge",
+                    Source = sourceName,
                     ModId = SmapiModMarketApi.Text(item?["modId"]) ?? "",
                     Name = SmapiModMarketApi.Text(item?["name"]) ?? "",
                     Author = SmapiModMarketApi.Text(item?["author"]) ?? "",

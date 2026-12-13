@@ -2199,7 +2199,7 @@ function viewMods(root) {
           <span class="card-title">mod 市场</span>
           <span class="card-sub" id="mods-market-state">—</span>
         </div>
-        <div class="hint" id="mods-market-hint">Forge 目录来自公开的 catalog.json（GitHub / Gitee 双线路，每 6 小时由 Actions 自动更新），选中线路后点「同步目录」即可拉取，<b>不需要任何 API Key</b>；也可切换「官方 API」并用你自己的 Key 直连。安装/更新后需重启服务端生效。</div></div>
+        <div class="hint" id="mods-market-hint">Forge 目录来自公开的 catalog.json（GitHub / Gitee 双线路，每 6 小时由 Actions 自动更新），Nexus 目录来自 SMAPI 兼容列表，两者都<b>不需要 API Key</b>即可浏览、搜索和翻页；选中线路后点「同步目录」即可拉取。Nexus 安装需要你自己的 API Key（免费 Key 只能读取元数据，直链下载需 Premium）。安装/更新后需重启服务端生效。</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
           <input class="input" id="mods-market-query" placeholder="搜索 mod 名称、作者或关键词（留空浏览热门）" style="flex:1;min-width:220px">
           <select class="input" id="mods-market-source" style="width:160px">
@@ -2229,7 +2229,7 @@ function viewMods(root) {
         <details id="mods-market-direct-wrap" style="margin:0 0 8px">
           <summary class="hint">按 mod ID 或页面链接安装（目录里没有的 mod）</summary>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-            <input class="input" id="mods-market-direct" placeholder="CurseForge mod ID 或页面链接，例如 1450267 或 https://www.curseforge.com/stardewvalley/mods/…" style="flex:1;min-width:260px">
+            <input class="input" id="mods-market-direct" placeholder="CurseForge ID / 页面链接，或 Nexus:12345 / nexusmods.com 链接" style="flex:1;min-width:260px">
             <button class="btn ghost" id="mods-market-install-direct">按 ID 安装</button>
           </div>
         </details>
@@ -2724,7 +2724,7 @@ async function modAction(action, id, button) {
 }
 
 /* ------------------------------------------------------------------ mod market */
-const modMarketState = { query: '', source: '', page: 1, pageSize: 12, total: 0, sort: 'popular', only: 'all' };
+const modMarketState = { query: '', source: '', page: 1, pageSize: 12, total: 0, sort: 'popular', only: 'all', nexusConfigured: false };
 let modMarketWasBusy = false;
 let modCatalogWasSyncing = false;
 let modMarketPollStarted = false;
@@ -2773,7 +2773,8 @@ function updateGlobalProgress(status) {
 /** Always-visible progress strip inside the market card (downloads and catalogue sync). */
 function updateMarketProgress(status) {
   const fill = $('#mods-market-progress-fill');
-  const syncing = !!status.catalog?.syncing;
+  const syncingForge = !!status.catalog?.syncing;
+  const syncingNexus = !!status.catalog?.nexus?.syncing;
 
   if (status.busy) {
     const percent = Math.max(0, Math.min(100, Number(status.percent) || 0));
@@ -2786,9 +2787,10 @@ function updateMarketProgress(status) {
     return;
   }
 
-  if (syncing) {
-    const percent = Math.max(0, Math.min(100, Number(status.catalog?.percent) || 0));
-    setText('#mods-market-progress-text', '正在同步 Forge 目录');
+  if (syncingForge || syncingNexus) {
+    const percent = Math.max(0, Math.min(100,
+      Number(syncingForge ? status.catalog?.percent : status.catalog?.nexus?.percent) || 0));
+    setText('#mods-market-progress-text', `正在同步 ${syncingForge ? 'Forge' : 'Nexus'} 目录`);
     setText('#mods-market-progress-percent', `${percent}%`);
     if (fill) {
       fill.classList.remove('idle');
@@ -2811,7 +2813,7 @@ async function modCatalogSync(button, source) {
   try {
     const body = source ? { source } : {};
     const result = await api('/api/mods/market/sync', { method: 'POST', body, timeout: 20000 });
-    toast(result.message || (result.ok ? '已开始同步 Forge 目录' : '同步失败'), result.ok ? 'success' : 'error', 6000);
+    toast(result.message || (result.ok ? '已开始同步 Forge / Nexus 目录' : '同步失败'), result.ok ? 'success' : 'error', 6000);
     refreshModMarketStatus();
   } catch (error) {
     toast(error.message, 'error');
@@ -2830,16 +2832,23 @@ async function refreshModMarketStatus() {
   }
 
   const updates = status.updates || [];
+  const nexusCatalog = status.catalog?.nexus;
+  modMarketState.nexusConfigured = !!status.sources?.nexus;
   const keyState = (configured, builtIn) => configured ? (builtIn ? '内置' : '已配置') : '未配置';
+  const catalogParts = [];
+  if (status.catalog?.count) catalogParts.push(`Forge ${status.catalog.count} 条`);
+  else if (status.catalog?.syncing) catalogParts.push('Forge 同步中');
+  if (nexusCatalog?.count) catalogParts.push(`Nexus ${nexusCatalog.count} 条`);
+  else if (nexusCatalog?.syncing) catalogParts.push('Nexus 同步中');
   const parts = [
     status.enabled ? '市场已启用' : '市场未启用',
-    status.catalog?.summary || '目录未同步',
+    ...(catalogParts.length ? catalogParts : ['目录未同步']),
     `待更新 ${updates.length}`
   ];
   setText('#mods-market-state', parts.join(' · '));
   setText('#mods-market-keyhint',
     `Forge ${keyState(status.sources?.curseForge, status.sources?.curseForgeBuiltIn)} · ` +
-    `Nexus ${keyState(status.sources?.nexus, status.sources?.nexusBuiltIn)} · ` +
+    `Nexus ${keyState(status.sources?.nexus, status.sources?.nexusBuiltIn)}${status.sources?.nexus ? '' : '（仅浏览）'} · ` +
     `${status.lastCheckSummary || '尚未检查更新'} · 检查间隔 ${status.updateCheckHours || 0} 小时`);
   updateGlobalProgress(status);
   updateMarketProgress(status);
@@ -2855,8 +2864,9 @@ async function refreshModMarketStatus() {
     }
   }
 
-  const catalogSyncing = !!status.catalog?.syncing;
-  if (modCatalogWasSyncing && !catalogSyncing && (status.catalog?.count || 0) > 0) {
+  const catalogSyncing = !!status.catalog?.syncing || !!status.catalog?.nexus?.syncing;
+  if (modCatalogWasSyncing && !catalogSyncing &&
+      ((status.catalog?.count || 0) > 0 || (nexusCatalog?.count || 0) > 0)) {
     setTimeout(() => {
       if ($('#mods-market-results')) modMarketSearch(null, modMarketState.page, true);
     }, 400);
@@ -2940,9 +2950,12 @@ function renderMarketResults(results) {
     const page = item.pageUrl
       ? `<a class="btn sm ghost" href="${esc(item.pageUrl)}" target="_blank" rel="noreferrer">页面</a>`
       : '';
-    const action = item.installed && !item.updateAvailable
-      ? ''
-      : `<button class="btn sm primary" data-market-action="install" data-market-source="${esc(item.source)}" data-market-id="${esc(item.modId)}" data-market-name="${esc(item.name)}">${item.installed ? '更新' : '安装'}</button>`;
+    let action = '';
+    if (item.requiresKey) {
+      action = '<button class="btn sm ghost" disabled title="Nexus 安装需要 API Key；免费 Key 只能读取元数据，直链下载需 Premium">需 Nexus Key</button>';
+    } else if (!(item.installed && !item.updateAvailable)) {
+      action = `<button class="btn sm primary" data-market-action="install" data-market-source="${esc(item.source)}" data-market-id="${esc(item.modId)}" data-market-name="${esc(item.name)}">${item.installed ? '更新' : '安装'}</button>`;
+    }
     const thumb = item.imageUrl
       ? `<img class="market-thumb" src="${esc(item.imageUrl)}" alt="" loading="lazy">`
       : `<div class="market-thumb fallback">${esc((item.name || '?').slice(0, 1).toUpperCase())}</div>`;
@@ -2976,6 +2989,11 @@ function renderMarketPager() {
 
 /** Download and install one market mod; a restart is required afterwards. */
 async function modMarketInstall(source, modId, button, name) {
+  if (source === 'Nexus' && !modMarketState.nexusConfigured) {
+    toast('Nexus 安装需要 API Key：先在「API Key 设置」里填写（免费 Key 可读元数据，直链下载需 Premium）。', 'error', 7000);
+    return;
+  }
+
   const label = name ? `<b>${esc(name)}</b>（${esc(modId)}）` : `<code>${esc(modId)}</code>`;
   const ok = await dialog({
     title: '安装 mod',
@@ -2996,17 +3014,27 @@ async function modMarketInstall(source, modId, button, name) {
   }
 }
 
-/** Install a CurseForge mod by numeric id or page URL (works without an API key). */
+/** Install a mod by id / page URL; supports CurseForge and `Nexus:12345` input. */
 async function modMarketInstallDirect(button) {
   const value = ($('#mods-market-direct')?.value || '').trim();
   if (!value) {
-    toast('请输入 CurseForge mod ID 或页面链接', 'error');
+    toast('请输入 mod ID、Nexus:12345 或页面链接', 'error');
     return;
   }
 
-  await modMarketInstall('CurseForge', value, button);
+  const nexusId = parseNexusInput(value);
+  await modMarketInstall(nexusId ? 'Nexus' : 'CurseForge', nexusId || value, button);
   const input = $('#mods-market-direct');
   if (input) input.value = '';
+}
+
+/** Accepts `Nexus:12345`, `nexus 12345` and nexusmods.com/stardewvalley/mods/12345 URLs. */
+function parseNexusInput(value) {
+  const text = String(value || '').trim();
+  const prefixed = text.match(/^nexus\s*:\s*(\d+)$/i);
+  if (prefixed) return prefixed[1];
+  const url = text.match(/nexusmods\.com\/stardewvalley\/mods\/(\d+)/i);
+  return url ? url[1] : '';
 }
 
 /** Update one mod (folder id) or every market-installed mod. */

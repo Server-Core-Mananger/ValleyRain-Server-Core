@@ -1,7 +1,8 @@
 name: forge-catalog
 
-# 每 6 小时用 Secrets.CURSEFORGE_API_KEY 生成 Forge 目录，
-# 并把 catalog.json 提交到独立的 `market` 分支（不污染 main）。
+# 每 6 小时生成 mod 市场目录，并提交到独立的 `market` 分支（不污染 main）：
+#   - catalog.json        Forge 目录（有 Secret 走官方 API，否则 cfwidget 免 Key 遍历）
+#   - nexus-catalog.json  Nexus 目录（解析 SMAPI 兼容列表，免 Key 浏览）
 on:
   schedule:
     - cron: '0 */6 * * *'
@@ -42,19 +43,27 @@ jobs:
           cp /tmp/seeds.json ./seeds.json
 
       - name: Generate catalog.json
+        continue-on-error: true
         env:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
           CATALOG_LIMIT: '1000'
           CATALOG_OUT: catalog.json
           CATALOG_SEEDS: './seeds.json'
-        run: node ./sync-run.mjs
+        run: node ./sync-run.mjs --forge
+
+      - name: Generate nexus-catalog.json
+        env:
+          NEXUS_OUT: nexus-catalog.json
+        run: node ./sync-run.mjs --nexus
 
       - name: Commit and push
         run: |
-          git add catalog.json
+          for file in catalog.json nexus-catalog.json; do
+            if [ -f "$file" ]; then git add "$file"; fi
+          done
           if git diff --cached --quiet; then
             echo "目录没有变化，跳过提交。"
             exit 0
           fi
-          git commit -m "chore: sync forge catalog $(date -u +%FT%TZ)"
+          git commit -m "chore: sync mod catalogs $(date -u +%FT%TZ)"
           git push origin HEAD:market

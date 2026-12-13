@@ -1,6 +1,6 @@
 # SMAPI Mod 支持：无头宿主技术方案
 
-> 目标版本：ValleyRain v0.9.0-alpha（源自 ValleyServer 3.x）+ SMAPI 4.5.2 + Stardew Valley 1.6.15
+> 目标版本：ValleyRain v0.9.1-alpha（源自 ValleyServer 3.x）+ SMAPI 4.5.2 + Stardew Valley 1.6.15
 > 相关文档：[插件系统功能与 API](plugin-api.md)
 
 ---
@@ -384,8 +384,9 @@ ICommandHelper Add(string name, string documentation, Action<string, string[]> c
 
 - 面板体验：页面分「已安装 mod / mod 市场 / 运行状态」三个标签（与插件页一致）。市场标签内是紧凑横向卡片（缩略图 + 名称 / 作者 / 版本 / id / 下载量 + 两行简介 + 安装、页面按钮），每页 12 条可翻页，支持来源、仅未安装/仅已安装筛选与下载量/最近更新/名称排序；下载、安装、更新与目录同步进度在市场标签内常驻显示，另有一个右下角悬浮进度条，切到其他页面也能看到。
 - Forge 目录自动同步（免终端用户 Key）：仓库里的 `.github/workflows/forge-catalog.yml` 每 6 小时生成 `catalog.json` 并提交到 **`market` 分支**——配置了 Secret `CURSEFORGE_API_KEY` 时走官方 API；**没有 Key 时**用 cfwidget 公共镜像做「mod ↔ 作者」关系遍历（从 `tools/forge-catalog/seeds.json` 的 120 个热门种子出发，约上千次请求可收集 1000 条），同样不需要任何 Key（Actions 机房 IP 会被 CurseForge 的 Cloudflare 拦截，所以不能直接抓网页）。服务端从 GitHub / Gitee 两条线路拉取（面板可选线路，默认 GitHub 优先，失败自动回退 jsDelivr / ghfast 镜像），缓存到运行目录 `data/forge-cache.json`；也可切「官方 API」线路用自填 Key 直连。
-- 目录仓库一次性配置：① 在仓库 Settings → Secrets 添加 `CURSEFORGE_API_KEY`；② 把本次改动推到 `main`（含 workflow 与 `tools/forge-catalog/sync.mjs`）；③ 手动运行一次 `forge-catalog` workflow（或等 6 小时），它会自动更新 `market` 分支的 `catalog.json`；④ Gitee 可用镜像/导入该分支，把 `CatalogGiteeUrl` 填成 gitee raw 地址即可双线路。
-- 配置：`config.json → ModMarket`（`NexusApiKey`、`CurseForgeApiKey`、`UpdateCheckHours`、`MaxDownloadMB`、`TrashDirectory`、`CatalogSource`、`CatalogGithubUrl`、`CatalogGiteeUrl`），也可在 Web 面板保存。
+- Nexus 目录同样自动同步且免 Key 浏览：同一 workflow 会解析 Pathoschild 的 SMAPI 兼容列表（`SmapiCompatibilityList/develop/data/mods.jsonc`），生成 `nexus-catalog.json` 并提交到 `market` 分支（约 4500 个 Nexus mod，含名称、作者与兼容状态，自动去重）。服务端缓存到 `data/nexus-cache.json`，市场里可直接搜索、筛选、翻页并跳转 Nexus 页面；只有**安装**才需要用户自己的 Nexus API Key。
+- 目录仓库一次性配置：①（可选）在仓库 Settings → Secrets 添加 `CURSEFORGE_API_KEY`，没有也能免 Key 生成 Forge 目录；② 把本次改动推到 `main`（含 workflow 与 `tools/forge-catalog/sync.mjs`）；③ 手动运行一次 `forge-catalog` workflow（或等 6 小时），它会同时更新 `market` 分支的 `catalog.json` 与 `nexus-catalog.json`；④ Gitee 可用镜像/导入该分支，分别把 `CatalogGiteeUrl` / `NexusCatalogGiteeUrl` 填成 gitee raw 地址即可双线路。
+- 配置：`config.json → ModMarket`（`NexusApiKey`、`CurseForgeApiKey`、`UpdateCheckHours`、`MaxDownloadMB`、`TrashDirectory`、`CatalogSource`、`CatalogGithubUrl`、`CatalogGiteeUrl`、`NexusCatalogGithubUrl`、`NexusCatalogGiteeUrl`），也可在 Web 面板保存。
 - 内置 Key：构建时可用 `-p:CurseForgeApiKey=…` / `-p:NexusApiKey=…`，或把 Key 放在项目下的 `curseforge.key` / `nexus.key`（均已加入 `.gitignore`）。Key 会作为程序集元数据打进发布包，用户开箱即用；**`config.json` 里填了自定义 Key 时优先使用自定义 Key**。
 - 安装流程：解析元数据 → 取最新文件 → 下载 zip → 安全解压（拒绝 `..` 越界）→ 读取 `manifest.json` → 尽力补装缺失的必需依赖（免 Key 时也能补装常见框架）→ 目标目录已存在则移入 `mods/.trash` → 结果落到 `mods/<Name>/` → 写入 `.market.json`（来源、modId、fileId、版本）。
 - 更新：按 `.market.json` 对比来源版本；`mods update all` 一键更新，旧版本保留在 `mods/.trash`。
@@ -397,9 +398,9 @@ ICommandHelper Add(string name, string documentation, Action<string, string[]> c
 
 限制：
 
-- CurseForge 目录同步需要 API Key（免费账号可在 console.curseforge.com 申请）；**下载/安装本身仍然免 Key**：通过公共镜像 cfwidget 取文件列表、从 CurseForge CDN 直接下载。没有 Key 时市场列表为空，可用「按 ID 安装」或 `mods install CurseForge:<modId|页面链接>`。
+- Forge 目录由 Actions 免 Key 生成；只有切到「官方 API」线路直连 CurseForge 时才需要自己的 Key（免费账号可在 console.curseforge.com 申请）。**下载/安装本身仍然免 Key**：通过公共镜像 cfwidget 取文件列表、从 CurseForge CDN 直接下载。目录为空时也可用「按 ID 安装」或 `mods install CurseForge:<modId|页面链接>`。
 - CurseForge 会按 IP 限流，同步默认 6 小时一次、1000 条；频繁点「同步目录」可能返回 429。
-- Nexus 公共 API 没有关键词检索：只能浏览最近更新并按 mod id 安装（`mods install Nexus:<id>`），且**直链下载需要 Premium**。
+- Nexus 目录来自 SMAPI 兼容列表，可免 Key 浏览约 4500 个 mod；**安装**需要自己的 Nexus API Key（免费 Key 只能读取元数据与文件列表），**直链下载需要 Premium**。
 - CurseForge 作者可以关闭第三方下载（官方 API 返回空地址）。
 - 两种情况都会返回可读错误与 mod 页面链接，不会静默失败。
 

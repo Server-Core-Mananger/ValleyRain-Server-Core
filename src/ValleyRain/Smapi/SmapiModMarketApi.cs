@@ -119,7 +119,7 @@ namespace ValleyRain.Smapi
             switch (NormalizeSource(source))
             {
                 case "Nexus":
-                    return SearchNexus(query, page, pageSize, only, installedKeys, out total, out error);
+                    return SearchNexus(query, page, pageSize, sort, only, installedKeys, out total, out error);
 
                 case "CurseForge":
                     return SearchCurseForge(query, page, pageSize, sort, only, installedKeys, out total, out error);
@@ -186,7 +186,25 @@ namespace ValleyRain.Smapi
 
         // ------------------------------------------------------------------ Nexus
 
-        private static IReadOnlyList<ModMarketEntry> SearchNexus(string query, int page, int pageSize, string only, HashSet<string>? installedKeys, out int total, out string? error)
+        private static IReadOnlyList<ModMarketEntry> SearchNexus(
+            string query,
+            int page,
+            int pageSize,
+            string sort,
+            string only,
+            HashSet<string>? installedKeys,
+            out int total,
+            out string? error)
+        {
+            // Browsing is keyless: use the published SMAPI compatibility catalogue whenever it exists.
+            if (SmapiNexusCatalog.Count > 0 || SmapiModMarket.NexusApiKey.Length == 0)
+                return SmapiNexusCatalog.Search(query, page, pageSize, sort, only, installedKeys, out total, out error);
+
+            // Catalogue unavailable but a key exists: fall back to the public latest-updated feed.
+            return BrowseNexusApi(query, page, pageSize, only, installedKeys, out total, out error);
+        }
+
+        private static IReadOnlyList<ModMarketEntry> BrowseNexusApi(string query, int page, int pageSize, string only, HashSet<string>? installedKeys, out int total, out string? error)
         {
             var entries = new List<ModMarketEntry>();
             total = 0;

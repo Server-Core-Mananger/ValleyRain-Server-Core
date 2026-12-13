@@ -203,9 +203,8 @@ namespace ValleyRain.Smapi
 
             foreach (string current in sources)
             {
-                bool configured = current == "Nexus"
-                    ? NexusApiKey.Length > 0
-                    : Config.Enabled; // CurseForge also works keyless via the public metadata mirror.
+                // Nexus browsing is keyless (SMAPI compatibility catalogue); Forge needs the market enabled.
+                bool configured = current == "Nexus" || Config.Enabled;
                 if (!configured)
                 {
                     if (singleSource)
@@ -534,9 +533,9 @@ namespace ValleyRain.Smapi
         /// <summary>Timer entry point; checks at most once per configured interval.</summary>
         internal static void Tick(long nowMs)
         {
-            // The Forge catalogue syncs automatically (needs an API key) even when the
-            // update checker is disabled.
+            // The Forge and Nexus catalogues sync automatically even when the update checker is disabled.
             SmapiForgeCatalog.Tick(nowMs);
+            SmapiNexusCatalog.Tick(nowMs);
 
             if (!Enabled)
                 return;

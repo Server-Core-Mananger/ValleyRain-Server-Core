@@ -1939,7 +1939,10 @@ namespace ValleyRain
                     restartPending = SmapiModMarket.RestartPending,
                     catalog = SmapiForgeCatalog.Describe(),
                     catalogCount = SmapiForgeCatalog.Count,
-                    catalogSyncing = SmapiForgeCatalog.Syncing
+                    catalogSyncing = SmapiForgeCatalog.Syncing,
+                    nexusCatalog = SmapiNexusCatalog.Describe(),
+                    nexusCatalogCount = SmapiNexusCatalog.Count,
+                    nexusCatalogSyncing = SmapiNexusCatalog.Syncing
                 },
                 events = new
                 {
@@ -2000,7 +2003,23 @@ namespace ValleyRain
                     sourceUrl = SmapiForgeCatalog.SourceUrl,
                     githubUrl = SmapiModMarket.Config.CatalogGithubUrl,
                     giteeUrl = SmapiModMarket.Config.CatalogGiteeUrl,
-                    giteeConfigured = (SmapiModMarket.Config.CatalogGiteeUrl ?? "").Length > 0
+                    giteeConfigured = (SmapiModMarket.Config.CatalogGiteeUrl ?? "").Length > 0,
+                    nexus = new
+                    {
+                        count = SmapiNexusCatalog.Count,
+                        syncing = SmapiNexusCatalog.Syncing,
+                        percent = SmapiNexusCatalog.StagePercent,
+                        syncedAtUtc = SmapiNexusCatalog.SyncedAtUtc,
+                        error = SmapiNexusCatalog.LastError,
+                        pending = SmapiNexusCatalog.PendingFirstSync,
+                        autoSyncHours = SmapiNexusCatalog.AutoSyncHours,
+                        summary = SmapiNexusCatalog.Describe(),
+                        source = SmapiNexusCatalog.Source,
+                        sourceUrl = SmapiNexusCatalog.SourceUrl,
+                        githubUrl = SmapiModMarket.Config.NexusCatalogGithubUrl,
+                        giteeUrl = SmapiModMarket.Config.NexusCatalogGiteeUrl,
+                        giteeConfigured = (SmapiModMarket.Config.NexusCatalogGiteeUrl ?? "").Length > 0
+                    }
                 },
                 updates = status.Updates.Select(update => new
                 {
@@ -2051,15 +2070,25 @@ namespace ValleyRain
                 }
             }
 
-            bool started = SmapiForgeCatalog.StartSync();
-            string message = started
-                ? "已开始同步 Forge 目录，完成后列表会自动刷新。"
-                : SmapiForgeCatalog.Syncing
-                    ? "目录正在同步中。"
-                    : SmapiForgeCatalog.LastError.Length > 0
-                        ? SmapiForgeCatalog.LastError
-                        : "同步未能启动。";
-            WriteJson(context.Response, started ? 202 : 400, new { ok = started, message, summary = SmapiForgeCatalog.Describe() });
+            bool forgeStarted = SmapiForgeCatalog.StartSync();
+            bool nexusStarted = SmapiNexusCatalog.StartSync();
+            bool started = forgeStarted || nexusStarted;
+            string message;
+            if (started)
+                message = "已开始同步 Forge / Nexus 目录，完成后列表会自动刷新。";
+            else if (SmapiForgeCatalog.Syncing || SmapiNexusCatalog.Syncing)
+                message = "目录正在同步中。";
+            else if (SmapiForgeCatalog.LastError.Length > 0)
+                message = SmapiForgeCatalog.LastError;
+            else
+                message = "同步未能启动。";
+            WriteJson(context.Response, started ? 202 : 400, new
+            {
+                ok = started,
+                message,
+                summary = SmapiForgeCatalog.Describe(),
+                nexusSummary = SmapiNexusCatalog.Describe()
+            });
         }
 
         private static void HandleModMarketSearch(HttpListenerContext context)
@@ -2099,7 +2128,8 @@ namespace ValleyRain
                     updatedAt = entry.UpdatedAt,
                     installed = installedMod != null,
                     installedVersion = installedMod?.InstalledVersion ?? "",
-                    updateAvailable
+                    updateAvailable,
+                    requiresKey = entry.Source == "Nexus" && SmapiModMarket.NexusApiKey.Length == 0
                 };
             }).ToArray();
 

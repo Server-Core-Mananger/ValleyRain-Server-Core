@@ -8,7 +8,10 @@
  *   2. 没有 Key → 通过 cfwidget 公共镜像做「项目 ←→ 作者」关系遍历：
  *      从 seeds.json 的种子 mod 出发，收集作者的全部项目，再继续展开。
  *      cfwidget 不在 Cloudflare 后面，Actions 机房 IP 也能用。
- * 输出格式与 ValleyRain 服务端 `data/forge-cache.json` 完全一致。
+ * 同时生成 Nexus 目录（nexus-catalog.json）：解析 Pathoschild 的 SMAPI 兼容列表，
+ * 取其中的 Nexus mod id，供服务端免 Key 浏览；安装仍需用户自己的 Nexus API Key。
+ *
+ * 输出格式与 ValleyRain 服务端 `data/forge-cache.json` / `data/nexus-cache.json` 完全一致。
  */
 
 import fs from 'node:fs';
@@ -22,6 +25,8 @@ const KEY = process.env.CURSEFORGE_API_KEY || '';
 const OUT = process.env.CATALOG_OUT || 'catalog.json';
 const SEEDS = process.env.CATALOG_SEEDS || './seeds.json';
 const MAX_REQUESTS = Number(process.env.CATALOG_MAX_REQUESTS || 6000);
+const NEXUS_LIST = 'https://raw.githubusercontent.com/Pathoschild/SmapiCompatibilityList/develop/data/mods.jsonc';
+const NEXUS_OUT = process.env.NEXUS_OUT || 'nexus-catalog.json';
 
 const headers = { Accept: 'application/json' };
 if (KEY) headers['x-api-key'] = KEY;
@@ -266,15 +271,202 @@ async function buildFromGraph() {
   writeCatalog(mods.slice(0, LIMIT), 'CurseForge/cfwidget');
 }
 
+// ------------------------------------------------------------------ Nexus 目录
+
+const NEXUS_STATUS_LABELS = {
+  broken: '已损坏',
+  abandoned: '已弃用',
+  obsolete: '已过时',
+  workaround: '需变通方案'
+};
+
+// 同一条 Nexus mod 在兼容列表里可能出现多次，保留状态最好的一条。
+const STATUS_PRIORITY = { '': 5, workaround: 4, obsolete: 3, abandoned: 2, broken: 1 };
+
+/** GitHub raw 加国内镜像，顺序与服务端一致。 */
+function rawMirrors(url) {
+  const list = [url];
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname.toLowerCase() !== 'raw.githubusercontent.com') return list;
+    const parts = parsed.pathname.replace(/^\//, '').split('/');
+    if (parts.length < 4) return list;
+    const [owner, repo, branch, ...rest] = parts;
+    list.push(`https://ghfast.top/${url}`);
+    list.push(`https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${rest.join('/')}`);
+  } catch {
+    // 非法 URL 时只用原始地址。
+  }
+  return list;
+}
+
+async function fetchText(url) {
+  let lastError = null;
+  for (const candidate of rawMirrors(url)) {
+    try {
+      const response = await fetch(candidate, { headers: { Accept: 'text/plain' } });
+      if (!response.ok) {
+        lastError = new Error(`HTTP ${response.status}（${candidate}）`);
+        continue;
+      }
+      const text = await response.text();
+      if (text.trim().length > 0) return text;
+      lastError = new Error(`空响应（${candidate}）`);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError || new Error(`无法下载 ${url}`);
+}
+
+/** 去掉 JSONC 的注释与尾逗号（字符串里的 // 不处理）。 */
+function stripJsonc(text) {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      out += '\n';
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++;
+      i++;
+      continue;
+    }
+    out += ch;
+  }
+  return removeTrailingCommas(out);
+}
+
+function removeTrailingCommas(text) {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j])) j++;
+      if (text[j] === ']' || text[j] === '}') continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function writeNexusCatalog(mods) {
+  mods.sort((a, b) => a.name.localeCompare(b.name));
+  const document = {
+    syncedAtUtc: new Date().toISOString(),
+    source: 'SMAPI compatibility list',
+    mods
+  };
+
+  fs.mkdirSync(path.dirname(path.resolve(NEXUS_OUT)), { recursive: true });
+  fs.writeFileSync(NEXUS_OUT, JSON.stringify(document));
+  console.log(`已写入 ${NEXUS_OUT}：${mods.length} 条 Nexus mod。`);
+}
+
+async function buildNexusCatalog() {
+  console.log(`下载 SMAPI 兼容列表：${NEXUS_LIST}`);
+  const text = await fetchText(NEXUS_LIST);
+  const data = JSON.parse(stripJsonc(text));
+  const entries = Array.isArray(data.mods) ? data.mods : [];
+  const byId = new Map();
+  let skipped = 0;
+
+  for (const item of entries) {
+    const id = item && item.nexus;
+    if (!id || !/^\d+$/.test(String(id))) {
+      skipped++;
+      continue;
+    }
+
+    const modId = String(id);
+    const status = String(item.status || '').toLowerCase();
+    const priority = STATUS_PRIORITY[status] || 5;
+    const existing = byId.get(modId);
+    if (existing && priority <= existing.priority) {
+      skipped++;
+      continue;
+    }
+
+    const note = NEXUS_STATUS_LABELS[status] || '';
+    const summary = String(item.summary || '').trim();
+    byId.set(modId, {
+      priority,
+      entry: {
+        modId,
+        name: String(item.name || item.id || modId).trim(),
+        author: String(item.author || '').trim(),
+        summary: note ? (summary ? `${note}：${summary}` : note) : summary,
+        version: '',
+        pageUrl: `https://www.nexusmods.com/stardewvalley/mods/${modId}`,
+        imageUrl: '',
+        fileId: '',
+        downloads: 0,
+        updatedAt: 0
+      }
+    });
+  }
+
+  const mods = [...byId.values()].map((item) => item.entry);
+  if (!mods.length) throw new Error('SMAPI 兼容列表里没有找到 Nexus mod。');
+  console.log(`兼容列表 ${entries.length} 条，保留 Nexus ${mods.length} 条（跳过 ${skipped} 条重复/无效记录）。`);
+  writeNexusCatalog(mods);
+}
+
 // ------------------------------------------------------------------ main
 
 async function main() {
-  if (KEY) {
-    console.log('检测到 CURSEFORGE_API_KEY，使用官方 API 生成目录。');
-    await buildFromApi();
-  } else {
-    console.log('未配置 CURSEFORGE_API_KEY，改用 cfwidget 关系遍历生成目录。');
-    await buildFromGraph();
+  // `--forge` / `--nexus` 只生成其中一个，便于 GitHub Actions 分步执行。
+  const mode = process.argv.includes('--nexus')
+    ? 'nexus'
+    : process.argv.includes('--forge')
+      ? 'forge'
+      : 'all';
+
+  if (mode !== 'nexus') {
+    if (KEY) {
+      console.log('检测到 CURSEFORGE_API_KEY，使用官方 API 生成目录。');
+      await buildFromApi();
+    } else {
+      console.log('未配置 CURSEFORGE_API_KEY，改用 cfwidget 关系遍历生成目录。');
+      await buildFromGraph();
+    }
+  }
+
+  if (mode !== 'forge') {
+    await buildNexusCatalog();
   }
 }
 

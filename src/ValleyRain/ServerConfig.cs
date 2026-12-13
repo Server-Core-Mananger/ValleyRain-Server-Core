@@ -541,6 +541,16 @@ namespace ValleyRain
 
             /// <summary>Raw URL of <c>catalog.json</c> hosted on Gitee (optional mirror).</summary>
             public string CatalogGiteeUrl { get; set; } = "";
+
+            /// <summary>
+            /// Raw URL of <c>nexus-catalog.json</c> hosted on GitHub. Built from the SMAPI
+            /// compatibility list so Nexus mods can be browsed without an API key.
+            /// </summary>
+            public string NexusCatalogGithubUrl { get; set; } =
+                "https://raw.githubusercontent.com/Server-Core-Mananger/ValleyRain-Server-Core/market/nexus-catalog.json";
+
+            /// <summary>Raw URL of <c>nexus-catalog.json</c> hosted on Gitee (optional mirror).</summary>
+            public string NexusCatalogGiteeUrl { get; set; } = "";
         }
 
         public sealed class PathsSection
