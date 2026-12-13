@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * 生成 Forge 目录（catalog.json）。
+ * 生成 Forge 目录（catalog.json），供 ValleyRain 的 mod 市场使用。
  *
  * 由 GitHub Actions 每 6 小时运行一次，输出到 `market` 分支。
  * 两种数据来源：
- *   1. 配置了 Secret `CURSEFORGE_API_KEY` → 官方 API（快、稳，1000 条约 20 次请求）。
- *   2. 没有 Key → 无头浏览器抓 CurseForge 热门列表 + cfwidget 公共镜像补详情（免 Key）。
+ *   1. 配置了 Secret `CURSEFORGE_API_KEY` → 官方 API（快、稳）。
+ *   2. 没有 Key → 通过 cfwidget 公共镜像做「项目 ←→ 作者」关系遍历：
+ *      从 seeds.json 的种子 mod 出发，收集作者的全部项目，再继续展开。
+ *      cfwidget 不在 Cloudflare 后面，Actions 机房 IP 也能用。
  * 输出格式与 ValleyRain 服务端 `data/forge-cache.json` 完全一致。
  */
 
@@ -15,10 +17,11 @@ import path from 'node:path';
 const API = 'https://api.curseforge.com/v1';
 const CFWIDGET = 'https://api.cfwidget.com';
 const PAGE_SIZE = 50;
-const BROWSE_PAGE_SIZE = 20;
 const LIMIT = Number(process.env.CATALOG_LIMIT || 1000);
 const KEY = process.env.CURSEFORGE_API_KEY || '';
 const OUT = process.env.CATALOG_OUT || 'catalog.json';
+const SEEDS = process.env.CATALOG_SEEDS || './seeds.json';
+const MAX_REQUESTS = Number(process.env.CATALOG_MAX_REQUESTS || 6000);
 
 const headers = { Accept: 'application/json' };
 if (KEY) headers['x-api-key'] = KEY;
@@ -35,6 +38,10 @@ async function getJson(url, extraHeaders = {}) {
     throw new Error(`HTTP ${response.status} ${response.statusText} for ${url}`);
   }
   return response.json();
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function writeCatalog(mods, source) {
@@ -102,48 +109,14 @@ async function buildFromApi() {
       if (mods.length >= LIMIT) break;
     }
 
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await sleep(400);
   }
 
   if (!mods.length) throw new Error('没有从 CurseForge 取到任何 mod。');
   writeCatalog(mods, 'CurseForge/api');
 }
 
-// ------------------------------------------------------------------ 免 Key 抓取
-
-/** 等 Cloudflare 的自动校验过去（没有校验页时立即返回）。 */
-async function waitPastChallenge(page) {
-  for (let attempt = 0; attempt < 15; attempt++) {
-    const title = await page.title();
-    if (!/just a moment|attention required|access denied/i.test(title)) return true;
-    await page.waitForTimeout(2000);
-  }
-  return false;
-}
-
-async function collectSlugs(page, pageNumber) {
-  const url = `https://www.curseforge.com/stardewvalley/mods?page=${pageNumber}&sortBy=popularity`;
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  if (!(await waitPastChallenge(page))) {
-    console.warn(`第 ${pageNumber} 页仍在 Cloudflare 校验中，跳过。`);
-    return [];
-  }
-
-  await page.waitForSelector('a[href*="/stardewvalley/mods/"]', { timeout: 20000 }).catch(() => null);
-  const hrefs = await page.$$eval('a[href*="/stardewvalley/mods/"]', (anchors) =>
-    anchors.map((anchor) => anchor.getAttribute('href') || ''));
-
-  const slugs = [];
-  const reserved = new Set(['files', 'download', 'comments', 'images', 'relations']);
-  for (const href of hrefs) {
-    const match = href.match(/\/stardewvalley\/mods\/([a-zA-Z0-9._-]+)/);
-    if (!match) continue;
-    const slug = match[1].toLowerCase();
-    if (reserved.has(slug) || slugs.includes(slug)) continue;
-    slugs.push(slug);
-  }
-  return slugs;
-}
+// ------------------------------------------------------------------ 免 Key：cfwidget 关系遍历
 
 function mapCfwidget(slug, data) {
   const latest = data.download ||
@@ -155,12 +128,12 @@ function mapCfwidget(slug, data) {
 
   return {
     modId: String(data.id || ''),
-    name: data.title || slug,
+    name: data.title || slug || String(data.id),
     author,
     summary: data.summary || '',
     version: shortVersion(latest ? (latest.display || latest.name) : ''),
     pageUrl: (data.urls && data.urls.curseforge) ||
-      `https://www.curseforge.com/stardewvalley/mods/${slug}`,
+      (slug ? `https://www.curseforge.com/stardewvalley/mods/${slug}` : ''),
     imageUrl: data.thumbnail || '',
     fileId: latest ? String(latest.id) : '',
     downloads: Number((data.downloads && data.downloads.total) || 0),
@@ -168,79 +141,129 @@ function mapCfwidget(slug, data) {
   };
 }
 
-async function fetchCfwidget(slug) {
+/** Fetch one cfwidget project (by numeric id or slug); null when unknown / rate limited. */
+async function fetchProject(ref) {
+  const url = /^\d+$/.test(String(ref))
+    ? `${CFWIDGET}/${ref}`
+    : `${CFWIDGET}/stardewvalley/mods/${encodeURIComponent(ref)}`;
+
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const response = await fetch(`${CFWIDGET}/stardewvalley/mods/${encodeURIComponent(slug)}`, {
-        headers: { Accept: 'application/json' }
-      });
-      if (response.status === 202) {
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+      const response = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (response.status === 202 || response.status === 429) {
+        await sleep(2500 + attempt * 1500);
         continue;
       }
       if (!response.ok) return null;
       const data = await response.json();
       if (!data || data.error || !data.id) return null;
-      return mapCfwidget(slug, data);
+
+      const game = String(data.game || '').toLowerCase();
+      if (game && !game.includes('stardew')) return null;
+      return data;
     } catch {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await sleep(1000 + attempt * 1000);
     }
   }
   return null;
 }
 
-async function buildFromScrape() {
-  let chromium;
-  try {
-    ({ chromium } = await import('playwright'));
-  } catch {
-    throw new Error('未安装 playwright：请先执行 `npm i playwright && npx playwright install --with-deps chromium`，或配置 CURSEFORGE_API_KEY。');
-  }
-
-  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
-  const context = await browser.newContext({
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
-      '(KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-    locale: 'en-US',
-    viewport: { width: 1440, height: 900 }
-  });
-  const page = await context.newPage();
-
-  const slugs = [];
-  const maxPages = Math.ceil(LIMIT / BROWSE_PAGE_SIZE);
-  try {
-    for (let pageNumber = 1; pageNumber <= maxPages && slugs.length < LIMIT; pageNumber++) {
-      const found = await collectSlugs(page, pageNumber);
-      for (const slug of found) {
-        if (!slugs.includes(slug)) slugs.push(slug);
+/** All projects of one author (id + name only), or an empty list. */
+async function fetchAuthorProjects(username) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const url = `${CFWIDGET}/author/search/${encodeURIComponent(username)}`;
+      const response = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (response.status === 202 || response.status === 429) {
+        await sleep(2500);
+        continue;
       }
-      console.log(`第 ${pageNumber}/${maxPages} 页：累计 ${slugs.length} 个 slug。`);
-      if (!found.length && pageNumber > 1) break;
-      await page.waitForTimeout(800);
+      if (!response.ok) return [];
+      const data = await response.json();
+      return Array.isArray(data.projects) ? data.projects : [];
+    } catch {
+      await sleep(1000);
     }
-  } finally {
-    await browser.close();
   }
+  return [];
+}
 
-  if (!slugs.length) throw new Error('没有抓到任何 mod（可能是 Cloudflare 拦截了 Runner）。');
+function readSeeds() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(SEEDS, 'utf8'));
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string' && item) : [];
+  } catch (error) {
+    console.warn(`读取种子文件失败（${SEEDS}）：${error.message}`);
+    return [];
+  }
+}
 
+async function buildFromGraph() {
+  const seeds = readSeeds();
+  if (!seeds.length) throw new Error(`没有可用的种子 mod（${SEEDS} 为空或不存在）。`);
+
+  const slugQueue = [...seeds];
+  const authorQueue = [];
+  const seenAuthors = new Set();
+  const seenIds = new Set();
+  const seenRefs = new Set();
   const mods = [];
-  const seen = new Set();
-  for (let index = 0; index < slugs.length && mods.length < LIMIT; index += 4) {
-    const batch = slugs.slice(index, index + 4);
-    const results = await Promise.all(batch.map((slug) => fetchCfwidget(slug)));
-    for (const result of results) {
-      if (!result || !result.modId || seen.has(result.modId)) continue;
-      seen.add(result.modId);
-      mods.push(result);
-      if (mods.length >= LIMIT) break;
+  let requests = 0;
+
+  const enqueueAuthor = (username) => {
+    const name = String(username || '').trim();
+    if (!name || seenAuthors.has(name.toLowerCase())) return;
+    seenAuthors.add(name.toLowerCase());
+    authorQueue.push(name);
+  };
+
+  const addProject = (slug, data) => {
+    const entry = mapCfwidget(slug, data);
+    if (!entry.modId || seenIds.has(entry.modId)) return false;
+    seenIds.add(entry.modId);
+    mods.push(entry);
+    enqueueAuthor(entry.author);
+    if (Array.isArray(data.members)) {
+      for (const member of data.members) enqueueAuthor(member.username);
     }
-    if (index % 40 === 0) console.log(`补详情：${mods.length} 条…`);
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    return true;
+  };
+
+  while (mods.length < LIMIT && requests < MAX_REQUESTS) {
+    if (slugQueue.length > 0) {
+      const batch = slugQueue.splice(0, 4);
+      const results = await Promise.all(batch.map(async (slug) => {
+        requests++;
+        seenRefs.add(slug);
+        return [slug, await fetchProject(slug)];
+      }));
+      for (const [slug, data] of results) {
+        if (data) addProject(slug, data);
+      }
+      await sleep(250);
+    } else if (authorQueue.length > 0) {
+      const username = authorQueue.shift();
+      requests++;
+      const projects = await fetchAuthorProjects(username);
+      for (const project of projects) {
+        const id = String(project.id || '');
+        if (!id || seenIds.has(id) || seenRefs.has(id)) continue;
+        seenRefs.add(id);
+        slugQueue.push(id);
+      }
+      await sleep(250);
+    } else {
+      break;
+    }
+
+    if (mods.length > 0 && mods.length % 100 === 0 && slugQueue.length % 4 === 0) {
+      console.log(`遍历中：已收集 ${mods.length} 条，待处理 slug ${slugQueue.length}、作者 ${authorQueue.length}。`);
+    }
   }
 
-  if (!mods.length) throw new Error('没有取到任何 mod 详情（cfwidget 可能限流）。');
-  writeCatalog(mods, 'CurseForge/scrape');
+  if (!mods.length) throw new Error('没有从 cfwidget 取到任何 mod（可能被限流）。');
+  console.log(`共请求 ${requests} 次，发现 ${mods.length} 条 mod。`);
+  writeCatalog(mods.slice(0, LIMIT), 'CurseForge/cfwidget');
 }
 
 // ------------------------------------------------------------------ main
@@ -250,8 +273,8 @@ async function main() {
     console.log('检测到 CURSEFORGE_API_KEY，使用官方 API 生成目录。');
     await buildFromApi();
   } else {
-    console.log('未配置 CURSEFORGE_API_KEY，改用无头浏览器抓取 + cfwidget 补详情。');
-    await buildFromScrape();
+    console.log('未配置 CURSEFORGE_API_KEY，改用 cfwidget 关系遍历生成目录。');
+    await buildFromGraph();
   }
 }
 

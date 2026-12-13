@@ -21,8 +21,10 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v4
 
-      - name: Keep the sync script
-        run: cp tools/forge-catalog/sync.mjs /tmp/sync.mjs
+      - name: Keep the sync script and seeds
+        run: |
+          cp tools/forge-catalog/sync.mjs /tmp/sync.mjs
+          cp tools/forge-catalog/seeds.json /tmp/seeds.json
 
       - name: Checkout market branch
         run: |
@@ -35,27 +37,16 @@ jobs:
             git checkout --orphan market
             git rm -rf . >/dev/null 2>&1 || true
           fi
-          # ESM 的 import 按脚本所在目录解析模块，所以脚本必须放在工作区里跑。
+          # ESM 的 import 按脚本所在目录解析模块，脚本和种子都要放进工作区。
           cp /tmp/sync.mjs ./sync-run.mjs
-
-      - name: Prepare keyless scraper
-        env:
-          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-        run: |
-          if [ -z "$CURSEFORGE_API_KEY" ]; then
-            echo "未配置 API Key，安装 Playwright 用于免 Key 抓取。"
-            printf '{"name":"forge-catalog-runner","private":true}\n' > package.json
-            npm i --no-save playwright@1.49.0
-            npx playwright install --with-deps chromium
-          else
-            echo "已配置 CURSEFORGE_API_KEY，使用官方 API。"
-          fi
+          cp /tmp/seeds.json ./seeds.json
 
       - name: Generate catalog.json
         env:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
           CATALOG_LIMIT: '1000'
           CATALOG_OUT: catalog.json
+          CATALOG_SEEDS: './seeds.json'
         run: node ./sync-run.mjs
 
       - name: Commit and push
