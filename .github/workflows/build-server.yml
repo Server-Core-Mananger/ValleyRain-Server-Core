@@ -53,12 +53,13 @@ jobs:
             --self-contained true \
             -o publish/${{ matrix.rid }}
 
-      # 5. 清理实例专属目录（发布包只带程序、Content、webui、frp 与依赖）
-      - name: Remove instance-only folders
+      # 5. 清理实例专属内容（发布包只带程序、Content、webui、frp 与依赖）
+      - name: Remove instance-only files
         run: |
-          for dir in plugins mods data saves logs backups; do
+          for dir in plugins mods data saves backups logs logs-test menu-chest-saves; do
             rm -rf "publish/${{ matrix.rid }}/$dir"
           done
+          find "publish/${{ matrix.rid }}" -maxdepth 1 -type f \( -name '*.log' -o -name '*.bak' \) -delete
 
       # 6. 打包 ZIP（可执行文件和 Content 文件夹同级处于压缩包根目录）
       - name: Package Artifacts into ZIP

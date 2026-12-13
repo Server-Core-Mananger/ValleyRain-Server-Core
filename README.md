@@ -42,7 +42,7 @@
 <table>
   <tr>
     <th align="left">
-      0.9.5-alpha · Native Headless Server + WebUI + Mod Market &nbsp;
+      0.9.6-alpha · Native Headless Server + WebUI + Mod Market &nbsp;
       <img src="https://img.shields.io/badge/Active%20Dev-Experimental-4F7942?style=flat-square" valign="middle" alt="Experimental" />
     </th>
   </tr>
