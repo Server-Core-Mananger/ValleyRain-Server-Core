@@ -267,7 +267,7 @@ namespace ValleyRain.Smapi
 
                 List<ModMarketEntry> entries = ParseCatalogJson(body, out syncedAt);
                 if (entries.Count == 0)
-                    error = $"目录为空或格式不正确（{url}）";
+                    error = $"目录为空（等待 GitHub Actions 首次生成）（{url}）";
                 return entries;
             }
             catch (Exception ex)
