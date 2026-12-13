@@ -2203,58 +2203,30 @@ function viewMods(root) {
           <span class="card-title">mod 市场</span>
           <span class="card-sub" id="mods-market-state">—</span>
         </div>
-        <div class="hint" id="mods-market-hint">Forge 目录来自公开的 catalog.json（GitHub / Gitee 双线路，每 6 小时由 Actions 自动更新），Nexus 目录来自 SMAPI 兼容列表，两者都<b>不需要 API Key</b>即可浏览、搜索和翻页；选中线路后点「同步目录」即可拉取。Nexus 安装需要你自己的 API Key（免费 Key 只能读取元数据，直链下载需 Premium）。安装/更新后需重启服务端生效。</div></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
-          <input class="input" id="mods-market-query" placeholder="搜索 mod 名称、作者或关键词（留空浏览热门）" style="flex:1;min-width:220px">
-          <select class="input" id="mods-market-source" style="width:160px">
-            <option value="">全部来源</option>
-            <option value="CurseForge">CurseForge</option>
-            <option value="Nexus">NexusMods</option>
-          </select>
-          <select class="input" id="mods-market-only" style="width:130px">
-            <option value="all">全部 mod</option>
-            <option value="uninstalled">仅未安装</option>
-            <option value="installed">仅已安装</option>
-          </select>
-          <select class="input" id="mods-market-sort" style="width:140px">
-            <option value="popular">按热度</option>
-            <option value="updated">最近更新</option>
-            <option value="name">按名称</option>
-          </select>
-          <select class="input" id="mods-market-catalog" style="width:180px" title="目录线路">
-            <option value="github">线路：GitHub</option>
-            <option value="gitee">线路：Gitee</option>
-            <option value="official">线路：官方 API</option>
-          </select>
-          <button class="btn" id="mods-market-search">搜索</button>
-          <button class="btn ghost" id="mods-market-sync">同步目录</button>
-          <button class="btn ghost" id="mods-market-update-all">全部更新</button>
-        </div>
-        <details id="mods-market-direct-wrap" style="margin:0 0 8px">
-          <summary class="hint">按 mod ID 或页面链接安装（目录里没有的 mod）</summary>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-            <input class="input" id="mods-market-direct" placeholder="CurseForge ID / 页面链接，或 Nexus:12345 / nexusmods.com 链接" style="flex:1;min-width:260px">
+        <div class="hint" id="mods-market-hint">Forge 与 Nexus 目录都由 Actions 每 6 小时更新，浏览、搜索、翻页不需要 API Key；安装 Nexus mod 需要一个免费的 Nexus API Key。NXM 链接只免除 Premium 限制，不能替代 API Key。安装/更新后需重启服务端生效。</div>
+
+        <div class="market-link-card">
+          <div class="card-head" style="margin-bottom:8px">
+            <span class="card-title">链接安装</span>
+            <span class="card-sub">目录里没有的 mod，可直接按 ID 或 NXM 链接安装</span>
+          </div>
+          <div class="row-inline">
+            <input class="input" id="mods-market-direct" placeholder="CurseForge ID / 页面链接，或 Nexus:12345" style="flex:1;min-width:220px">
             <button class="btn ghost" id="mods-market-install-direct">按 ID 安装</button>
           </div>
-        </details>
-        <details id="mods-market-nxm-wrap" style="margin:0 0 8px">
-          <summary class="hint">粘贴 NXM 链接安装（Nexus 免费账号也可用）</summary>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-            <textarea class="input" id="mods-market-nxm" rows="2" placeholder="nxm://stardewvalley/mods/3753/files/73020?key=...&expires=..." style="flex:1;min-width:320px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px"></textarea>
+          <div class="row-inline" style="margin-bottom:0">
+            <input class="input" id="mods-market-nxm" placeholder="nxm://stardewvalley/mods/3753/files/73020?key=…&expires=…" style="flex:1;min-width:260px;font-family:var(--f-mono);font-size:12px">
             <button class="btn ghost" id="mods-market-install-nxm">安装 NXM</button>
           </div>
-          <div class="hint">在 N 网文件页点「Mod Manager Download」复制链接；链接里的 key/expires 是本次下载授权，过期后重新复制。仍需在下面填写 Nexus API Key。</div>
-        </details>
-        <details id="mods-market-config">
-          <summary class="hint">API Key 设置（写入 config.json → ModMarket）</summary>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-            <input class="input" id="mods-market-nexus" type="password" placeholder="NexusMods API Key（留空保持不变）" style="flex:1;min-width:220px" autocomplete="off">
-            <input class="input" id="mods-market-curse" type="password" placeholder="CurseForge API Key（留空保持不变）" style="flex:1;min-width:220px" autocomplete="off">
-            <input class="input" id="mods-market-hours" type="number" min="0" max="168" style="width:150px" placeholder="检查间隔（小时）">
-            <button class="btn" id="mods-market-save">保存</button>
-          </div>
-          <div class="hint" id="mods-market-keyhint">—</div>
-        </details>
+          <div class="hint" style="margin-top:8px">NXM：在 N 网文件页点「Mod Manager Download」复制链接；NXM 只解决免费账号的下载授权，仍需在「市场设置」填写免费 Nexus API Key，链接过期后重新复制。</div>
+        </div>
+
+        <div class="tabs market-subtabs" id="mods-market-subtabs">
+          <button class="tab active" data-msource="forge">Forge</button>
+          <button class="tab" data-msource="nexus">Nexus</button>
+          <button class="tab" data-msource="settings">市场设置</button>
+        </div>
+
         <div class="market-progress" id="mods-market-progress">
           <div class="market-progress-head">
             <span id="mods-market-progress-text">空闲</span>
@@ -2262,13 +2234,86 @@ function viewMods(root) {
           </div>
           <div class="market-progress-track"><div class="market-progress-fill idle" id="mods-market-progress-fill"></div></div>
         </div>
-        <div class="market-grid" id="mods-market-results" style="margin-top:10px"></div>
-        <div class="pager" id="mods-market-pager" hidden>
-          <button class="btn sm ghost" id="mods-market-prev">上一页</button>
-          <span class="pager-info" id="mods-market-pageinfo">第 1 / 1 页</span>
-          <button class="btn sm ghost" id="mods-market-next">下一页</button>
+
+        <div class="market-page" id="mods-market-page-forge">
+          <div class="market-toolbar">
+            <input class="input" id="mods-market-forge-query" placeholder="搜索 Forge mod 名称、作者或关键词（留空浏览热门）" style="flex:1;min-width:220px">
+            <select class="input" id="mods-market-forge-only" style="width:130px">
+              <option value="all">全部 mod</option>
+              <option value="uninstalled">仅未安装</option>
+              <option value="installed">仅已安装</option>
+            </select>
+            <select class="input" id="mods-market-forge-sort" style="width:130px">
+              <option value="popular">按热度</option>
+              <option value="updated">最近更新</option>
+              <option value="name">按名称</option>
+            </select>
+            <button class="btn" id="mods-market-forge-search">搜索</button>
+            <button class="btn ghost" id="mods-market-forge-sync">同步目录</button>
+            <button class="btn ghost" data-market-update-all>全部更新</button>
+          </div>
+          <div class="market-grid" id="mods-market-forge-results"></div>
+          <div class="pager" id="mods-market-forge-pager" hidden>
+            <button class="btn sm ghost" id="mods-market-forge-prev">上一页</button>
+            <span class="pager-info" id="mods-market-forge-pageinfo">第 1 / 1 页</span>
+            <button class="btn sm ghost" id="mods-market-forge-next">下一页</button>
+          </div>
+          <div class="hint" id="mods-market-forge-errors"></div>
         </div>
-        <div class="hint" id="mods-market-errors"></div>
+
+        <div class="market-page" id="mods-market-page-nexus" hidden>
+          <div class="market-toolbar">
+            <input class="input" id="mods-market-nexus-query" placeholder="搜索 Nexus mod 名称、作者或关键词（留空浏览全部）" style="flex:1;min-width:220px">
+            <select class="input" id="mods-market-nexus-only" style="width:130px">
+              <option value="all">全部 mod</option>
+              <option value="uninstalled">仅未安装</option>
+              <option value="installed">仅已安装</option>
+            </select>
+            <select class="input" id="mods-market-nexus-sort" style="width:130px">
+              <option value="popular">按热度</option>
+              <option value="updated">最近更新</option>
+              <option value="name">按名称</option>
+            </select>
+            <button class="btn" id="mods-market-nexus-search">搜索</button>
+            <button class="btn ghost" id="mods-market-nexus-sync">同步目录</button>
+            <button class="btn ghost" data-market-update-all>全部更新</button>
+          </div>
+          <div class="market-grid" id="mods-market-nexus-results"></div>
+          <div class="pager" id="mods-market-nexus-pager" hidden>
+            <button class="btn sm ghost" id="mods-market-nexus-prev">上一页</button>
+            <span class="pager-info" id="mods-market-nexus-pageinfo">第 1 / 1 页</span>
+            <button class="btn sm ghost" id="mods-market-nexus-next">下一页</button>
+          </div>
+          <div class="hint" id="mods-market-nexus-errors"></div>
+        </div>
+
+        <div class="market-page" id="mods-market-page-settings" hidden>
+          <div class="market-settings-grid">
+            <div class="card">
+              <div class="card-head"><span class="card-title">API Key</span><span class="card-sub">写入 config.json → ModMarket</span></div>
+              <div class="row-inline"><input class="input" id="mods-market-nexus" type="password" placeholder="NexusMods API Key（留空保持不变）" style="flex:1" autocomplete="off"></div>
+              <div class="row-inline"><input class="input" id="mods-market-curse" type="password" placeholder="CurseForge API Key（留空保持不变）" style="flex:1" autocomplete="off"></div>
+              <div class="row-inline" style="margin-bottom:0">
+                <input class="input" id="mods-market-hours" type="number" min="0" max="168" style="width:150px" placeholder="检查间隔（小时）">
+                <button class="btn" id="mods-market-save">保存</button>
+              </div>
+              <div class="hint" id="mods-market-keyhint">—</div>
+            </div>
+            <div class="card">
+              <div class="card-head"><span class="card-title">目录线路</span><span class="card-sub">Forge / Nexus 目录来源</span></div>
+              <div class="row-inline" style="margin-bottom:8px">
+                <select class="input" id="mods-market-catalog" style="flex:1" title="目录线路">
+                  <option value="github">线路：GitHub</option>
+                  <option value="gitee">线路：Gitee</option>
+                  <option value="official">线路：官方 API</option>
+                </select>
+                <button class="btn ghost" id="mods-market-sync">立即同步</button>
+              </div>
+              <div class="hint" id="mods-market-catalog-info">—</div>
+              <div class="hint">GitHub / Gitee 线路每 6 小时自动更新；官方 API 需要 CurseForge Key。</div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -2284,7 +2329,7 @@ function viewMods(root) {
   $('#mods-refresh').addEventListener('click', (event) => {
     if (S.modsTab === 'market') {
       refreshModMarketStatus();
-      modMarketSearch(event.currentTarget);
+      if (modMarketState.tab !== 'settings') modMarketSearch(modMarketState.tab, event.currentTarget);
     } else {
       loadMods(event.currentTarget);
     }
@@ -2301,31 +2346,44 @@ function viewMods(root) {
     modAction(btn.dataset.modAction, btn.dataset.modId, btn);
   });
 
-  $('#mods-market-search').addEventListener('click', (event) => modMarketSearch(event.currentTarget));
-  $('#mods-market-query').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') modMarketSearch($('#mods-market-search'));
+  $('#mods-market-subtabs').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-msource]');
+    if (!btn) return;
+    switchMarketPage(btn.dataset.msource);
   });
-  $('#mods-market-source').addEventListener('change', () => modMarketSearch($('#mods-market-search')));
-  $('#mods-market-only').addEventListener('change', () => modMarketSearch($('#mods-market-search')));
-  $('#mods-market-sort').addEventListener('change', () => modMarketSearch($('#mods-market-search')));
-  $('#mods-market-prev').addEventListener('click', () => modMarketSearch(null, modMarketState.page - 1));
-  $('#mods-market-next').addEventListener('click', () => modMarketSearch(null, modMarketState.page + 1));
-  $('#mods-market-update-all').addEventListener('click', (event) => modMarketUpdate('all', event.currentTarget));
+
+  ['forge', 'nexus'].forEach((key) => {
+    const prefix = `#mods-market-${key}`;
+    $(`${prefix}-search`).addEventListener('click', (event) => modMarketSearch(key, event.currentTarget));
+    $(`${prefix}-query`).addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') modMarketSearch(key, $(`${prefix}-search`));
+    });
+    $(`${prefix}-only`).addEventListener('change', () => modMarketSearch(key, $(`${prefix}-search`)));
+    $(`${prefix}-sort`).addEventListener('change', () => modMarketSearch(key, $(`${prefix}-search`)));
+    $(`${prefix}-prev`).addEventListener('click', () => modMarketSearch(key, null, modMarketState.pages[key].page - 1));
+    $(`${prefix}-next`).addEventListener('click', () => modMarketSearch(key, null, modMarketState.pages[key].page + 1));
+    $(`${prefix}-sync`).addEventListener('click', (event) => modCatalogSync(event.currentTarget));
+  });
+
+  $$('[data-market-update-all]').forEach((btn) => {
+    btn.addEventListener('click', (event) => modMarketUpdate('all', event.currentTarget));
+  });
+
   $('#mods-market-sync').addEventListener('click', (event) => modCatalogSync(event.currentTarget));
   $('#mods-market-catalog').addEventListener('change', (event) => modCatalogSync(event.currentTarget, event.currentTarget.value));
+  $('#mods-market-save').addEventListener('click', (event) => modMarketSaveConfig(event.currentTarget));
   $('#mods-market-install-direct').addEventListener('click', (event) => modMarketInstallDirect(event.currentTarget));
   $('#mods-market-direct').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') modMarketInstallDirect($('#mods-market-install-direct'));
   });
   $('#mods-market-install-nxm').addEventListener('click', (event) => modMarketInstallNxm(event.currentTarget));
   $('#mods-market-nxm').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter') {
       event.preventDefault();
       modMarketInstallNxm($('#mods-market-install-nxm'));
     }
   });
-  $('#mods-market-save').addEventListener('click', (event) => modMarketSaveConfig(event.currentTarget));
-  $('#mods-market-results').addEventListener('click', (event) => {
+  $('#mods-tab-market').addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-market-action]');
     if (!btn) return;
     if (btn.dataset.marketAction === 'install') {
@@ -2373,7 +2431,7 @@ function renderModsTab() {
   status.hidden = S.modsTab !== 'status';
   $$('#mods-tabs .tab').forEach((btn) => btn.classList.toggle('active', btn.dataset.mtab === S.modsTab));
 
-  if (S.modsTab === 'market') modMarketSearch(null, modMarketState.page);
+  if (S.modsTab === 'market') switchMarketPage(modMarketState.tab);
   else loadMods();
 }
 
@@ -2743,7 +2801,27 @@ async function modAction(action, id, button) {
 }
 
 /* ------------------------------------------------------------------ mod market */
-const modMarketState = { query: '', source: '', page: 1, pageSize: 12, total: 0, sort: 'popular', only: 'all', nexusConfigured: false };
+const modMarketState = {
+  tab: 'forge',
+  pageSize: 12,
+  nexusConfigured: false,
+  pages: {
+    forge: { query: '', page: 1, total: 0, sort: 'popular', only: 'all' },
+    nexus: { query: '', page: 1, total: 0, sort: 'popular', only: 'all' }
+  }
+};
+
+/** Switches the market between the Forge page, the Nexus page and the settings page. */
+function switchMarketPage(key, silent) {
+  if (!['forge', 'nexus', 'settings'].includes(key)) key = 'forge';
+  modMarketState.tab = key;
+  $$('#mods-market-subtabs .tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.msource === key));
+  ['forge', 'nexus', 'settings'].forEach((item) => {
+    const panel = $(`#mods-market-page-${item}`);
+    if (panel) panel.hidden = item !== key;
+  });
+  if (key !== 'settings' && !silent) modMarketSearch(key);
+}
 let modMarketWasBusy = false;
 let modCatalogWasSyncing = false;
 let modMarketPollStarted = false;
@@ -2865,6 +2943,8 @@ async function refreshModMarketStatus() {
     `待更新 ${updates.length}`
   ];
   setText('#mods-market-state', parts.join(' · '));
+  setText('#mods-market-catalog-info',
+    `Forge：${status.catalog?.summary || '未同步'}；Nexus：${nexusCatalog?.summary || '未同步'}`);
   setText('#mods-market-keyhint',
     `Forge ${keyState(status.sources?.curseForge, status.sources?.curseForgeBuiltIn)} · ` +
     `Nexus ${keyState(status.sources?.nexus, status.sources?.nexusBuiltIn)}${status.sources?.nexus ? '' : '（仅浏览）'} · ` +
@@ -2887,7 +2967,10 @@ async function refreshModMarketStatus() {
   if (modCatalogWasSyncing && !catalogSyncing &&
       ((status.catalog?.count || 0) > 0 || (nexusCatalog?.count || 0) > 0)) {
     setTimeout(() => {
-      if ($('#mods-market-results')) modMarketSearch(null, modMarketState.page, true);
+      const active = modMarketState.tab;
+      if (active !== 'settings' && $(`#mods-market-${active}-results`)) {
+        modMarketSearch(active, null, modMarketState.pages[active].page, true);
+      }
     }, 400);
   }
   modCatalogWasSyncing = catalogSyncing;
@@ -2895,7 +2978,10 @@ async function refreshModMarketStatus() {
   if (modMarketWasBusy && !status.busy) {
     setTimeout(() => {
       if ($('#mods-grid')) loadMods();
-      if ($('#mods-market-results')) modMarketSearch(null, modMarketState.page, true);
+      const active = modMarketState.tab;
+      if (active !== 'settings' && $(`#mods-market-${active}-results`)) {
+        modMarketSearch(active, null, modMarketState.pages[active].page, true);
+      }
     }, 600);
   }
   modMarketWasBusy = status.busy;
@@ -2907,19 +2993,20 @@ function setRestartBanner(pending) {
   if (banner) banner.hidden = !pending;
 }
 
-/** Search the market and render one page of compact cards. */
-async function modMarketSearch(button, page, silent) {
-  const query = ($('#mods-market-query')?.value || '').trim();
-  const source = $('#mods-market-source')?.value || '';
-  const sort = $('#mods-market-sort')?.value || 'popular';
-  const only = $('#mods-market-only')?.value || 'all';
-  const grid = $('#mods-market-results');
+/** Search one market page (forge/nexus) and render its compact cards. */
+async function modMarketSearch(key, button, page, silent) {
+  if (!['forge', 'nexus'].includes(key)) key = modMarketState.tab === 'nexus' ? 'nexus' : 'forge';
+  const state = modMarketState.pages[key];
+  const prefix = `#mods-market-${key}`;
+  const query = ($(`${prefix}-query`)?.value || '').trim();
+  const sort = $(`${prefix}-sort`)?.value || 'popular';
+  const only = $(`${prefix}-only`)?.value || 'all';
+  const grid = $(`${prefix}-results`);
   const nextPage = Math.max(1, Number(page) || 1);
 
-  modMarketState.query = query;
-  modMarketState.source = source;
-  modMarketState.sort = sort;
-  modMarketState.only = only;
+  state.query = query;
+  state.sort = sort;
+  state.only = only;
 
   if (!silent && grid) {
     grid.innerHTML = '<div class="card"><div class="loading-block"><div class="spinner"></div></div></div>';
@@ -2927,16 +3014,17 @@ async function modMarketSearch(button, page, silent) {
 
   setBusy(button, true);
   try {
+    const source = key === 'nexus' ? 'Nexus' : 'CurseForge';
     const url = `/api/mods/market/search?q=${encodeURIComponent(query)}&source=${encodeURIComponent(source)}` +
       `&page=${nextPage}&pageSize=${modMarketState.pageSize}` +
       `&sort=${encodeURIComponent(sort)}&only=${encodeURIComponent(only)}`;
     const data = await api(url);
-    modMarketState.page = Number(data.page) || nextPage;
-    modMarketState.total = Number(data.total) || 0;
-    setText('#mods-market-errors', (data.errors || []).join(' · '));
+    state.page = Number(data.page) || nextPage;
+    state.total = Number(data.total) || 0;
+    setText(`${prefix}-errors`, (data.errors || []).join(' · '));
     setRestartBanner(data.restartPending);
-    renderMarketResults(data.results || []);
-    renderMarketPager();
+    renderMarketResults(key, data.results || []);
+    renderMarketPager(key);
     if (page && grid) grid.scrollIntoView({ block: 'start', behavior: 'smooth' });
   } catch (error) {
     toast(error.message, 'error');
@@ -2945,9 +3033,9 @@ async function modMarketSearch(button, page, silent) {
   }
 }
 
-/** Renders the compact market rows (thumbnail + info + actions). */
-function renderMarketResults(results) {
-  const grid = $('#mods-market-results');
+/** Renders one market page's compact rows (thumbnail + info + actions). */
+function renderMarketResults(key, results) {
+  const grid = $(`#mods-market-${key}-results`);
   if (!grid) return;
 
   if (!results.length) {
@@ -2991,25 +3079,27 @@ function renderMarketResults(results) {
   }).join('');
 }
 
-/** Updates the pager under the market list. */
-function renderMarketPager() {
-  const pager = $('#mods-market-pager');
-  const info = $('#mods-market-pageinfo');
-  const prev = $('#mods-market-prev');
-  const next = $('#mods-market-next');
+/** Updates one market page's pager. */
+function renderMarketPager(key) {
+  const state = modMarketState.pages[key];
+  const prefix = `#mods-market-${key}`;
+  const pager = $(`${prefix}-pager`);
+  const info = $(`${prefix}-pageinfo`);
+  const prev = $(`${prefix}-prev`);
+  const next = $(`${prefix}-next`);
   if (!pager) return;
 
-  const totalPages = Math.max(1, Math.ceil(modMarketState.total / modMarketState.pageSize));
-  pager.hidden = modMarketState.total === 0;
-  if (info) info.textContent = `第 ${modMarketState.page} / ${totalPages} 页 · 共 ${modMarketState.total} 个 mod`;
-  if (prev) prev.disabled = modMarketState.page <= 1;
-  if (next) next.disabled = modMarketState.page >= totalPages;
+  const totalPages = Math.max(1, Math.ceil(state.total / modMarketState.pageSize));
+  pager.hidden = state.total === 0;
+  if (info) info.textContent = `第 ${state.page} / ${totalPages} 页 · 共 ${state.total} 个 mod`;
+  if (prev) prev.disabled = state.page <= 1;
+  if (next) next.disabled = state.page >= totalPages;
 }
 
 /** Download and install one market mod; a restart is required afterwards. */
 async function modMarketInstall(source, modId, button, name) {
   if (source === 'Nexus' && !modMarketState.nexusConfigured) {
-    toast('Nexus 安装需要 API Key：先在「API Key 设置」里填写（免费 Key 可读元数据，直链下载需 Premium）。', 'error', 7000);
+    toast('Nexus 安装需要 API Key：先在「市场设置」里填写（免费 Key 可读元数据，直链下载需 Premium）。', 'error', 7000);
     return;
   }
 
@@ -4629,10 +4719,10 @@ async function runExtensionAction(panel, action, payload) {
 
 /* ------------------------------------------------------------------ wiki */
 const WIKI_PAGES = [
-  { key: 'index', label: '概览' },
-  { key: 'commands', label: '命令' },
-  { key: 'permissions', label: '权限' },
-  { key: 'plugins', label: '插件 API' }
+  { key: 'index', label: '概览', desc: '快速上手、权限层级与常用命令' },
+  { key: 'commands', label: '命令参考', desc: '32 条命令的用法、别名与权限' },
+  { key: 'permissions', label: '权限模型', desc: 'Player / Operator / Console 三层权限' },
+  { key: 'plugins', label: '插件 API', desc: '生命周期、事件、命令与示例' }
 ];
 let wikiPage = 'index';
 
@@ -4641,30 +4731,95 @@ function wikiFrameUrl(page) {
   return `/wiki/${page}.html?embed=1&theme=${theme}`;
 }
 
+function wikiPageInfo(page) {
+  return WIKI_PAGES.find((item) => item.key === page) || WIKI_PAGES[0];
+}
+
+function setWikiPage(page) {
+  const info = wikiPageInfo(page);
+  wikiPage = info.key;
+  $$('#wiki-nav [data-wiki]').forEach((btn) => btn.classList.toggle('active', btn.dataset.wiki === info.key));
+  setText('#wiki-page-title', info.label);
+  setText('#wiki-page-desc', info.desc);
+  const standalone = $('#wiki-open-standalone');
+  if (standalone) standalone.href = `/wiki/${info.key}.html`;
+  const frame = $('#wiki-frame');
+  if (frame) frame.src = wikiFrameUrl(info.key);
+}
+
+function buildWikiToc() {
+  const frame = $('#wiki-frame');
+  const list = $('#wiki-toc');
+  if (!frame || !list) return;
+  list.innerHTML = '';
+  let doc;
+  try { doc = frame.contentDocument; } catch { doc = null; }
+  if (!doc) {
+    list.innerHTML = '<div class="hint">无法读取目录</div>';
+    return;
+  }
+  const headings = [...doc.querySelectorAll('main h2, main h3')];
+  if (!headings.length) {
+    list.innerHTML = '<div class="hint">本页没有分节标题</div>';
+    return;
+  }
+  headings.forEach((heading, index) => {
+    if (!heading.id) heading.id = `wiki-section-${index}`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `wiki-toc-item${heading.tagName === 'H3' ? ' level-3' : ''}`;
+    btn.textContent = heading.textContent.trim();
+    btn.addEventListener('click', () => heading.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    list.appendChild(btn);
+  });
+}
+
 /** Built-in offline wiki rendered in the WebUI's own shell. */
 function viewWiki(root) {
+  const info = wikiPageInfo(wikiPage);
   root.innerHTML = `
-    <div class="card wiki-card">
-      <div class="wiki-head">
-        <div class="card-head" style="margin-bottom:10px">
-          <span class="card-title">Wiki</span>
-          <span class="card-sub">命令、权限与插件 API 参考 · 内置文档</span>
+    <div class="wiki-layout">
+      <aside class="card wiki-nav">
+        <div class="wiki-nav-head">
+          <span class="card-title">ValleyRain Wiki</span>
+          <span class="card-sub">命令、权限与插件 API</span>
         </div>
-        <div class="tabs wiki-tabs" id="wiki-tabs">
-          ${WIKI_PAGES.map((page) => `<button class="tab${page.key === wikiPage ? ' active' : ''}" data-wiki="${page.key}">${page.label}</button>`).join('')}
+        <nav class="wiki-nav-list" id="wiki-nav">
+          ${WIKI_PAGES.map((page) => `<button class="wiki-nav-item${page.key === info.key ? ' active' : ''}" data-wiki="${page.key}"><b>${page.label}</b><span>${page.desc}</span></button>`).join('')}
+        </nav>
+        <div class="wiki-nav-foot">
+          <a class="btn sm ghost" id="wiki-open-standalone" href="/wiki/${info.key}.html" target="_blank" rel="noreferrer">独立页面</a>
         </div>
-      </div>
-      <iframe id="wiki-frame" class="wiki-frame" title="ValleyRain Wiki" src="${wikiFrameUrl(wikiPage)}"></iframe>
+      </aside>
+
+      <section class="card wiki-main">
+        <div class="wiki-main-head">
+          <div>
+            <h3 id="wiki-page-title">${info.label}</h3>
+            <p id="wiki-page-desc">${info.desc}</p>
+          </div>
+          <button class="btn sm ghost" id="wiki-reload">刷新</button>
+        </div>
+        <iframe id="wiki-frame" class="wiki-frame" title="ValleyRain Wiki" src="${wikiFrameUrl(info.key)}"></iframe>
+      </section>
+
+      <aside class="card wiki-toc">
+        <div class="wiki-toc-head">本页目录</div>
+        <nav class="wiki-toc-list" id="wiki-toc"></nav>
+      </aside>
     </div>`;
 
-  $('#wiki-tabs').addEventListener('click', (event) => {
+  $('#wiki-nav').addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-wiki]');
     if (!btn) return;
-    wikiPage = btn.dataset.wiki;
-    $$('#wiki-tabs .tab').forEach((tab) => tab.classList.toggle('active', tab === btn));
+    setWikiPage(btn.dataset.wiki);
+  });
+  $('#wiki-frame').addEventListener('load', buildWikiToc);
+  $('#wiki-reload').addEventListener('click', () => {
     const frame = $('#wiki-frame');
     if (frame) frame.src = wikiFrameUrl(wikiPage);
   });
+  buildWikiToc();
 }
 
 /* ------------------------------------------------------------------ views + boot */
@@ -4713,10 +4868,10 @@ async function bootstrap() {
   });
 
   window.addEventListener('message', (event) => {
-    const page = event.data?.type === 'vr-wiki-navigate' ? String(event.data.page || '') : '';
-    if (!page || !WIKI_PAGES.some((item) => item.key === page)) return;
-    const tab = document.querySelector(`#wiki-tabs button[data-wiki="${page}"]`);
-    if (tab) tab.click();
+    if (event.data?.type !== 'vr-wiki-navigate') return;
+    const page = String(event.data.page || '');
+    if (!WIKI_PAGES.some((item) => item.key === page)) return;
+    if ($('#wiki-nav')) setWikiPage(page);
   });
 
   $('#login-form')?.addEventListener('submit', async (event) => {

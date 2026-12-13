@@ -4,14 +4,14 @@
 
 @font-face {
   font-family: Geist;
-  src: url('/assets/fonts/Geist-latin-wght.woff2') format('woff2');
+  src: url('fonts/Geist-latin-wght.woff2') format('woff2');
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
 }
 @font-face {
   font-family: 'Geist Mono';
-  src: url('/assets/fonts/GeistMono-latin-wght.woff2') format('woff2');
+  src: url('fonts/GeistMono-latin-wght.woff2') format('woff2');
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
@@ -62,10 +62,21 @@
   --console: #1d4ed8;
 }
 
+html[data-theme="dark"],
+:root[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="light"],
+:root[data-theme="light"] { color-scheme: light; }
+
 body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
+}
+
+select,
+option {
+  background-color: var(--surface);
+  color: var(--text);
 }
 
 a { color: var(--text); }
