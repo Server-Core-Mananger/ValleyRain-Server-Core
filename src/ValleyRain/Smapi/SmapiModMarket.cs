@@ -921,6 +921,27 @@ namespace ValleyRain.Smapi
                     SetStage($"安装 {manifest.Name}", 85);
                     string targetFolder = ResolveTargetFolder(manifest, Path.GetFileName(modRoot));
                     string targetPath = Path.Combine(ModsRoot, targetFolder);
+
+                    // Reinstalling/updating a mod must not reset the operator's settings: keep the
+                    // existing config.json (e.g. Tractor Mod's CanSummonWithoutGarage, required on a
+                    // dedicated server) and put it back into the freshly extracted folder.
+                    byte[]? preservedConfig = null;
+                    if (Directory.Exists(targetPath))
+                    {
+                        string existingConfig = Path.Combine(targetPath, "config.json");
+                        if (File.Exists(existingConfig))
+                        {
+                            try
+                            {
+                                preservedConfig = File.ReadAllBytes(existingConfig);
+                            }
+                            catch (Exception ex)
+                            {
+                                Log.Warn(Category, $"读取 {targetFolder}/config.json 失败，将按新版本默认配置安装：{ex.Message}");
+                            }
+                        }
+                    }
+
                     if (Directory.Exists(targetPath))
                         MoveToTrash(targetPath);
                     if (Directory.Exists(targetPath))
@@ -931,6 +952,21 @@ namespace ValleyRain.Smapi
 
                     Directory.CreateDirectory(ModsRoot);
                     Directory.Move(modRoot, targetPath);
+
+                    bool configRestored = false;
+                    if (preservedConfig != null)
+                    {
+                        try
+                        {
+                            File.WriteAllBytes(Path.Combine(targetPath, "config.json"), preservedConfig);
+                            configRestored = true;
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Warn(Category, $"恢复 {targetFolder}/config.json 失败：{ex.Message}");
+                        }
+                    }
+
                     WriteInstallInfo(targetPath, normalized, modId, file.FileId, latestVersion);
 
                     SmapiModManager.InvalidateSnapshot();
@@ -939,6 +975,8 @@ namespace ValleyRain.Smapi
                     string versionLabel = string.IsNullOrWhiteSpace(latestVersion) ? "" : $" v{latestVersion}";
                     string identity = string.IsNullOrWhiteSpace(modId) ? normalized : $"{normalized}:{modId}";
                     summary.Append($"已安装 {manifest.Name}（{identity}{versionLabel}）到 mods/{targetFolder}，重启后生效。");
+                    if (configRestored)
+                        summary.Append(" 已保留原有 config.json。");
                     if (dependencies.Count > 0)
                         summary.Append(" 依赖：" + string.Join("、", dependencies) + "。");
                     return summary.ToString();

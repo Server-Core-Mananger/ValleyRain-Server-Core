@@ -2225,6 +2225,13 @@ function viewMods(root) {
           <div class="hint" style="margin-top:8px">NXM：在 N 网文件页点「Mod Manager Download」复制链接；NXM 只解决免费账号的下载授权，仍需在「市场设置」填写免费 Nexus API Key。<br>签名直链：在 N 网文件页右键「Download」→「复制链接地址」，免 API Key，只支持 .zip，链接会过期。</div>
         </div>
 
+        <div class="hint" id="mods-market-server-hint" style="margin-top:10px">
+          服务端 mod 提示：专用服只跑服务端逻辑，需要「主机侧配置」或「已购买物品」的 mod，要先把
+          <code>mods/&lt;mod 目录&gt;/config.json</code> 改好再重启。例如 Tractor Mod 需要
+          <code>"CanSummonWithoutGarage": true</code>（可直接复制客户端的同名配置文件），否则服务端不会创建拖拉机。
+          市场安装/更新时会自动保留已有的 <code>config.json</code>。
+        </div>
+
         <div class="tabs market-subtabs" id="mods-market-subtabs">
           <button class="tab active" data-msource="forge">Forge</button>
           <button class="tab" data-msource="nexus">Nexus</button>
