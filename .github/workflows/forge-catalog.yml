@@ -36,6 +36,18 @@ jobs:
             git rm -rf . >/dev/null 2>&1 || true
           fi
 
+      - name: Prepare keyless scraper
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+        run: |
+          if [ -z "$CURSEFORGE_API_KEY" ]; then
+            echo "未配置 API Key，安装 Playwright 用于免 Key 抓取。"
+            npm i --no-save playwright@1.49.0
+            npx playwright install --with-deps chromium
+          else
+            echo "已配置 CURSEFORGE_API_KEY，使用官方 API。"
+          fi
+
       - name: Generate catalog.json
         env:
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
