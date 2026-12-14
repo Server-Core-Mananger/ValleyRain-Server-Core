@@ -2549,6 +2549,7 @@ function renderModsList() {
       ? `<button class="btn sm primary" data-mod-action="market-update" data-mod-id="${esc(mod.folder)}">更新到 v${esc(mod.latestVersion)}</button>`
       : '';
     const removeButton = `<button class="btn sm danger" data-mod-action="remove" data-mod-id="${esc(mod.id)}">删除</button>`;
+    const configButton = `<button class="btn sm ghost" data-mod-action="config" data-mod-id="${esc(mod.folder)}">配置</button>`;
     const checked = modsSelection.has(mod.id) ? ' checked' : '';
     const dependencies = (mod.dependencies || []).map((dep) => {
       const mark = dep.satisfied ? '✓' : '✗';
@@ -2579,7 +2580,7 @@ function renderModsList() {
       ${commands}
       <div class="plugin-perms" style="flex-wrap:wrap;gap:4px">${dependencies}</div>
       <div class="plugin-path">${esc(mod.directoryPath)}</div>
-      <div class="plugin-actions">${updateButton}${toggle}${removeButton}</div>
+      <div class="plugin-actions">${updateButton}${configButton}${toggle}${removeButton}</div>
     </div>`;
   }).join('');
 
@@ -2763,8 +2764,49 @@ async function restartServerNow(button) {
 }
 
 /** Enables or disables one mod through the console command bridge (restart required). */
+/** Edits one SMAPI mod's config.json on the server; changes take effect after a restart. */
+async function editModConfig(folder, button) {
+  let data;
+  try {
+    data = await api(`/api/mods/config?folder=${encodeURIComponent(folder)}`);
+  } catch (error) {
+    toast(error.message, 'error');
+    return;
+  }
+  if (!data.ok) {
+    toast(data.error || '读取配置失败', 'error');
+    return;
+  }
+
+  const body = `<div class="stack">
+    <div class="hint">编辑 <code>${esc(data.path || '')}</code>${data.exists ? '' : '（文件不存在，保存后会创建）'}</div>
+    <textarea class="input" id="mod-config-text" spellcheck="false" style="height:320px;font-family:var(--f-mono);font-size:12.5px">${esc(data.json || '')}</textarea>
+    <div class="hint">需填写合法 JSON；保存后需重启服务端才会生效。</div>
+  </div>`;
+
+  const promise = dialog({ title: `mod 配置：${data.name}`, body, confirm: '保存' });
+  const area = $('#mod-config-text');
+  if (!(await promise)) return;
+
+  const json = area ? area.value : '';
+  setBusy(button, true);
+  try {
+    const result = await api('/api/mods/config', { method: 'POST', body: { folder, json }, timeout: 30000 });
+    toast(result.message || (result.ok ? '配置已保存' : '保存失败'), result.ok ? 'success' : 'error', 6000);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
+  }
+}
+
 async function modAction(action, id, button) {
   if (!id) return;
+
+  if (action === 'config') {
+    await editModConfig(id, button);
+    return;
+  }
 
   if (action === 'market-update') {
     await modMarketUpdate(id, button);
