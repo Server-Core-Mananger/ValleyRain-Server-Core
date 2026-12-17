@@ -1,0 +1,43 @@
+name: Validate Plugin Market
+
+# 插件市场数据校验：所有插件投稿 PR 与主分支推送都会运行。
+# 不依赖任何第三方付费服务或额外 Action，仅使用 Node.js 官方内置模块。
+on:
+  pull_request:
+    paths:
+      - 'market/plugins/**'
+      - 'market/schema/**'
+      - 'market/scripts/**'
+      - 'market/site/**'
+      - 'market/CONTRIBUTING.md'
+      - '.github/workflows/market-validate.yml'
+      - '.github/PULL_REQUEST_TEMPLATE/market-plugin.md'
+  push:
+    branches: [ "main", "master" ]
+    paths:
+      - 'market/**'
+      - '.github/workflows/market-validate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: 校验插件条目与构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate market/plugins/*.json
+        run: node market/scripts/build.mjs --check
+
+      - name: Smoke build static site
+        run: node market/scripts/build.mjs --out "${{ runner.temp }}/market-site"

@@ -221,6 +221,13 @@ namespace ValleyRain
                     HandleModsList(context);
                     return;
 
+                case "/api/mods/config":
+                    if (IsPost(context.Request))
+                        HandleModConfigSet(context);
+                    else
+                        HandleModConfigGet(context);
+                    return;
+
                 case "/api/mods/market/status":
                     HandleModMarketStatus(context);
                     return;
@@ -1867,6 +1874,105 @@ namespace ValleyRain
         }
 
         // ------------------------------------------------------------------ plugins
+
+        /// <summary>Find an installed SMAPI mod by its folder name under <c>mods/</c>.</summary>
+        private static SmapiModInfo? FindSmapiModByFolder(string folder)
+        {
+            folder = (folder ?? "").Trim();
+            if (folder.Length == 0)
+                return null;
+
+            return SmapiModManager.Snapshot().FirstOrDefault(mod =>
+                string.Equals(mod.Folder, folder, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Read one SMAPI mod's <c>config.json</c> for the WebUI editor.</summary>
+        private static void HandleModConfigGet(HttpListenerContext context)
+        {
+            string folder = context.Request.QueryString["folder"] ?? "";
+            SmapiModInfo? mod = FindSmapiModByFolder(folder);
+            if (mod == null)
+            {
+                WriteJson(context.Response, 404, new { ok = false, error = "找不到 mod" });
+                return;
+            }
+
+            string path = Path.Combine(mod.DirectoryPath, "config.json");
+            bool exists = File.Exists(path);
+            string json = "";
+            try
+            {
+                if (exists)
+                    json = File.ReadAllText(path);
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = ex.Message });
+                return;
+            }
+
+            WriteJson(context.Response, 200, new
+            {
+                ok = true,
+                name = mod.Name,
+                folder = mod.Folder,
+                path,
+                exists,
+                json = exists ? json : "{\n  \n}"
+            });
+        }
+
+        /// <summary>Validate and save one SMAPI mod's <c>config.json</c>; takes effect after a restart.</summary>
+        private static void HandleModConfigSet(HttpListenerContext context)
+        {
+            JsonElement body = ReadJsonBody(context.Request);
+            string folder = GetString(body, "folder");
+            string json = GetString(body, "json");
+            SmapiModInfo? mod = FindSmapiModByFolder(folder);
+            if (mod == null)
+            {
+                WriteJson(context.Response, 404, new { ok = false, error = "找不到 mod" });
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = "配置内容不能为空" });
+                return;
+            }
+
+            try
+            {
+                using JsonDocument document = JsonDocument.Parse(json);
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = $"JSON 格式错误：{ex.Message}" });
+                return;
+            }
+
+            try
+            {
+                string path = Path.Combine(mod.DirectoryPath, "config.json");
+                string temp = path + ".tmp";
+                File.WriteAllText(temp, json);
+                if (File.Exists(path))
+                    File.Replace(temp, path, null, ignoreMetadataErrors: true);
+                else
+                    File.Move(temp, path);
+
+                SmapiModMarket.MarkRestartPending();
+                WriteJson(context.Response, 200, new
+                {
+                    ok = true,
+                    message = "配置已保存，重启服务端后生效"
+                });
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context.Response, 200, new { ok = false, error = ex.Message });
+            }
+        }
 
         /// <summary>SMAPI mod list, dependency edges and host counters for the WebUI mods page.</summary>
         private static void HandleModsList(HttpListenerContext context)

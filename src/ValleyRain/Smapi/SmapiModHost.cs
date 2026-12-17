@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using StardewModdingAPI;
 using StardewModdingAPI.Enums;
 using StardewModdingAPI.Framework;
@@ -242,6 +244,9 @@ namespace ValleyRain.Smapi
                 Log.Info(Category, "内容管线已禁用（Smapi.ContentPipeline=false），AssetRequested 不会触发。");
             }
 
+            // Server-only defaults must be written before Entry reads each mod's config.json.
+            ApplyServerModDefaults(_modsPath);
+
             InitializeMods();
 
             if (pipelineInstalled)
@@ -289,6 +294,79 @@ namespace ValleyRain.Smapi
             Log.Info(Category, loaded == 0
                 ? "没有可用的 SMAPI mod；服务器协议未改变，原版客户端可直接加入。"
                 : $"已启动 {loaded} 个 SMAPI mod；服务器协议未改变，原版客户端仍可直接加入。");
+        }
+
+        /// <summary>
+        /// Apply settings a mod needs to work on a dedicated server, before its Entry reads config.json.
+        /// Tractor Mod only creates a tractor on demand when <c>CanSummonWithoutGarage</c> is true; its
+        /// default (false) assumes the player bought one in single-player, so remote summoning silently
+        /// fails on a headless host.
+        /// </summary>
+        private static void ApplyServerModDefaults(string modsPath)
+        {
+            try
+            {
+                foreach (string dir in Directory.GetDirectories(modsPath))
+                {
+                    string manifestPath = Path.Combine(dir, "manifest.json");
+                    if (!File.Exists(manifestPath))
+                        continue;
+
+                    string manifest;
+                    try
+                    {
+                        manifest = File.ReadAllText(manifestPath);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    if (manifest.IndexOf("\"Pathoschild.TractorMod\"", StringComparison.OrdinalIgnoreCase) < 0)
+                        continue;
+
+                    string configPath = Path.Combine(dir, "config.json");
+                    if (!File.Exists(configPath))
+                    {
+                        File.WriteAllText(configPath, "{\n  \"CanSummonWithoutGarage\": true\n}");
+                        Log.Info(Category, $"已为 Tractor Mod 生成服务端配置（CanSummonWithoutGarage=true）：{configPath}");
+                        continue;
+                    }
+
+                    string json = File.ReadAllText(configPath);
+                    JsonNode? node;
+                    try
+                    {
+                        node = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
+                        {
+                            CommentHandling = JsonCommentHandling.Skip,
+                            AllowTrailingCommas = true
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Warn(Category, $"Tractor Mod 的 config.json 无法解析，跳过自动配置：{ex.Message}");
+                        continue;
+                    }
+
+                    if (node is not JsonObject obj)
+                        continue;
+
+                    if (obj["CanSummonWithoutGarage"] is JsonValue existing &&
+                        existing.TryGetValue<bool>(out bool alreadyEnabled) && alreadyEnabled)
+                    {
+                        continue;
+                    }
+
+                    obj["CanSummonWithoutGarage"] = true;
+                    File.WriteAllText(configPath, obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                    Log.Info(Category, "已把 Tractor Mod 的 CanSummonWithoutGarage 设为 true（专用服没有已购拖拉机，必须允许现场创建）。");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(Category, $"应用服务端 mod 默认配置失败：{ex.Message}");
+            }
         }
 
         /// <summary>
