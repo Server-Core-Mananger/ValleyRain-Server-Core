@@ -1,0 +1,25 @@
+{
+  "$schema": "../schema/plugin-entry.schema.json",
+  "id": "service-provider-plugin",
+  "name": "ServiceProviderPlugin",
+  "title": "跨插件服务提供者示例",
+  "version": "1.0.0",
+  "author": "ValleyRain",
+  "description": "跨插件类型化服务示例：实现 plugins/.shared 中的 IGreetingService 契约并注册，可与 ServiceConsumerPlugin 配合演示。",
+  "category": "developer",
+  "tags": ["服务", "契约", "扩展开发", "示例"],
+  "highlights": [
+    "实现并注册类型化跨插件服务",
+    "与 ServiceConsumerPlugin 组成最小示例",
+    "适合作为多插件协作项目的模板"
+  ],
+  "apiVersion": 6,
+  "minimumServerVersion": "0.9.0",
+  "permissions": ["chat"],
+  "dependencies": [],
+  "license": "Apache-2.0",
+  "fileName": "ServiceProviderPlugin.vsp",
+  "sourceUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/tree/main/samples/ServiceProviderPlugin",
+  "createdAt": "2026-12-17",
+  "updatedAt": "2026-12-17"
+}

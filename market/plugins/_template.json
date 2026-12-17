@@ -1,0 +1,28 @@
+{
+  "$schema": "../schema/plugin-entry.schema.json",
+  "id": "your-plugin-id",
+  "name": "YourPluginName",
+  "title": "你的插件标题",
+  "version": "1.0.0",
+  "author": "你的名字",
+  "description": "用一两句话说明插件做什么、适用场景以及主要功能。",
+  "category": "utility",
+  "tags": ["标签一", "标签二"],
+  "highlights": [
+    "功能亮点一",
+    "功能亮点二"
+  ],
+  "apiVersion": 6,
+  "minimumServerVersion": "0.9.0",
+  "permissions": ["chat"],
+  "dependencies": [],
+  "license": "Apache-2.0",
+  "featured": false,
+  "downloadUrl": "https://github.com/你的用户名/你的仓库/releases/download/v1.0.0/YourPluginName.vsp",
+  "fileName": "YourPluginName.vsp",
+  "sha256": "在这里填 64 位十六进制的插件包 SHA-256，可由 tools/pack-plugin.ps1 输出",
+  "sourceUrl": "https://github.com/你的用户名/你的仓库",
+  "homepage": "",
+  "createdAt": "2026-12-17",
+  "updatedAt": "2026-12-17"
+}
