@@ -4,9 +4,13 @@ window.VALLEY_MARKET = {
   repoName: "ValleyRain-Server-Core",
   branch: "main",
 
+  // 插件投稿专用分支：外部作者只能向该分支提交插件 PR，维护者审核后再合并到 main
+  submissionsBranch: "plugin-submissions",
+
   // 页面上「提交插件」「贡献指南」「Discussions」等链接
+  // 投稿步骤见 CONTRIBUTING.md：Fork → 基于 plugin-submissions 建分支 → PR 目标选 plugin-submissions
   submitPrUrl:
-    "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/compare/main...?template=market-plugin.md&expand=1",
+    "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/compare?expand=1&template=market-plugin.md",
   guideUrl:
     "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/blob/main/docs/plugin-market-guide.md",
   contributingUrl:
