@@ -259,26 +259,24 @@ node market/scripts/serve.mjs --port 8080
 
 ### 步骤 4：配置 Giscus 评论（基于 GitHub Discussions）
 
-`market/site/config.js` 中已经预留了 Giscus 配置。未填写 `repoId` / `categoryId` 时，详情页会显示“评论区尚未启用”的配置提示，不会报错。启用步骤如下：
+本仓库已经开启 Discussions，并在 `market/site/config.js` 中填好了仓库节点 ID 与默认 `General` 分类：
 
-1. 打开仓库 **Settings → General → Features**，勾选 **Discussions**。
-2. 进入仓库 **Discussions**，点击右侧分类编辑按钮，新建一个分类：
-   - 名称：`Plugin Comments`（也可以自定义，但需与 `config.js` 的 `giscus.category` 一致）
-   - 类型：建议选 `Open` 或 `Announcements`（如果允许访客创建讨论）；只要 Giscus 能按 term 创建讨论即可。
-3. 打开 <https://github.com/apps/giscus>，点击 **Install**，选择仓库 `Server-Core-Mananger/ValleyRain-Server-Core` 并授权。Giscus 只读取公开仓库的 Discussions，完全免费开源。
-4. 打开 <https://giscus.app>，在配置表单中填写：
-   - Repository：`Server-Core-Mananger/ValleyRain-Server-Core`
-   - Page ↔ Discussions Mapping：选择 **Specific term**（页面会自动用 `plugin:<plugin-id>` 作为 `data-term`，每个插件拥有独立讨论串）
-   - Discussion Category：`Plugin Comments`
-   - 其他项保持默认即可（Reactions 开启后，读者可以在评论中给插件点表情回应）。
-5. 复制页面生成的 `data-repo-id` 与 `data-category-id`，填入 `market/site/config.js`：
+- `repoId`：`R_kgDOWH9ZOg`
+- `category`：`General`
+- `categoryId`：`DIC_kwDOWH9ZOs4DNtyD`
+
+只剩一步需要仓库管理员在网页上授权：
+
+1. 打开 <https://github.com/apps/giscus>，点击 **Install**，选择仓库 `Server-Core-Mananger/ValleyRain-Server-Core` 并授权。Giscus 只读取公开仓库的 Discussions，完全免费开源。
+2. 若你希望使用独立分类（例如 `Plugin Comments`），可以进入仓库 **Discussions**，在分类编辑菜单中手动新建一个 `Open` 类型分类，然后打开 <https://giscus.app> 获取新的 `categoryId`，替换 `market/site/config.js` 中的 `giscus.category` 与 `giscus.categoryId`。不使用自定义分类也完全没问题，默认 `General` 即可直接创建讨论串。
+3. Giscus 配置示例（已生效）：
 
 ```js
 giscus: {
   repo: "Server-Core-Mananger/ValleyRain-Server-Core",
-  repoId: "粘贴 data-repo-id（形如 R_kgDO...）",
-  category: "Plugin Comments",
-  categoryId: "粘贴 data-category-id（形如 DIC_kwDO...）",
+  repoId: "R_kgDOWH9ZOg",
+  category: "General",
+  categoryId: "DIC_kwDOWH9ZOs4DNtyD",
   mapping: "specific",
   reactionsEnabled: "1",
   inputPosition: "top",
@@ -286,9 +284,10 @@ giscus: {
 }
 ```
 
-6. 运行 `node market/scripts/build.mjs --check` 后提交到 `main`，等待 Pages 自动重新部署。
-7. 打开任意插件详情页，确认评论区加载了 Giscus iframe；首次评论会由 Giscus 在 Discussions 中创建对应讨论串 `plugin:<plugin-id>`。
-8. 如仓库不是公开仓库，Giscus 无法读取 Discussions；请将仓库保持为 Public（公开仓库的 Pages、Actions、Discussions、Releases 均免费）。
+4. 页面使用 `data-mapping="specific"` 与 `data-term="plugin:<plugin-id>"`，每个插件拥有独立讨论串；`reactionsEnabled` 开启后读者可在评论中使用 GitHub 表情回应。
+5. 提交/合并到 `main` 后等待 Pages 自动重新部署，打开任意插件详情页确认评论区加载了 Giscus iframe；首次评论会由 Giscus 在 Discussions 中创建对应讨论串 `plugin:<plugin-id>`。
+6. 如仓库不是公开仓库，Giscus 无法读取 Discussions；请将仓库保持为 Public（公开仓库的 Pages、Actions、Discussions、Releases 均免费）。
+7. 如果 `repoId` / `categoryId` 留空，页面会显示“评论区尚未启用”的配置提示而不会报错。
 
 ### 步骤 5：按你的仓库调整 `market/site/config.js`
 
@@ -432,7 +431,7 @@ giscus: {
 - [ ] 仓库 Settings → Pages → Source 已设置为 **GitHub Actions**。
 - [ ] `Deploy Plugin Market (GitHub Pages)` 运行成功，页面地址可访问。
 - [ ] 页面能加载插件列表，搜索/分类/详情/安装指引/收藏点赞正常。
-- [ ] 已开启 Discussions、安装 Giscus App，并把 `repoId` / `categoryId` 填入 `market/site/config.js`。
+- [ ] Discussions 已开启、`repoId` / `categoryId` 已填入 `market/site/config.js`，并已安装授权 Giscus App。
 - [ ] 在某个插件详情页发表测试评论成功，Discussions 出现 `plugin:<id>` 讨论串。
 - [ ] 测试提交一个插件 PR，`Validate Plugin Market` 自动运行并按预期通过/失败。
 - [ ] 已按需设置分支保护要求校验通过；已创建 `plugin-report` 标签与举报 Issue 流程。
@@ -452,7 +451,7 @@ giscus: {
 
 **Q3：详情页评论区提示“尚未启用”？**
 - 这是未填写 `repoId` / `categoryId` 的正常降级状态；按第 4 节步骤 4 配置 Giscus 即可。
-- 如果已填写仍不显示：确认仓库为 Public、已开启 Discussions、Giscus App 已授权该仓库、分类名与 ID 匹配；浏览器扩展或隐私模式也可能拦截 `giscus.app` iframe。
+- 如果已填写仍不显示：确认仓库为 Public、已开启 Discussions、Giscus App 已安装并授权该仓库、分类名与 ID 匹配；浏览器扩展或隐私模式也可能拦截 `giscus.app` iframe。也可在仓库 Settings → Applications → Installed GitHub Apps 中确认 Giscus 的仓库访问权限。
 
 **Q4：插件包下载地址应该放哪里？**
 - 推荐作者在 GitHub Releases 上传 `.vsp`，使用资产的 HTTPS 直链；不要提交到仓库，避免仓库膨胀与 Pages 带宽消耗。

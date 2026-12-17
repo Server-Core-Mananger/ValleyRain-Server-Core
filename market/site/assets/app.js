@@ -609,7 +609,7 @@
       fallback.innerHTML = `
         <p><strong>评论区尚未启用。</strong>市场已经内置 Giscus 支持，维护者完成一次仓库配置后即可显示评论。</p>
         <ol>
-          <li>在 GitHub 仓库 <strong>Settings → Features</strong> 开启 Discussions，并创建分类 <code>${esc(giscus.category || "Plugin Comments")}</code>。</li>
+          <li>在 GitHub 仓库 <strong>Settings → Features</strong> 开启 Discussions（默认的 <code>${esc(giscus.category || "General")}</code> 分类即可直接使用）。</li>
           <li>安装并授权 <a href="https://github.com/apps/giscus" target="_blank" rel="noopener">Giscus App</a> 访问该仓库。</li>
           <li>打开 <a href="https://giscus.app" target="_blank" rel="noopener">giscus.app</a>，填写仓库名与分类，把生成的 <code>repoId</code> 和 <code>categoryId</code> 填入 <code>market/site/config.js</code> 的 <code>giscus</code> 段。</li>
         </ol>
@@ -625,7 +625,7 @@
     const attributes = {
       "data-repo": giscus.repo || `${CONFIG.repoOwner}/${CONFIG.repoName}`,
       "data-repo-id": giscus.repoId,
-      "data-category": giscus.category || "Plugin Comments",
+      "data-category": giscus.category || "General",
       "data-category-id": giscus.categoryId,
       "data-mapping": giscus.mapping || "specific",
       "data-term": `plugin:${plugin.id}`,

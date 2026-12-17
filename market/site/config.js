@@ -21,17 +21,16 @@ window.VALLEY_MARKET = {
 
   /*
    * Giscus 评论（基于 GitHub Discussions，完全免费）。
-   * 首次启用步骤：
-   *   1. 在仓库 Settings → Features 勾选 Discussions，并创建分类 "Plugin Comments"（Announcements 类型或 Open 类型均可）
-   *   2. 安装 https://github.com/apps/giscus 并授权本仓库
-   *   3. 打开 https://giscus.app ，填入仓库名与分类，复制生成的 repoId / categoryId 到下方
-   * 未填写 repoId/categoryId 时，详情页会显示配置提示而不会报错。
+   * 当前已填入仓库节点 ID 与默认的 "General" 分类 ID（Open 类型，可直接创建讨论）。
+   * 还需要仓库管理员在网页上完成一次授权：打开 https://github.com/apps/giscus 安装并授权本仓库。
+   * 可选：如果你更想使用独立分类（如 "Plugin Comments"），在 GitHub Discussions 页面手动新建后，
+   * 把分类名与分类 ID 替换到下面即可；未填写 repoId/categoryId 时页面会显示配置提示而不会报错。
    */
   giscus: {
     repo: "Server-Core-Mananger/ValleyRain-Server-Core",
-    repoId: "",
-    category: "Plugin Comments",
-    categoryId: "",
+    repoId: "R_kgDOWH9ZOg",
+    category: "General",
+    categoryId: "DIC_kwDOWH9ZOs4DNtyD",
     mapping: "specific",
     reactionsEnabled: "1",
     inputPosition: "top",
