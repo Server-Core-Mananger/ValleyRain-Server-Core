@@ -680,13 +680,7 @@
     if (!giscus.repoId || !giscus.categoryId) {
       fallback.hidden = false;
       fallback.innerHTML = `
-        <p><strong>评论区尚未启用。</strong>市场已经内置 Giscus 支持，维护者完成一次仓库配置后即可显示评论。</p>
-        <ol>
-          <li>在 GitHub 仓库 <strong>Settings → Features</strong> 开启 Discussions（默认的 <code>${esc(giscus.category || "General")}</code> 分类即可直接使用）。</li>
-          <li>安装并授权 <a href="https://github.com/apps/giscus" target="_blank" rel="noopener">Giscus App</a> 访问该仓库。</li>
-          <li>打开 <a href="https://giscus.app" target="_blank" rel="noopener">giscus.app</a>，填写仓库名与分类，把生成的 <code>repoId</code> 和 <code>categoryId</code> 填入 <code>market/site/config.js</code> 的 <code>giscus</code> 段。</li>
-        </ol>
-        <p>详细步骤见 <a href="${esc(CONFIG.guideUrl || "#submit")}" target="_blank" rel="noopener">插件市场实施指南</a>。配置完成后，每个插件会拥有独立的 Discussion 讨论串（term：<code>plugin:${esc(plugin.id)}</code>）。</p>`;
+        <p><strong>评论功能暂未开放。</strong>欢迎前往 <a href="${esc(CONFIG.discussionsUrl || "#")}" target="_blank" rel="noopener">GitHub Discussions</a> 参与插件讨论与反馈。</p>`;
       return;
     }
 
@@ -939,20 +933,16 @@
   }
 
   function showLoadError(error) {
+    console.error("[market] failed to load catalog", error);
     setConnection(false, "数据加载失败");
     if (!els.pluginGrid) return;
-    if (els.resultCount) els.resultCount.textContent = "插件数据加载失败";
+    if (els.resultCount) els.resultCount.textContent = "插件目录加载失败";
     if (els.emptyState) els.emptyState.hidden = true;
     els.pluginGrid.hidden = false;
     els.pluginGrid.innerHTML = `
       <div class="error-block">
-        <h3>无法加载插件数据</h3>
-        <p>${esc(error && error.message ? error.message : "未知错误")}</p>
-        <ul>
-          <li>如果直接双击打开 <code>index.html</code>，浏览器会阻止读取本地 JSON；请运行 <code>node market/scripts/serve.mjs</code> 或 <code>python -m http.server</code> 后访问。</li>
-          <li>如果刚修改了 <code>market/plugins/</code>，请先运行 <code>node market/scripts/build.mjs</code> 生成 <code>data/index.json</code>。</li>
-          <li>如果已部署到 GitHub Pages，请确认 <code>market-pages</code> 工作流执行成功且 Pages Source 设置为 GitHub Actions。</li>
-        </ul>
+        <h3>无法加载插件目录</h3>
+        <p>请检查网络连接后刷新页面重试；如果问题持续存在，欢迎通过 GitHub Issues 反馈。</p>
       </div>`;
   }
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>谷雨插件市场 · ValleyRain Plugin Market</title>
-  <meta name="description" content="ValleyRain（谷雨端）插件市场：免费、开源、纯静态的插件目录，支持分类筛选、搜索、详情查看、下载安装指引、收藏点赞与 GitHub Discussions 评论。" />
+  <meta name="description" content="ValleyRain（谷雨端）插件市场：发现、筛选并安装谷雨端插件，查看插件详情、安装指引与社区讨论。" />
   <meta name="color-scheme" content="dark light" />
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
   <link rel="stylesheet" href="assets/styles.css" />
@@ -52,7 +52,7 @@
           <span class="status-dot" id="conn-dot"></span>
           <span id="conn-text">正在加载目录…</span>
         </div>
-        <div class="side-version">ValleyRain Market · 纯静态</div>
+        <div class="side-version">ValleyRain · Plugin Market</div>
       </div>
     </aside>
 
@@ -88,7 +88,7 @@
             <div class="page-head">
               <div>
                 <h2>插件目录</h2>
-                <p>发现、筛选并安装 ValleyRain 谷雨端插件；数据来自 GitHub 仓库 JSON，无需服务器或付费 API。</p>
+                <p>发现、筛选并安装 ValleyRain 谷雨端插件；按分类、关键词或权限快速找到需要的插件。</p>
               </div>
               <div class="page-actions">
                 <a class="btn sm" id="catalogGuideLink" href="#" target="_blank" rel="noopener">实现指南</a>
@@ -203,7 +203,7 @@ plugins doctor</pre>
                 <span class="card-title">命令行仓库索引（可选）</span>
                 <span class="badge">plugins repo add</span>
               </div>
-              <p class="muted">市场生成的 <code>data/index.json</code> 同时兼容服务端插件仓库格式，可让服务器直接搜索并安装带下载地址的插件：</p>
+              <p class="muted">添加插件仓库索引后，可直接在服务器控制台搜索并安装提供下载地址的插件：</p>
               <div class="repo-index-row">
                 <div class="repo-index-url">
                   <span class="label">当前索引地址</span>
@@ -214,7 +214,7 @@ plugins doctor</pre>
               <pre class="pre" id="repoIndexCommand">plugins repo add valleyrain-market &lt;市场索引 URL&gt;
 plugins search 欢迎
 plugins install WelcomePlugin</pre>
-              <p class="hint">没有 <code>downloadUrl</code> 的纯源码示例会被服务器仓库索引自动跳过；带下载地址的条目可直接安装并通过 <code>plugins check-updates</code> 检查更新。</p>
+              <p class="hint">仅提供源码的示例不会出现在命令行索引中；带下载地址的插件安装后可用 <code>plugins check-updates</code> 检查更新。</p>
             </div>
           </section>
 
@@ -236,14 +236,14 @@ plugins install WelcomePlugin</pre>
                 <span class="card-title">投稿分支规则</span>
                 <span class="badge warn">仅限 plugin-submissions</span>
               </div>
-              <p>外部作者提交插件时，<strong>只能将 PR 指向 <code>plugin-submissions</code> 分支</strong>，不能直接向 <code>main</code> 提交插件数据。自动校验会拒绝在其它分支修改 <code>market/plugins/</code> 的 PR，同时限制 <code>plugin-submissions</code> 的 PR 只改动 <code>market/plugins/&lt;id&gt;.json</code>。维护者审核后合并到 <code>main</code>，市场页面自动重新部署。</p>
+              <p>外部作者提交插件时，<strong>只能将 PR 指向 <code>plugin-submissions</code> 分支</strong>，不能直接向 <code>main</code> 提交插件数据。自动校验会拒绝在其它分支修改 <code>market/plugins/</code> 的 PR，同时限制 <code>plugin-submissions</code> 的 PR 只改动 <code>market/plugins/&lt;id&gt;.json</code>。维护者审核通过后发布上线。</p>
               <div class="branch-flow">
                 <span>Fork 仓库</span><span class="flow-arrow">→</span>
                 <span>基于 <code>plugin-submissions</code> 新建分支</span><span class="flow-arrow">→</span>
                 <span>修改 <code>market/plugins/&lt;id&gt;.json</code></span><span class="flow-arrow">→</span>
                 <span>PR 目标选 <code>plugin-submissions</code></span><span class="flow-arrow">→</span>
-                <span>维护者审核并合并 <code>main</code></span><span class="flow-arrow">→</span>
-                <span>Pages 自动部署</span>
+                <span>维护者审核</span><span class="flow-arrow">→</span>
+                <span>发布上线</span>
               </div>
             </div>
 
@@ -286,7 +286,7 @@ node market/scripts/serve.mjs</pre>
             <div class="page-head">
               <div>
                 <h2>关于 / 指南</h2>
-                <p>零服务器、全免费、GitHub 原生驱动的 ValleyRain 插件市场。</p>
+                <p>了解谷雨插件市场、投稿方式与社区讨论。</p>
               </div>
             </div>
 
@@ -300,20 +300,18 @@ node market/scripts/serve.mjs</pre>
                 </div>
                 <div>
                   <div class="about-title">谷雨插件市场</div>
-                  <div class="about-sub">ValleyRain Plugin Market · 纯静态 · 零成本</div>
+                  <div class="about-sub">ValleyRain Plugin Market</div>
                 </div>
               </div>
               <div class="row-inline about-badges">
-                <span class="badge ok">GitHub Pages</span>
-                <span class="badge">仓库 JSON</span>
-                <span class="badge">GitHub Actions</span>
-                <span class="badge">Giscus 评论</span>
-                <span class="badge muted">localStorage 点赞/收藏</span>
+                <span class="badge ok">官方示例</span>
+                <span class="badge">社区投稿</span>
+                <span class="badge">开源项目</span>
               </div>
               <div class="about-lines">
-                <p>本站是纯静态前端（HTML / CSS / JS），部署在 GitHub Pages，不依赖任何付费服务器、云函数或第三方付费 API；插件数据保存在仓库 <code>market/plugins/*.json</code> 中。</p>
-                <p>插件投稿、更新与审核完全基于 GitHub 原生工作流：PR 校验目标分支与数据规范，维护者审核后合并到 <code>main</code>，Pages 自动重新部署。</p>
-                <p>评论由 Giscus 托管在仓库的 GitHub Discussions 中；点赞与收藏仅保存在当前浏览器本地，不会上传到任何统计服务。</p>
+                <p>谷雨插件市场汇集 ValleyRain 社区插件与官方示例，帮助服务器管理员发现、筛选并安装合适的插件。</p>
+                <p>插件条目由作者通过 Pull Request 提交，经维护者审核后发布；发现失效或异常插件可通过 Issue 反馈。</p>
+                <p>插件评论与讨论在 GitHub Discussions 中进行；点赞与收藏保存在当前浏览器中。</p>
               </div>
               <div class="page-actions">
                 <a class="btn sm" id="aboutRepoLink" href="#" target="_blank" rel="noopener">GitHub 仓库</a>
@@ -325,7 +323,7 @@ node market/scripts/serve.mjs</pre>
           </section>
 
           <footer class="view-footer">
-            <span>谷雨插件市场 · 纯静态插件目录 · GitHub Pages 托管 · Giscus 评论 · 无后端、无付费 API</span>
+            <span>© 2026 ValleyRain · 谷雨插件市场</span>
             <span class="view-footer-links">
               <a id="footerRepoLink" href="#" target="_blank" rel="noopener">GitHub</a>
               <a id="footerDiscussionsLink" href="#" target="_blank" rel="noopener">Discussions</a>
@@ -346,7 +344,7 @@ node market/scripts/serve.mjs</pre>
         <div class="comments-heading">
           <div>
             <div class="card-title">评论与讨论</div>
-            <p class="hint">评论由 Giscus 托管在仓库的 GitHub Discussions 中，使用 GitHub 账号登录即可发言或添加表情回应。</p>
+            <p class="hint">欢迎分享使用体验或反馈问题，使用 GitHub 账号登录后即可发言与互动。</p>
           </div>
           <a id="detailDiscussionLink" class="btn sm" href="#" target="_blank" rel="noopener">在 GitHub 查看讨论 →</a>
         </div>
