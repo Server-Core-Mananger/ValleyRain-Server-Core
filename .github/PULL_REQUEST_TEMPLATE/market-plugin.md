@@ -1,5 +1,9 @@
 ## 插件市场投稿
 
+> **分支要求：插件投稿 PR 的目标分支必须是 `plugin-submissions`，不能直接向 `main` 提交 `market/plugins/` 改动。**
+> 自动校验会拒绝目标分支不是 `plugin-submissions` 的插件投稿，并且限制 `plugin-submissions` 的 PR 只能修改 `market/plugins/<id>.json`。
+> 如果你要改进市场站点、脚本或文档，请改为向 `main` 提交普通 PR。
+
 <!-- 标题建议：market: 新增 <插件名> / market: 更新 <插件名> 到 vX.Y.Z / market: 下架 <插件名> -->
 
 ### 变更类型
@@ -7,7 +11,7 @@
 - [ ] 新增插件条目
 - [ ] 更新插件版本 / 元数据
 - [ ] 下架 / 删除插件条目
-- [ ] 市场站点、脚本或文档改进
+- [ ] 市场站点、脚本或文档改进（目标分支应为 `main`）
 
 ### 插件信息（新增/更新时填写）
 
@@ -22,6 +26,7 @@
 
 ### 提交前检查
 
+- [ ] PR 目标分支是 `plugin-submissions`，且只修改了 `market/plugins/<id>.json`（未夹带站点、脚本或工作流改动）
 - [ ] 本地已运行 `node market/scripts/build.mjs --check` 且全部通过
 - [ ] 条目文件名与 `id` 一致，`id` 与 `name` 均未与现有插件重复
 - [ ] `downloadUrl` 为 `https://` 且指向 `.vsp`/`.zip`，并同时填写了 `sha256` 与 `fileName`

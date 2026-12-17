@@ -4,9 +4,18 @@
 通过 GitHub Pull Request 提交，由 GitHub Actions 自动校验，合并后自动部署到 GitHub Pages。
 完整方案、部署与审核流程见 [docs/plugin-market-guide.md](../docs/plugin-market-guide.md)。
 
+## 投稿分支规则（必须遵守）
+
+- 外部作者提交插件时，**只能把 PR 的目标分支设为 `plugin-submissions`**，不能直接向 `main` 提交 `market/plugins/` 改动。
+- 自动校验 `Validate Plugin Market` 会：
+  - 拒绝向 `main` 提交且修改了 `market/plugins/` 的 PR；
+  - 要求 `plugin-submissions` 的 PR 只修改 `market/plugins/<id>.json`（不允许夹带站点、脚本或工作流改动）。
+- 维护者审核后把 `plugin-submissions` 的改动合并到 `main`，GitHub Pages 自动重新部署上线。
+- 站点 UI、脚本、文档或工作流改进请直接向 `main` 提交普通 PR。
+
 ## 新增插件
 
-1. Fork 本仓库并创建分支，例如 `market/add-my-plugin`。
+1. Fork 本仓库，并从 **`plugin-submissions` 分支**新建你的投稿分支，例如 `add-my-plugin`。
 2. 复制模板：
 
    ```bash
@@ -31,7 +40,7 @@
    node market/scripts/serve.mjs
    ```
 
-5. 提交 Pull Request，选择模板 `market-plugin.md`（新建 PR 时在 URL 加 `?template=market-plugin.md`），勾选检查清单并等待自动校验通过。
+5. 提交 Pull Request：**base / 目标分支选择 `plugin-submissions`**，选择模板 `market-plugin.md`（新建 PR 时在 URL 加 `?template=market-plugin.md`），勾选检查清单并等待自动校验通过。
 
 ## 插件包放哪里？
 
@@ -42,12 +51,12 @@
 ## 更新插件
 
 1. 在你的仓库构建并发布新版本 `.vsp`，计算新的 SHA-256。
-2. 修改 `market/plugins/<id>.json` 中的 `version`、`updatedAt`、`downloadUrl`、`sha256`（如有变化）。
-3. 运行 `node market/scripts/build.mjs --check`，提交 PR（标题建议 `market: 更新 <插件名> 到 vX.Y.Z`）。
+2. 从最新的 `plugin-submissions` 分支新建分支，修改 `market/plugins/<id>.json` 中的 `version`、`updatedAt`、`downloadUrl`、`sha256`（如有变化）。
+3. 运行 `node market/scripts/build.mjs --check`，向 `plugin-submissions` 提交 PR（标题建议 `market: 更新 <插件名> 到 vX.Y.Z`）。
 
 ## 下架 / 删除插件
 
-- 直接提交 PR 删除 `market/plugins/<id>.json`，并在 PR 中说明原因。
+- 从 `plugin-submissions` 分支提交 PR 删除 `market/plugins/<id>.json`，并在 PR 中说明原因（维护者也可能会直接在 `main` 上处理紧急下架）。
 - 如遇安全或侵权问题，也可以先使用「插件市场举报 / 问题反馈」Issue 模板通知维护者。
 
 ## 审核标准

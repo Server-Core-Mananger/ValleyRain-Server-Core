@@ -1,19 +1,14 @@
 name: Validate Plugin Market
 
-# 插件市场数据校验：所有插件投稿 PR 与主分支推送都会运行。
-# 不依赖任何第三方付费服务或额外 Action，仅使用 Node.js 官方内置模块。
+# 插件市场数据与分支规则校验：
+#   - 插件投稿 PR 的目标分支必须是 plugin-submissions（不能直接向 main 修改 market/plugins/）
+#   - 指向 plugin-submissions 的 PR 只允许修改 market/plugins/<id>.json
+#   - 其余市场站点/脚本改动仍可走 main 的普通 PR
 on:
   pull_request:
-    paths:
-      - 'market/plugins/**'
-      - 'market/schema/**'
-      - 'market/scripts/**'
-      - 'market/site/**'
-      - 'market/CONTRIBUTING.md'
-      - '.github/workflows/market-validate.yml'
-      - '.github/PULL_REQUEST_TEMPLATE/market-plugin.md'
+    branches: [ "main", "master", "plugin-submissions" ]
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "plugin-submissions" ]
     paths:
       - 'market/**'
       - '.github/workflows/market-validate.yml'
@@ -30,6 +25,39 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enforce plugin submission branch rules
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          echo "Changed files:"
+          printf '%s\n' "$changed"
+
+          if [ "$BASE_REF" = "plugin-submissions" ]; then
+            # 投稿分支只接受插件条目 JSON，禁止借投稿修改站点、脚本或工作流。
+            bad="$(printf '%s\n' "$changed" | grep -vE '^market/plugins/[a-z0-9][a-z0-9-]*\.json$' || true)"
+            if [ -n "$bad" ]; then
+              echo "::error::向 plugin-submissions 提交的 PR 只能修改 market/plugins/<id>.json，检测到不允许的文件："
+              printf '%s\n' "$bad"
+              echo "站点 / 脚本 / 工作流改动请改向 main 分支提交 PR。"
+              exit 1
+            fi
+            echo "✓ 目标分支 plugin-submissions 与改动范围符合投稿规则。"
+          else
+            if printf '%s\n' "$changed" | grep -q '^market/plugins/'; then
+              echo "::error::插件投稿只能提交到 plugin-submissions 分支：请把 PR 的目标分支改为 plugin-submissions，不要直接向 ${BASE_REF} 提交插件数据。"
+              echo "维护者审核并合并到 main 后市场会自动重新部署。"
+              exit 1
+            fi
+            echo "✓ 非投稿 PR 未直接修改 market/plugins/，允许继续校验。"
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

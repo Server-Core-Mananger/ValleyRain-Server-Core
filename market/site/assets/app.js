@@ -12,6 +12,12 @@
     { id: "developer", label: "开发调试" },
     { id: "other", label: "其他" }
   ];
+  const PAGE_LABELS = {
+    catalog: "插件目录",
+    install: "安装指引",
+    submit: "提交插件",
+    about: "关于 / 指南"
+  };
   const PERMISSION_LABELS = {
     chat: "读取/发送聊天消息",
     players: "读取/修改玩家数据",
@@ -23,9 +29,10 @@
     "*": "全部权限"
   };
   const STORAGE_KEYS = {
-    favorites: "vr-market-favorites-v1",
-    likes: "vr-market-likes-v1",
-    theme: "vr-market-theme-v1"
+    favorites: "vr.market.favorites.v1",
+    likes: "vr.market.likes.v1",
+    rail: "vr.market.rail",
+    theme: "vr.theme"
   };
 
   const state = {
@@ -35,13 +42,13 @@
     category: "all",
     sort: "recommended",
     favoritesOnly: false,
+    page: "catalog",
     detailId: ""
   };
 
   const els = {};
   let favorites = new Set();
   let likes = new Set();
-  let themeMode = "auto";
   let lastFocus = null;
   let toastTimer = 0;
 
@@ -80,7 +87,7 @@
     try {
       localStorage.setItem(key, JSON.stringify([...set]));
     } catch {
-      // 隐私模式或存储已满时忽略，交互仍然在本次会话内有效。
+      // 隐私模式或存储已满时忽略。
     }
   }
 
@@ -90,7 +97,7 @@
     node.textContent = message;
     node.classList.add("show");
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => node.classList.remove("show"), 2200);
+    toastTimer = window.setTimeout(() => node.classList.remove("show"), 2400);
   }
 
   async function copyText(text, successMessage) {
@@ -119,24 +126,41 @@
     if (node && url) node.href = url;
   }
 
+  function setConnection(ok, text) {
+    if (els.connDot) {
+      els.connDot.classList.toggle("ok", ok);
+      els.connDot.classList.toggle("bad", !ok);
+    }
+    if (els.connText) els.connText.textContent = text;
+  }
+
   function applyConfigLinks() {
     const repo = CONFIG.repoUrl || (CONFIG.repoOwner && CONFIG.repoName
       ? `https://github.com/${CONFIG.repoOwner}/${CONFIG.repoName}`
       : "");
     const branch = CONFIG.branch || "main";
     const blobBase = repo ? `${repo}/blob/${branch}` : "";
+    const guide = CONFIG.guideUrl || (blobBase ? `${blobBase}/docs/plugin-market-guide.md` : "");
+    const contributing = CONFIG.contributingUrl || (blobBase ? `${blobBase}/market/CONTRIBUTING.md` : "");
+    const discussions = CONFIG.discussionsUrl || (repo ? `${repo}/discussions` : "");
 
-    setHref("headerSubmitLink", CONFIG.submitPrUrl || (repo ? `${repo}/pulls` : ""));
-    setHref("submitPrLink", CONFIG.submitPrUrl || (repo ? `${repo}/pulls` : ""));
-    setHref("contributingLink", CONFIG.contributingUrl || (blobBase ? `${blobBase}/market/CONTRIBUTING.md` : ""));
-    setHref("guideLink", CONFIG.guideUrl || (blobBase ? `${blobBase}/docs/plugin-market-guide.md` : ""));
-    setHref("headerGuideLink", CONFIG.guideUrl || (blobBase ? `${blobBase}/docs/plugin-market-guide.md` : ""));
-    setHref("footerGuideLink", CONFIG.guideUrl || (blobBase ? `${blobBase}/docs/plugin-market-guide.md` : ""));
+    setHref("headerSubmitLink", "#submit");
+    setHref("catalogGuideLink", guide);
+    setHref("catalogContribLink", contributing);
+    setHref("submitPrLink", CONFIG.submitPrUrl || contributing);
+    setHref("contributingLink", contributing);
+    setHref("guideLink", guide);
     setHref("templateLink", blobBase ? `${blobBase}/market/plugins/_template.json` : "");
     setHref("reportIssueLink", repo ? `${repo}/issues/new?template=plugin_report.md` : "");
+    setHref("topbarRepoLink", repo);
     setHref("footerRepoLink", repo);
-    setHref("footerDiscussionsLink", CONFIG.discussionsUrl || (repo ? `${repo}/discussions` : ""));
-    setHref("detailDiscussionLink", CONFIG.discussionsUrl || (repo ? `${repo}/discussions` : ""));
+    setHref("footerDiscussionsLink", discussions);
+    setHref("footerGuideLink", guide);
+    setHref("aboutRepoLink", repo);
+    setHref("aboutDiscussionsLink", discussions);
+    setHref("aboutGuideLink", guide);
+    setHref("aboutContribLink", contributing);
+    setHref("detailDiscussionLink", discussions);
 
     const indexUrl = CONFIG.repositoryIndexUrl || (() => {
       try {
@@ -160,58 +184,104 @@
     }
   }
 
-  // ------------------------------------------------------------------ theme
-
-  function resolveTheme(mode) {
-    if (mode === "light" || mode === "dark") return mode;
-    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
-  }
-
-  function applyTheme(mode) {
-    themeMode = mode;
-    const resolved = resolveTheme(mode);
+  // ------------------------------------------------------------------ theme (同 WebUI: 默认深色 / 跟随系统浅色)
+  function applyTheme(theme, persist = true) {
+    const resolved = theme === "light" ? "light" : "dark";
     document.documentElement.dataset.theme = resolved;
-    try {
-      localStorage.setItem(STORAGE_KEYS.theme, mode);
-    } catch {
-      // ignore
+    if (persist) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.theme, resolved);
+      } catch {
+        // ignore
+      }
     }
-    if (els.themeToggle) {
+    if (els.themeBtn) {
       const label = resolved === "dark" ? "浅色" : "深色";
-      els.themeToggle.title = `切换到${label}主题`;
-      els.themeToggle.setAttribute("aria-label", `切换到${label}主题`);
+      els.themeBtn.title = `切换到${label}主题`;
+      els.themeBtn.setAttribute("aria-label", `切换到${label}主题`);
     }
     syncGiscusTheme(resolved);
   }
 
   function initTheme() {
-    let saved = "auto";
+    let saved = "";
     try {
-      saved = localStorage.getItem(STORAGE_KEYS.theme) || "auto";
+      saved = localStorage.getItem(STORAGE_KEYS.theme) || "";
     } catch {
-      saved = "auto";
+      saved = "";
     }
-    applyTheme(saved);
-    if (window.matchMedia) {
-      const media = window.matchMedia("(prefers-color-scheme: dark)");
-      const onChange = () => {
-        if (themeMode === "auto") applyTheme("auto");
-      };
-      if (typeof media.addEventListener === "function") media.addEventListener("change", onChange);
-      else if (typeof media.addListener === "function") media.addListener(onChange);
-    }
-    if (els.themeToggle) {
-      els.themeToggle.addEventListener("click", () => {
-        const resolved = resolveTheme(themeMode);
-        applyTheme(resolved === "dark" ? "light" : "dark");
+    const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+    applyTheme(saved || (prefersLight ? "light" : "dark"), Boolean(saved));
+    if (els.themeBtn) {
+      els.themeBtn.addEventListener("click", () => {
+        applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
       });
     }
   }
 
-  // ------------------------------------------------------------------ data helpers
+  // ------------------------------------------------------------------ shell / navigation
+  function openSidebar() {
+    els.sidebar?.classList.add("open");
+    els.scrim?.classList.add("show");
+  }
 
+  function closeSidebar() {
+    els.sidebar?.classList.remove("open");
+    els.scrim?.classList.remove("show");
+  }
+
+  function initShell() {
+    document.querySelectorAll(".nav-item").forEach((button) => {
+      const label = button.querySelector("span")?.textContent?.trim() || "";
+      button.dataset.label = label;
+      button.title = label;
+      button.addEventListener("click", () => go(button.dataset.page));
+    });
+
+    try {
+      if (localStorage.getItem(STORAGE_KEYS.rail) === "1") els.app?.classList.add("rail");
+    } catch {
+      // ignore
+    }
+    els.railBtn?.addEventListener("click", () => {
+      if (!els.app) return;
+      els.app.classList.toggle("rail");
+      try {
+        localStorage.setItem(STORAGE_KEYS.rail, els.app.classList.contains("rail") ? "1" : "0");
+      } catch {
+        // ignore
+      }
+    });
+    els.menuBtn?.addEventListener("click", openSidebar);
+    els.scrim?.addEventListener("click", closeSidebar);
+    els.headerSubmitLink?.addEventListener("click", (event) => {
+      if ((els.headerSubmitLink.getAttribute("href") || "").startsWith("#")) {
+        event.preventDefault();
+        go("submit");
+      }
+    });
+  }
+
+  function go(page) {
+    if (!PAGE_LABELS[page]) page = "catalog";
+    state.page = page;
+    document.querySelectorAll(".view-page").forEach((section) => {
+      section.hidden = section.dataset.view !== page;
+    });
+    document.querySelectorAll(".nav-item").forEach((button) => {
+      button.classList.toggle("active", button.dataset.page === page);
+    });
+    if (els.crumbPage) els.crumbPage.textContent = PAGE_LABELS[page];
+    if (els.crumbMeta) {
+      els.crumbMeta.textContent = page === "catalog"
+        ? "ValleyRain · Plugin Market"
+        : `ValleyRain · ${PAGE_LABELS[page]}`;
+    }
+    closeSidebar();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  // ------------------------------------------------------------------ data helpers
   function normalizePlugin(raw) {
     const list = (value) => (Array.isArray(value) ? value.map((item) => String(item || "")).filter(Boolean) : []);
     return {
@@ -335,11 +405,12 @@
   }
 
   // ------------------------------------------------------------------ rendering
-
   function renderStats() {
     if (els.statPlugins) els.statPlugins.textContent = String(state.all.length);
     if (els.statCategories) els.statCategories.textContent = String(state.categories.length);
     if (els.statFeatured) els.statFeatured.textContent = String(state.all.filter((plugin) => plugin.featured).length);
+    if (els.statFavorites) els.statFavorites.textContent = String(favorites.size);
+    if (els.tbCount) els.tbCount.textContent = `${state.all.length} 个插件`;
     if (els.favCount) els.favCount.textContent = String(favorites.size);
   }
 
@@ -357,7 +428,7 @@
     ];
     els.categoryChips.innerHTML = chips
       .map((chip) => `
-        <button type="button" class="category-chip${state.category === chip.id ? " active" : ""}"
+        <button type="button" class="seg-item${state.category === chip.id ? " active" : ""}"
           data-category="${esc(chip.id)}" aria-pressed="${state.category === chip.id}">
           ${esc(chip.label)}<span class="chip-count">${chip.count}</span>
         </button>`)
@@ -368,42 +439,45 @@
     const favActive = favorites.has(plugin.id);
     const liked = likes.has(plugin.id);
     const download = plugin.downloadUrl
-      ? `<a class="btn btn-primary btn-small" href="${esc(plugin.downloadUrl)}" target="_blank" rel="noopener">下载 ${esc(plugin.fileName || ".vsp")}</a>`
+      ? `<a class="btn sm" href="${esc(plugin.downloadUrl)}" target="_blank" rel="noopener">下载 ${esc(plugin.fileName || ".vsp")}</a>`
       : plugin.sourceUrl
-        ? `<a class="btn btn-outline btn-small" href="${esc(plugin.sourceUrl)}" target="_blank" rel="noopener">查看源码</a>`
+        ? `<a class="btn sm" href="${esc(plugin.sourceUrl)}" target="_blank" rel="noopener">源码</a>`
         : "";
-    const tags = plugin.tags.slice(0, 4)
-      .map((tag) => `<span class="tag">${esc(tag)}</span>`)
+    const tagBadges = plugin.tags.slice(0, 4)
+      .map((tag) => `<span class="badge muted">${esc(tag)}</span>`)
+      .join("");
+    const permBadges = plugin.permissions.slice(0, 4)
+      .map((permission) => `<span class="badge" title="${esc(permissionLabel(permission))}">${esc(permission)}</span>`)
       .join("");
     return `
       <article class="plugin-card" data-plugin-id="${esc(plugin.id)}">
-        <div class="card-top">
-          <div class="plugin-glyph" aria-hidden="true">${esc(glyphFor(plugin))}</div>
-          <div class="card-title">
-            <h3><button class="link-btn" type="button" data-action="open" data-id="${esc(plugin.id)}">${esc(plugin.title)}</button></h3>
-            <p class="plugin-sub"><code>${esc(plugin.name)}</code> · v${esc(plugin.version)}</p>
+        <div class="plugin-head">
+          <div>
+            <div class="plugin-title">
+              ${esc(plugin.title)}
+              <span class="badge muted">v${esc(plugin.version)}</span>
+              ${plugin.featured ? '<span class="badge ok">推荐</span>' : ""}
+              <span class="badge">${esc(categoryLabel(plugin.category))}</span>
+            </div>
+            <div class="plugin-meta">
+              <code>${esc(plugin.name)}</code>
+              <span>作者 ${esc(plugin.author)}</span>
+              <span>更新 ${esc(formatDate(plugin.updatedAt))}</span>
+            </div>
           </div>
-          <button class="icon-btn fav-btn${favActive ? " active" : ""}" type="button"
+          <button class="btn sm fav-btn${favActive ? " active" : ""}" type="button"
             data-action="favorite" data-id="${esc(plugin.id)}"
             aria-pressed="${favActive}" aria-label="${favActive ? "取消收藏" : "收藏"} ${esc(plugin.title)}"
             title="${favActive ? "取消收藏" : "收藏"}">${favActive ? "★" : "☆"}</button>
         </div>
-        <p class="card-desc">${esc(plugin.description)}</p>
-        <div class="tags">
-          <span class="category-badge">${esc(categoryLabel(plugin.category))}</span>
-          ${plugin.featured ? '<span class="featured-badge">推荐</span>' : ""}
-          ${tags}
-        </div>
-        <div class="card-meta">
-          <span>作者：${esc(plugin.author)}</span>
-          <span>更新：${esc(formatDate(plugin.updatedAt))}</span>
-        </div>
-        <div class="card-actions">
-          <button class="btn btn-ghost btn-small" type="button" data-action="open" data-id="${esc(plugin.id)}">查看详情</button>
+        <div class="market-summary">${esc(plugin.description)}</div>
+        <div class="plugin-perms">${tagBadges}${permBadges}</div>
+        <div class="plugin-actions">
+          <button class="btn sm primary" type="button" data-action="open" data-id="${esc(plugin.id)}">查看详情</button>
           ${download}
-          <button class="icon-btn like-btn${liked ? " active" : ""}" type="button"
+          <button class="btn sm like-btn${liked ? " active" : ""}" type="button"
             data-action="like" data-id="${esc(plugin.id)}"
-            aria-pressed="${liked}" title="${liked ? "取消点赞" : "点赞"}">${liked ? "♥" : "♡"} ${liked ? "已赞" : "点赞"}</button>
+            aria-pressed="${liked}" title="${liked ? "取消点赞" : "点赞"}">${liked ? "♥ 已赞" : "♡ 点赞"}</button>
         </div>
       </article>`;
   }
@@ -424,8 +498,6 @@
     if (els.emptyState) els.emptyState.hidden = plugins.length > 0;
     els.pluginGrid.hidden = plugins.length === 0;
     els.pluginGrid.innerHTML = plugins.map(renderCard).join("");
-
-    // 关闭详情时若插件被筛掉，不影响已打开弹窗；但收藏/点赞状态要同步。
     syncActionButtons();
   }
 
@@ -445,10 +517,11 @@
       const active = likes.has(id);
       button.classList.toggle("active", active);
       button.setAttribute("aria-pressed", String(active));
-      button.innerHTML = active ? "♥ 已赞" : "♡ 点赞";
+      button.textContent = active ? "♥ 已赞" : "♡ 点赞";
       button.title = active ? "取消点赞" : "点赞";
     });
     if (els.favCount) els.favCount.textContent = String(favorites.size);
+    if (els.statFavorites) els.statFavorites.textContent = String(favorites.size);
   }
 
   function installSection(plugin) {
@@ -457,13 +530,13 @@
       return `
         <section class="detail-section">
           <h3>下载与安装</h3>
-          <div class="card-actions">
-            <a class="btn btn-primary btn-small" href="${esc(plugin.downloadUrl)}" target="_blank" rel="noopener">下载 ${esc(packageName)}</a>
-            <button class="btn btn-outline btn-small" type="button" data-action="copy-url" data-url="${esc(plugin.downloadUrl)}">复制下载地址</button>
+          <div class="page-actions" style="margin-bottom:10px">
+            <a class="btn primary sm" href="${esc(plugin.downloadUrl)}" target="_blank" rel="noopener">下载 ${esc(packageName)}</a>
+            <button class="btn sm" type="button" data-action="copy-url" data-url="${esc(plugin.downloadUrl)}">复制下载地址</button>
           </div>
           <ol class="install-steps">
             <li><strong>命令行直接安装：</strong>在服务器控制台执行：
-              <pre class="code-block"><code>plugins install "${esc(plugin.downloadUrl)}"</code></pre>
+              <pre class="pre">plugins install "${esc(plugin.downloadUrl)}"</pre>
             </li>
             <li><strong>手动安装：</strong>下载 <code>${esc(packageName)}</code> 后复制到 <code>instances\\&lt;实例ID&gt;\\plugins\\</code>，或在实例 WebUI 的「插件」页上传安装。</li>
             <li><strong>启用与配置：</strong>启动实例后执行 <code>plugins list</code>、<code>plugins config ${esc(plugin.name)}</code> 查看或修改配置；运行中可用 <code>plugins reload ${esc(plugin.name)}</code> 热重载。</li>
@@ -483,8 +556,8 @@
         <ol class="install-steps">
           <li><strong>获取源码：</strong>${sourceBlock}，或从仓库 <code>samples/</code> 对应示例目录获取源码。</li>
           <li><strong>编译并打包：</strong>在仓库根目录执行：
-            <pre class="code-block"><code>dotnet build .\\samples\\${esc(plugin.name)} -c Release
-.\\tools\\pack-plugin.ps1 -PluginDirectory .\\samples\\${esc(plugin.name)} -OutputPath .\\plugins\\${esc(packageName)}</code></pre>
+            <pre class="pre">dotnet build .\\samples\\${esc(plugin.name)} -c Release
+.\\tools\\pack-plugin.ps1 -PluginDirectory .\\samples\\${esc(plugin.name)} -OutputPath .\\plugins\\${esc(packageName)}</pre>
           </li>
           <li><strong>安装到实例：</strong>把生成的 <code>${esc(packageName)}</code> 复制到 <code>instances\\&lt;实例ID&gt;\\plugins\\</code>，重启实例，或在控制台执行 <code>plugins reload ${esc(plugin.name)}</code>。</li>
         </ol>
@@ -504,7 +577,7 @@
     const permissions = plugin.permissions.length > 0
       ? `<div class="perm-list">${plugin.permissions.map((permission) => `
           <span class="perm-chip"><code>${esc(permission)}</code>${esc(permissionLabel(permission))}</span>`).join("")}</div>`
-      : `<span class="muted">未声明权限（兼容模式：全部授予并产生警告）</span>`;
+      : `<span class="hint">未声明权限（兼容模式：全部授予并产生警告）</span>`;
     const dependencies = plugin.dependencies.length > 0
       ? plugin.dependencies.map((dependency) => `<code>${esc(dependency)}</code>`).join(" ")
       : "无";
@@ -512,13 +585,13 @@
       ? `<div class="sha-row">
            <span class="sha-label">SHA-256</span>
            <code>${esc(plugin.sha256)}</code>
-           <button class="btn btn-outline btn-small" type="button" data-action="copy-sha" data-sha="${esc(plugin.sha256)}">复制</button>
+           <button class="btn sm" type="button" data-action="copy-sha" data-sha="${esc(plugin.sha256)}">复制</button>
          </div>`
       : "";
 
     els.detailContent.innerHTML = `
       <div class="detail-hero">
-        <div class="plugin-glyph" aria-hidden="true">${esc(glyphFor(plugin))}</div>
+        <div class="brand-mark detail-mark" aria-hidden="true">${esc(glyphFor(plugin))}</div>
         <div class="detail-hero-main">
           <h2 id="detailTitle">${esc(plugin.title)}</h2>
           <p class="detail-sub">
@@ -527,25 +600,25 @@
             <span>更新：${esc(formatDate(plugin.updatedAt))}</span>
           </p>
           <div class="detail-badges">
-            <span class="category-badge">${esc(categoryLabel(plugin.category))}</span>
-            ${plugin.featured ? '<span class="featured-badge">推荐</span>' : ""}
-            ${plugin.tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join("")}
+            <span class="badge">${esc(categoryLabel(plugin.category))}</span>
+            ${plugin.featured ? '<span class="badge ok">推荐</span>' : ""}
+            ${plugin.tags.map((tag) => `<span class="badge muted">${esc(tag)}</span>`).join("")}
           </div>
         </div>
       </div>
 
       <p class="detail-description">${esc(plugin.description)}</p>
 
-      <div class="card-actions" style="margin-bottom: 20px;">
-        <button class="btn btn-ghost btn-small${favActive ? " active" : ""}" type="button"
+      <div class="page-actions detail-actions">
+        <button class="btn sm${favActive ? " active" : ""}" type="button"
           data-action="favorite" data-id="${esc(plugin.id)}" aria-pressed="${favActive}">
           ${favActive ? "★ 已收藏" : "☆ 收藏"}
         </button>
-        <button class="btn btn-ghost btn-small${liked ? " active" : ""}" type="button"
+        <button class="btn sm like-btn${liked ? " active" : ""}" type="button"
           data-action="like" data-id="${esc(plugin.id)}" aria-pressed="${liked}">
           ${liked ? "♥ 已赞" : "♡ 点赞"}
         </button>
-        <button class="btn btn-outline btn-small" type="button" data-action="copy-link" data-id="${esc(plugin.id)}">复制插件链接</button>
+        <button class="btn sm" type="button" data-action="copy-link" data-id="${esc(plugin.id)}">复制插件链接</button>
       </div>
 
       ${highlights}
@@ -572,26 +645,26 @@
       ${shaRow}
 
       <div class="detail-link-row">
-        ${plugin.sourceUrl ? `<a class="btn btn-outline btn-small" href="${esc(plugin.sourceUrl)}" target="_blank" rel="noopener">源码仓库</a>` : ""}
-        ${plugin.homepage ? `<a class="btn btn-outline btn-small" href="${esc(plugin.homepage)}" target="_blank" rel="noopener">项目主页</a>` : ""}
+        ${plugin.sourceUrl ? `<a class="btn sm" href="${esc(plugin.sourceUrl)}" target="_blank" rel="noopener">源码仓库</a>` : ""}
+        ${plugin.homepage ? `<a class="btn sm" href="${esc(plugin.homepage)}" target="_blank" rel="noopener">项目主页</a>` : ""}
       </div>`;
   }
 
   // ------------------------------------------------------------------ giscus comments
-
   function getGiscusConfig() {
     return CONFIG.giscus || {};
   }
 
-  function giscusThemeValue() {
-    return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  function giscusThemeValue(theme) {
+    const resolved = theme || document.documentElement.dataset.theme;
+    return resolved === "light" ? "light" : "dark";
   }
 
-  function syncGiscusTheme() {
+  function syncGiscusTheme(theme) {
     const iframe = document.querySelector("#giscusContainer iframe.giscus-frame");
     if (iframe && iframe.contentWindow) {
       iframe.contentWindow.postMessage(
-        { giscus: { setConfig: { theme: giscusThemeValue() } } },
+        { giscus: { setConfig: { theme: giscusThemeValue(theme) } } },
         "https://giscus.app"
       );
     }
@@ -613,7 +686,7 @@
           <li>安装并授权 <a href="https://github.com/apps/giscus" target="_blank" rel="noopener">Giscus App</a> 访问该仓库。</li>
           <li>打开 <a href="https://giscus.app" target="_blank" rel="noopener">giscus.app</a>，填写仓库名与分类，把生成的 <code>repoId</code> 和 <code>categoryId</code> 填入 <code>market/site/config.js</code> 的 <code>giscus</code> 段。</li>
         </ol>
-        <p>详细步骤见 <a href="${esc(CONFIG.guideUrl || "#install-guide")}" target="_blank" rel="noopener">插件市场实施指南</a>。配置完成后，每个插件会拥有独立的 Discussion 讨论串（term：<code>plugin:${esc(plugin.id)}</code>）。</p>`;
+        <p>详细步骤见 <a href="${esc(CONFIG.guideUrl || "#submit")}" target="_blank" rel="noopener">插件市场实施指南</a>。配置完成后，每个插件会拥有独立的 Discussion 讨论串（term：<code>plugin:${esc(plugin.id)}</code>）。</p>`;
       return;
     }
 
@@ -642,7 +715,6 @@
   }
 
   // ------------------------------------------------------------------ detail modal & routing
-
   function findPlugin(id) {
     return state.all.find((plugin) => plugin.id === id);
   }
@@ -691,33 +763,34 @@
       try {
         history.replaceState(null, "", window.location.pathname + window.location.search);
       } catch {
-        // 某些本地 file:// 环境禁止 replaceState，忽略即可。
+        // 某些本地 file:// 环境禁止 replaceState。
       }
     }
   }
 
   function routeFromHash() {
-    const match = /^#plugin\/(.+)$/.exec(window.location.hash);
-    if (!match) {
+    const pluginMatch = /^#plugin\/(.+)$/.exec(window.location.hash);
+    if (pluginMatch) {
+      let id = pluginMatch[1];
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        // keep raw
+      }
+      const plugin = findPlugin(id);
+      if (plugin) {
+        showDetail(plugin);
+        return;
+      }
       closeDetail(false);
       return;
     }
-    let id = match[1];
-    try {
-      id = decodeURIComponent(id);
-    } catch {
-      // keep raw
-    }
-    const plugin = findPlugin(id);
-    if (!plugin) {
-      closeDetail(false);
-      return;
-    }
-    showDetail(plugin);
+    closeDetail(false);
+    const page = window.location.hash.replace(/^#/, "");
+    if (PAGE_LABELS[page] && page !== state.page) go(page);
   }
 
   // ------------------------------------------------------------------ events
-
   function toggleFavorite(id) {
     const plugin = findPlugin(id);
     if (!plugin) return;
@@ -794,6 +867,7 @@
       els.favoritesOnly.addEventListener("click", () => {
         state.favoritesOnly = !state.favoritesOnly;
         els.favoritesOnly.setAttribute("aria-pressed", String(state.favoritesOnly));
+        els.favoritesOnly.classList.toggle("active", state.favoritesOnly);
         render();
       });
     }
@@ -814,20 +888,28 @@
       state.favoritesOnly = false;
       if (els.searchInput) els.searchInput.value = "";
       if (els.sortSelect) els.sortSelect.value = "recommended";
-      if (els.favoritesOnly) els.favoritesOnly.setAttribute("aria-pressed", "false");
+      if (els.favoritesOnly) {
+        els.favoritesOnly.setAttribute("aria-pressed", "false");
+        els.favoritesOnly.classList.remove("active");
+      }
       render();
     };
-    if (els.clearFilters) els.clearFilters.addEventListener("click", resetFilters);
-    if (els.emptyClearFilters) els.emptyClearFilters.addEventListener("click", resetFilters);
+    els.clearFilters?.addEventListener("click", resetFilters);
+    els.emptyClearFilters?.addEventListener("click", resetFilters);
 
-    if (els.pluginGrid) els.pluginGrid.addEventListener("click", handleActionClick);
-    if (els.detailContent) els.detailContent.addEventListener("click", handleActionClick);
+    els.pluginGrid?.addEventListener("click", handleActionClick);
+    els.detailContent?.addEventListener("click", handleActionClick);
 
-    if (els.detailOverlay) {
-      els.detailOverlay.addEventListener("click", (event) => {
-        if (event.target.closest("[data-close]")) closeDetail(true);
-      });
-    }
+    document.addEventListener("click", (event) => {
+      const opener = event.target.closest("[data-open-plugin]");
+      if (!opener) return;
+      event.preventDefault();
+      openDetail(opener.dataset.openPlugin);
+    });
+
+    els.detailOverlay?.addEventListener("click", (event) => {
+      if (event.target.closest("[data-close]")) closeDetail(true);
+    });
 
     document.addEventListener("keydown", (event) => {
       const target = event.target;
@@ -837,7 +919,7 @@
         closeDetail(true);
         return;
       }
-      if (event.key === "/" && !typing && els.searchInput) {
+      if (event.key === "/" && !typing && els.searchInput && state.page === "catalog") {
         event.preventDefault();
         els.searchInput.focus();
         els.searchInput.select();
@@ -857,6 +939,7 @@
   }
 
   function showLoadError(error) {
+    setConnection(false, "数据加载失败");
     if (!els.pluginGrid) return;
     if (els.resultCount) els.resultCount.textContent = "插件数据加载失败";
     if (els.emptyState) els.emptyState.hidden = true;
@@ -875,19 +958,39 @@
 
   async function init() {
     const ids = [
+      "app", "sidebar", "scrim", "menu-btn", "rail-btn", "conn-dot", "conn-text",
+      "crumb-page", "crumb-meta", "tb-count", "theme-btn", "headerSubmitLink",
       "searchInput", "sortSelect", "favoritesOnly", "favCount", "categoryChips",
       "resultCount", "clearFilters", "emptyClearFilters", "pluginGrid", "emptyState",
-      "themeToggle", "statPlugins", "statCategories", "statFeatured",
+      "statPlugins", "statCategories", "statFeatured", "statFavorites",
       "repoIndexUrl", "repoIndexCommand", "copyRepoIndex",
       "detailOverlay", "detailContent", "giscusContainer", "giscusFallback", "toast"
     ];
-    for (const id of ids) els[id] = document.getElementById(id);
+    for (const id of ids) {
+      const camel = id.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+      const element = document.getElementById(id);
+      els[id] = element;
+      els[camel] = element;
+    }
+    els.themeBtn = document.getElementById("theme-btn");
+    els.railBtn = document.getElementById("rail-btn");
+    els.menuBtn = document.getElementById("menu-btn");
+    els.scrim = document.getElementById("scrim");
+    els.connDot = document.getElementById("conn-dot");
+    els.connText = document.getElementById("conn-text");
+    els.crumbPage = document.getElementById("crumb-page");
+    els.crumbMeta = document.getElementById("crumb-meta");
+    els.tbCount = document.getElementById("tb-count");
+    els.repoIndexUrl = document.getElementById("repoIndexUrl");
+    els.repoIndexCommand = document.getElementById("repoIndexCommand");
+    els.copyRepoIndex = document.getElementById("copyRepoIndex");
 
     favorites = loadSet(STORAGE_KEYS.favorites);
     likes = loadSet(STORAGE_KEYS.likes);
 
     applyConfigLinks();
     initTheme();
+    initShell();
     bindEvents();
 
     if (els.pluginGrid) {
@@ -904,12 +1007,16 @@
       state.categories = Array.isArray(data.categories) && data.categories.length > 0
         ? data.categories.map((category) => ({ id: String(category.id), label: String(category.label || category.id) }))
         : FALLBACK_CATEGORIES;
+      setConnection(true, `目录已加载 · ${state.all.length} 个插件`);
     } catch (error) {
       showLoadError(error);
       return;
     }
 
     render();
+    const hashPage = window.location.hash.replace(/^#/, "");
+    if (PAGE_LABELS[hashPage]) go(hashPage);
+    else go("catalog");
     routeFromHash();
   }
 
