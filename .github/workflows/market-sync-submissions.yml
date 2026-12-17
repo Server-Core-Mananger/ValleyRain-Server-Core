@@ -1,7 +1,7 @@
-name: Sync Plugin Submissions Branch
+name: Sync Plugin Market Branch
 
 # 保持投稿分支与 main 同步：
-# 当 main 更新（例如 UI、校验脚本或已审核插件合并）后，自动把 main 合并进 plugin-submissions，
+# 当 main 更新（例如 UI、校验脚本或已审核插件合并）后，自动把 main 合并进 market-plugins，
 # 让外部作者 Fork 到的投稿分支始终包含最新的数据结构与校验工作流。
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   sync:
-    name: 同步 plugin-submissions
+    name: 同步 market-plugins
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,28 +26,28 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Merge main into plugin-submissions
+      - name: Merge main into market-plugins
         run: |
           set -euo pipefail
           git config user.name "market-sync-bot"
           git config user.email "actions@users.noreply.github.com"
           git fetch origin main:refs/remotes/origin/main
 
-          if git show-ref --verify --quiet refs/remotes/origin/plugin-submissions; then
-            git checkout -B plugin-submissions origin/plugin-submissions
-            git fetch origin plugin-submissions:refs/remotes/origin/plugin-submissions
+          if git show-ref --verify --quiet refs/remotes/origin/market-plugins; then
+            git checkout -B market-plugins origin/market-plugins
+            git fetch origin market-plugins:refs/remotes/origin/market-plugins
             if git merge --no-edit origin/main; then
-              if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/plugin-submissions)" ]; then
-                echo "plugin-submissions 已包含最新 main，无需推送。"
+              if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/market-plugins)" ]; then
+                echo "market-plugins 已包含最新 main，无需推送。"
               else
-                git push origin HEAD:plugin-submissions
-                echo "✓ 已将 main 合并进 plugin-submissions。"
+                git push origin HEAD:market-plugins
+                echo "✓ 已将 main 合并进 market-plugins。"
               fi
             else
-              echo "::warning::自动合并 main 到 plugin-submissions 发生冲突，请维护者手动解决后推送。"
+              echo "::warning::自动合并 main 到 market-plugins 发生冲突，请维护者手动解决后推送。"
               git merge --abort || true
             fi
           else
-            echo "远程不存在 plugin-submissions，从 main 初始化。"
-            git push origin origin/main:refs/heads/plugin-submissions
+            echo "远程不存在 market-plugins，从 main 初始化。"
+            git push origin origin/main:refs/heads/market-plugins
           fi

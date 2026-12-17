@@ -1,14 +1,14 @@
 name: Validate Plugin Market
 
 # 插件市场数据与分支规则校验：
-#   - 插件投稿 PR 的目标分支必须是 plugin-submissions（不能直接向 main 修改 market/plugins/）
-#   - 指向 plugin-submissions 的 PR 只允许修改 market/plugins/<id>.json
+#   - 插件投稿 PR 的目标分支必须是 market-plugins（不能直接向 main 修改 market/plugins/）
+#   - 指向 market-plugins 的 PR 只允许修改 market/plugins/<id>.json
 #   - 其余市场站点/脚本改动仍可走 main 的普通 PR
 on:
   pull_request:
-    branches: [ "main", "master", "plugin-submissions" ]
+    branches: [ "main", "master", "market-plugins" ]
   push:
-    branches: [ "main", "master", "plugin-submissions" ]
+    branches: [ "main", "master", "market-plugins" ]
     paths:
       - 'market/**'
       - '.github/workflows/market-validate.yml'
@@ -40,19 +40,19 @@ jobs:
           echo "Changed files:"
           printf '%s\n' "$changed"
 
-          if [ "$BASE_REF" = "plugin-submissions" ]; then
+          if [ "$BASE_REF" = "market-plugins" ]; then
             # 投稿分支只接受插件条目 JSON，禁止借投稿修改站点、脚本或工作流。
             bad="$(printf '%s\n' "$changed" | grep -vE '^market/plugins/[a-z0-9][a-z0-9-]*\.json$' || true)"
             if [ -n "$bad" ]; then
-              echo "::error::向 plugin-submissions 提交的 PR 只能修改 market/plugins/<id>.json，检测到不允许的文件："
+              echo "::error::向 market-plugins 提交的 PR 只能修改 market/plugins/<id>.json，检测到不允许的文件："
               printf '%s\n' "$bad"
               echo "站点 / 脚本 / 工作流改动请改向 main 分支提交 PR。"
               exit 1
             fi
-            echo "✓ 目标分支 plugin-submissions 与改动范围符合投稿规则。"
+            echo "✓ 目标分支 market-plugins 与改动范围符合投稿规则。"
           else
             if printf '%s\n' "$changed" | grep -q '^market/plugins/'; then
-              echo "::error::插件投稿只能提交到 plugin-submissions 分支：请把 PR 的目标分支改为 plugin-submissions，不要直接向 ${BASE_REF} 提交插件数据。"
+              echo "::error::插件投稿只能提交到 market-plugins 分支：请把 PR 的目标分支改为 market-plugins，不要直接向 ${BASE_REF} 提交插件数据。"
               echo "维护者审核并合并到 main 后市场会自动重新部署。"
               exit 1
             fi

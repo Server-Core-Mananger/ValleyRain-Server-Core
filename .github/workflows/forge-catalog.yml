@@ -1,6 +1,6 @@
 name: forge-catalog
 
-# 每 6 小时生成 mod 市场目录，并提交到独立的 `market` 分支（不污染 main）：
+# 每 6 小时生成 mod 市场目录，并提交到独立的 `market-mods` 分支（不污染 main）：
 #   - catalog.json        Forge 目录（有 Secret 走官方 API，否则 cfwidget 免 Key 遍历）
 #   - nexus-catalog.json  Nexus 目录（解析 SMAPI 兼容列表，免 Key 浏览）
 on:
@@ -27,15 +27,15 @@ jobs:
           cp tools/forge-catalog/sync.mjs /tmp/sync.mjs
           cp tools/forge-catalog/seeds.json /tmp/seeds.json
 
-      - name: Checkout market branch
+      - name: Checkout market-mods branch
         run: |
           git config user.name "forge-catalog-bot"
           git config user.email "actions@users.noreply.github.com"
-          git fetch origin market || true
-          if git rev-parse --verify origin/market >/dev/null 2>&1; then
-            git checkout -B market origin/market
+          git fetch origin market-mods || true
+          if git rev-parse --verify origin/market-mods >/dev/null 2>&1; then
+            git checkout -B market-mods origin/market-mods
           else
-            git checkout --orphan market
+            git checkout --orphan market-mods
             git rm -rf . >/dev/null 2>&1 || true
           fi
           # ESM 的 import 按脚本所在目录解析模块，脚本和种子都要放进工作区。
@@ -66,4 +66,4 @@ jobs:
             exit 0
           fi
           git commit -m "chore: sync mod catalogs $(date -u +%FT%TZ)"
-          git push origin HEAD:market
+          git push origin HEAD:market-mods

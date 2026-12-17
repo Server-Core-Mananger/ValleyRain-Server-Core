@@ -234,14 +234,14 @@ plugins install WelcomePlugin</pre>
             <div class="card branch-rule-card">
               <div class="section-bar">
                 <span class="card-title">投稿分支规则</span>
-                <span class="badge warn">仅限 plugin-submissions</span>
+                <span class="badge warn">仅限 market-plugins</span>
               </div>
-              <p>外部作者提交插件时，<strong>只能将 PR 指向 <code>plugin-submissions</code> 分支</strong>，不能直接向 <code>main</code> 提交插件数据。自动校验会拒绝在其它分支修改 <code>market/plugins/</code> 的 PR，同时限制 <code>plugin-submissions</code> 的 PR 只改动 <code>market/plugins/&lt;id&gt;.json</code>。维护者审核通过后发布上线。</p>
+              <p>外部作者提交插件时，<strong>只能将 PR 指向 <code>market-plugins</code> 分支</strong>，不能直接向 <code>main</code> 提交插件数据。自动校验会拒绝在其它分支修改 <code>market/plugins/</code> 的 PR，同时限制 <code>market-plugins</code> 的 PR 只改动 <code>market/plugins/&lt;id&gt;.json</code>。维护者审核通过后发布上线。</p>
               <div class="branch-flow">
                 <span>Fork 仓库</span><span class="flow-arrow">→</span>
-                <span>基于 <code>plugin-submissions</code> 新建分支</span><span class="flow-arrow">→</span>
+                <span>基于 <code>market-plugins</code> 新建分支</span><span class="flow-arrow">→</span>
                 <span>修改 <code>market/plugins/&lt;id&gt;.json</code></span><span class="flow-arrow">→</span>
-                <span>PR 目标选 <code>plugin-submissions</code></span><span class="flow-arrow">→</span>
+                <span>PR 目标选 <code>market-plugins</code></span><span class="flow-arrow">→</span>
                 <span>维护者审核</span><span class="flow-arrow">→</span>
                 <span>发布上线</span>
               </div>
@@ -266,7 +266,7 @@ node market/scripts/serve.mjs</pre>
               <div class="card step-card">
                 <div class="stat-label">Step 03</div>
                 <div class="step-title">发起 Pull Request</div>
-                <p class="muted">把插件包上传到 GitHub Releases，Fork 后基于 <code>plugin-submissions</code> 修改条目并提交 PR，目标分支选择 <code>plugin-submissions</code>，使用 PR 模板 <code>market-plugin.md</code>。自动校验通过并由维护者审核后合并。</p>
+                <p class="muted">把插件包上传到 GitHub Releases，Fork 后基于 <code>market-plugins</code> 修改条目并提交 PR，目标分支选择 <code>market-plugins</code>，使用 PR 模板 <code>market-plugin.md</code>。自动校验通过并由维护者审核后合并。</p>
                 <p class="hint">不要把 <code>.vsp</code> / <code>.zip</code> 二进制包提交进仓库；下载包放在 Releases 或其它 HTTPS 地址。</p>
               </div>
               <div class="card step-card">

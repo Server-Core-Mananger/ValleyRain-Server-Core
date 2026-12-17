@@ -2,7 +2,7 @@
 /**
  * 生成 Forge 目录（catalog.json），供 ValleyRain 的 mod 市场使用。
  *
- * 由 GitHub Actions 每 6 小时运行一次，输出到 `market` 分支。
+ * 由 GitHub Actions 每 6 小时运行一次，输出到 `market-mods` 分支。
  * 两种数据来源：
  *   1. 配置了 Secret `CURSEFORGE_API_KEY` → 官方 API（快、稳）。
  *   2. 没有 Key → 通过 cfwidget 公共镜像做「项目 ←→ 作者」关系遍历：

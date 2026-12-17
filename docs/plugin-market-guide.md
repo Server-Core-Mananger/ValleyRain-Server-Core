@@ -96,7 +96,7 @@ market/
 ├─ workflows/
 │  ├─ market-validate.yml        # PR 与主分支校验 + 投稿分支规则检查 + 站点构建冒烟
 │  ├─ market-pages.yml           # 构建并部署到 GitHub Pages
-│  └─ market-sync-submissions.yml # main 更新后自动合并进 plugin-submissions 投稿分支
+│  └─ market-sync-submissions.yml # main 更新后自动合并进 market-plugins 投稿分支
 ├─ PULL_REQUEST_TEMPLATE/
 │  └─ market-plugin.md           # 插件投稿 PR 模板
 └─ ISSUE_TEMPLATE/
@@ -302,44 +302,44 @@ giscus: {
 
 ### 步骤 6：验证插件提交流程与投稿分支
 
-市场使用独立投稿分支 **`plugin-submissions`**：外部作者的插件 PR 只能指向该分支，维护者审核后再把改动合并到 `main` 发布。
+市场使用独立投稿分支 **`market-plugins`**：外部作者的插件 PR 只能指向该分支，维护者审核后再把改动合并到 `main` 发布。
 
-1. 确认远程存在 `plugin-submissions` 分支（本仓库已自动创建，并由 `Sync Plugin Submissions Branch` 工作流在 `main` 更新后自动同步）。
-2. Fork 仓库，从 `plugin-submissions` 新建分支，例如 `add-demo-plugin`。
+1. 确认远程存在 `market-plugins` 分支（本仓库已自动创建，并由 `Sync Plugin Market Branch` 工作流在 `main` 更新后自动同步）。
+2. Fork 仓库，从 `market-plugins` 新建分支，例如 `add-demo-plugin`。
 3. 在该分支复制 `market/plugins/_template.json` 为 `market/plugins/demo-plugin.json` 并填写字段。
 4. 运行 `node market/scripts/build.mjs --check`：
    - 合法：输出 `✓ 校验通过：N 个插件`，退出码 0。
    - 非法：逐条列出 `文件 [字段]：错误原因`，退出码 1。
-5. 向上游仓库创建 Pull Request，**目标分支（base）选择 `plugin-submissions`**（不是 `main`），标题/模板参考 `market-plugin.md`。
+5. 向上游仓库创建 Pull Request，**目标分支（base）选择 `market-plugins`**（不是 `main`），标题/模板参考 `market-plugin.md`。
 6. 观察 Actions 中 `Validate Plugin Market`：
-   - PR 目标不是 `plugin-submissions` 却修改了 `market/plugins/` → 自动失败并提示改投 `plugin-submissions`。
-   - PR 目标为 `plugin-submissions` 但修改了 `market/plugins/<id>.json` 之外的文件 → 自动失败（防止投稿夹带站点/脚本/工作流改动）。
+   - PR 目标不是 `market-plugins` 却修改了 `market/plugins/` → 自动失败并提示改投 `market-plugins`。
+   - PR 目标为 `market-plugins` 但修改了 `market/plugins/<id>.json` 之外的文件 → 自动失败（防止投稿夹带站点/脚本/工作流改动）。
    - 合法插件 PR → 通过校验。
-7. 维护者审核通过后合并 `plugin-submissions` → `main`；合并触发 `Deploy Plugin Market (GitHub Pages)` 自动部署。
+7. 维护者审核通过后合并 `market-plugins` → `main`；合并触发 `Deploy Plugin Market (GitHub Pages)` 自动部署。
 8. 可选（推荐）：在仓库 **Settings → Branches → Branch protection rules** 为 `main` 设置规则，要求状态检查 `Validate Plugin Market / 校验插件条目与构建` 通过后才能合并，并启用必需 PR 审核。该功能是 GitHub 原生免费功能。
 
 ---
 
 ## 5. 插件提交、更新与下架机制
 
-### 5.1 作者提交流程（只能投到 plugin-submissions 分支）
+### 5.1 作者提交流程（只能投到 market-plugins 分支）
 
 1. 在自己的仓库开发插件并通过 `tools/pack-plugin.ps1` 打包（脚本会校验清单并输出 SHA-256）。
 2. 在 GitHub Releases 发布 `.vsp` 资产，记录下载地址与 SHA-256（也可使用其他可信 HTTPS 直链）。
-3. Fork 插件市场仓库，**从 `plugin-submissions` 分支**新建投稿分支，复制 `market/plugins/_template.json` 为 `<id>.json` 并填写字段。
+3. Fork 插件市场仓库，**从 `market-plugins` 分支**新建投稿分支，复制 `market/plugins/_template.json` 为 `<id>.json` 并填写字段。
 4. 运行 `node market/scripts/build.mjs --check`。
-5. 提交 PR：**目标分支必须选择 `plugin-submissions`**，模板使用 `market-plugin.md`；自动校验会拒绝目标为 `main` 的插件数据 PR，且只允许 `plugin-submissions` 的 PR 修改 `market/plugins/<id>.json`。
+5. 提交 PR：**目标分支必须选择 `market-plugins`**，模板使用 `market-plugin.md`；自动校验会拒绝目标为 `main` 的插件数据 PR，且只允许 `market-plugins` 的 PR 修改 `market/plugins/<id>.json`。
 6. 维护者审核后合并到 `main`，市场自动更新。
 
 ### 5.2 更新插件版本
 
 1. 作者发布新版本 `.vsp`，计算新的 SHA-256。
-2. 从最新 `plugin-submissions` 分支新建分支，在 `market/plugins/<id>.json` 修改 `version`、`updatedAt`、`downloadUrl`、`sha256`，必要时更新 `description` / `highlights`。
-3. 发起目标为 `plugin-submissions` 的 PR；维护者合并到 `main` 后 Pages 自动重新部署。条目文件变更历史即插件发布历史，可通过 Git 回滚。
+2. 从最新 `market-plugins` 分支新建分支，在 `market/plugins/<id>.json` 修改 `version`、`updatedAt`、`downloadUrl`、`sha256`，必要时更新 `description` / `highlights`。
+3. 发起目标为 `market-plugins` 的 PR；维护者合并到 `main` 后 Pages 自动重新部署。条目文件变更历史即插件发布历史，可通过 Git 回滚。
 
 ### 5.3 下架 / 删除插件
 
-- 作者从 `plugin-submissions` 提交 PR 删除 `market/plugins/<id>.json` 并说明原因；维护者也可在紧急情况下直接在 `main` 上通过 PR 删除条目。自动校验与 Pages 部署后条目立即从市场消失。
+- 作者从 `market-plugins` 提交 PR 删除 `market/plugins/<id>.json` 并说明原因；维护者也可在紧急情况下直接在 `main` 上通过 PR 删除条目。自动校验与 Pages 部署后条目立即从市场消失。
 - 仓库 Git 历史保留记录，必要时可 `git revert` 恢复。
 - 涉及安全、侵权或恶意行为的插件应先通过举报 Issue 留痕，再执行删除，并可访问作者源码仓库/Release 平台进行进一步举报。
 
@@ -351,8 +351,8 @@ giscus: {
 
 **投稿分支规则检查**（PR 事件，先于数据校验）：
 
-- 目标分支不是 `plugin-submissions` 却修改了 `market/plugins/**` → 失败，提示把 PR 目标改为 `plugin-submissions`。
-- 目标分支是 `plugin-submissions` 但改动了 `market/plugins/<id>.json` 以外的任何文件（包括站点、脚本、工作流、模板 `_template.json`）→ 失败，防止借投稿改动站点或 CI。
+- 目标分支不是 `market-plugins` 却修改了 `market/plugins/**` → 失败，提示把 PR 目标改为 `market-plugins`。
+- 目标分支是 `market-plugins` 但改动了 `market/plugins/<id>.json` 以外的任何文件（包括站点、脚本、工作流、模板 `_template.json`）→ 失败，防止借投稿改动站点或 CI。
 - 站点 UI / 脚本 / 文档改进应直接向 `main` 提交普通 PR。
 
 `market/scripts/build.mjs --check` 在 PR 和推送时自动拦截：
@@ -392,7 +392,7 @@ giscus: {
 ### 6.4 维护与巡检方案
 
 - **持续集成**：每次 `market/**` 变更自动校验与部署；无需服务器或定时守护进程。
-- **投稿分支同步**：`Sync Plugin Submissions Branch` 工作流在 `main` 每次更新后自动把 `main` 合并进 `plugin-submissions`。若两边同时改动了同一插件文件导致合并冲突，工作流会给出告警并放弃自动合并，维护者手动 `git merge main` 解决后推送即可。
+- **投稿分支同步**：`Sync Plugin Market Branch` 工作流在 `main` 每次更新后自动把 `main` 合并进 `market-plugins`。若两边同时改动了同一插件文件导致合并冲突，工作流会给出告警并放弃自动合并，维护者手动 `git merge main` 解决后推送即可。
 - **日常更新**：作者发起版本更新 PR；维护者合并即可发布。
 - **定期巡检（建议每月/每季度）**：抽查带 `downloadUrl` 的条目是否可下载、SHA-256 是否与发布包一致；可在本地运行脚本或手动抽检。发现失效则通知作者更新，或先移除 `downloadUrl` 降级为源码条目。
 - **备份与恢复**：数据全部在 Git 仓库中；仓库镜像/Fork 即备份。误操作通过 `git revert <commit>` 恢复后重新触发 Pages 部署。
@@ -455,8 +455,8 @@ giscus: {
 - [ ] 页面能加载插件列表，搜索/分类/详情/安装指引/收藏点赞正常。
 - [ ] Discussions 已开启、`repoId` / `categoryId` 已填入 `market/site/config.js`，并已安装授权 Giscus App。
 - [ ] 在某个插件详情页发表测试评论成功，Discussions 出现 `plugin:<id>` 讨论串。
-- [ ] 远程已存在 `plugin-submissions` 分支，且 `Sync Plugin Submissions Branch` 工作流可正常同步 `main`。
-- [ ] 测试提交一个插件 PR：目标为 `plugin-submissions` 时校验通过；目标为 `main` 且修改 `market/plugins/` 时被自动拒绝。
+- [ ] 远程已存在 `market-plugins` 分支，且 `Sync Plugin Market Branch` 工作流可正常同步 `main`。
+- [ ] 测试提交一个插件 PR：目标为 `market-plugins` 时校验通过；目标为 `main` 且修改 `market/plugins/` 时被自动拒绝。
 - [ ] 已按需设置分支保护要求校验通过；已创建 `plugin-report` 标签与举报 Issue 流程。
 - [ ] 确认 `market/site/config.js` 中的仓库链接与 `repositoryIndexUrl` 与你的仓库地址一致。
 
