@@ -18,8 +18,10 @@
   "permissions": ["chat"],
   "dependencies": [],
   "license": "Apache-2.0",
+  "downloadUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/market-samples-2026.12.18/ServiceProviderPlugin.vsp",
   "fileName": "ServiceProviderPlugin.vsp",
+  "sha256": "d930b5b7f439405ce05cef0b936c6cf05a9a9f03b7ab84ee04e103e5b1d06f6b",
   "sourceUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/tree/main/samples/ServiceProviderPlugin",
   "createdAt": "2026-12-17",
-  "updatedAt": "2026-12-17"
+  "updatedAt": "2026-12-18"
 }

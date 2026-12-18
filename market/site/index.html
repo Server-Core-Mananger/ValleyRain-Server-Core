@@ -6,6 +6,27 @@
   <title>谷雨插件市场 · ValleyRain Plugin Market</title>
   <meta name="description" content="ValleyRain（谷雨端）插件市场：发现、筛选并安装谷雨端插件，查看插件详情、安装指引与社区讨论。" />
   <meta name="color-scheme" content="dark light" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="谷雨插件市场" />
+  <meta property="og:title" content="谷雨插件市场 · ValleyRain Plugin Market" />
+  <meta property="og:description" content="发现、筛选并安装 ValleyRain 谷雨端插件，查看插件详情、安装指引与社区讨论。" />
+  <meta property="og:url" content="https://server-core-mananger.github.io/ValleyRain-Server-Core/" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="谷雨插件市场 · ValleyRain Plugin Market" />
+  <meta name="twitter:description" content="发现、筛选并安装 ValleyRain 谷雨端插件，查看插件详情、安装指引与社区讨论。" />
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem("vr.theme");
+        const theme = saved === "light" || saved === "dark"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.dataset.theme = theme;
+      } catch {
+        // 忽略隐私模式等导致 localStorage 不可用的情况
+      }
+    })();
+  </script>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
   <link rel="stylesheet" href="assets/styles.css" />
 </head>
@@ -135,6 +156,8 @@
                   <option value="name">名称 A → Z</option>
                   <option value="version">版本号</option>
                 </select>
+                <button id="downloadableOnly" class="btn" type="button" aria-pressed="false">可下载</button>
+                <button id="officialOnly" class="btn" type="button" aria-pressed="false">官方示例</button>
                 <button id="favoritesOnly" class="btn" type="button" aria-pressed="false">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
                     <path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8L12 3.6Z"/>
@@ -214,7 +237,7 @@ plugins doctor</pre>
               <pre class="pre" id="repoIndexCommand">plugins repo add valleyrain-market &lt;市场索引 URL&gt;
 plugins search 欢迎
 plugins install WelcomePlugin</pre>
-              <p class="hint">仅提供源码的示例不会出现在命令行索引中；带下载地址的插件安装后可用 <code>plugins check-updates</code> 检查更新。</p>
+              <p class="hint">推荐使用仓库索引安装：<code>plugins install &lt;插件名&gt;</code> 会按条目中的 SHA-256 校验下载包。仅提供源码的示例不会出现在命令行索引中；带下载地址的插件安装后可用 <code>plugins check-updates</code> 检查更新。</p>
             </div>
           </section>
 

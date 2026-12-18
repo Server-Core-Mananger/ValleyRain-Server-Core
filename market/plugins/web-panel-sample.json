@@ -19,8 +19,10 @@
   "dependencies": [],
   "license": "Apache-2.0",
   "featured": true,
+  "downloadUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/market-samples-2026.12.18/WebPanelSample.vsp",
   "fileName": "WebPanelSample.vsp",
+  "sha256": "53c453ef199e2d4fc85821ee8d96fdabd73b659dc7cefaee319ea8fc880a50cf",
   "sourceUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/tree/main/samples/WebPanelSample",
   "createdAt": "2026-12-17",
-  "updatedAt": "2026-12-17"
+  "updatedAt": "2026-12-18"
 }

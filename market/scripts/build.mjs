@@ -73,7 +73,7 @@ const FILE_NAME_PATTERN = /^[^/\\:*?"<>|]+\.(?:vsp|zip)$/i;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function parseArgs(argv) {
-  const options = { check: false, out: "", quiet: false };
+  const options = { check: false, out: "", quiet: false, pluginsDir: "" };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--check") options.check = true;
@@ -81,15 +81,19 @@ function parseArgs(argv) {
     else if (arg === "--out") {
       options.out = argv[++i] || "";
       if (!options.out) throw new Error("--out 需要一个输出目录");
+    } else if (arg === "--plugins-dir") {
+      options.pluginsDir = argv[++i] || "";
+      if (!options.pluginsDir) throw new Error("--plugins-dir 需要一个插件目录");
     } else if (arg === "--help" || arg === "-h") {
       console.log([
         "谷雨插件市场构建脚本",
         "",
-        "  node market/scripts/build.mjs [--out <目录>] [--check] [--quiet]",
+        "  node market/scripts/build.mjs [--out <目录>] [--check] [--quiet] [--plugins-dir <目录>]",
         "",
-        "  --out <目录>   输出目录；默认 market/_site（相对路径按当前工作目录解析）",
-        "  --check        只校验 market/plugins/*.json，不生成任何文件",
-        "  --quiet        只输出错误与最终结果"
+        "  --out <目录>         输出目录；默认 market/_site（相对路径按当前工作目录解析）",
+        "  --check              只校验 market/plugins/*.json，不生成任何文件",
+        "  --plugins-dir <目录> 校验/构建指定插件目录（默认 market/plugins）",
+        "  --quiet              只输出错误与最终结果"
       ].join("\n"));
       process.exit(0);
     } else {
@@ -240,16 +244,21 @@ function validatePluginEntry(raw, file, problems) {
     }
   }
 
-  const fileName = text("fileName", { required: false, min: 5, max: 120, pattern: FILE_NAME_PATTERN, label: "插件包文件名（.vsp/.zip）" }) ||
-    (name ? `${name}.vsp` : "");
-  const sha256 = text("sha256", { required: false, min: 64, max: 64, pattern: SHA256_PATTERN, label: "SHA-256（64 位十六进制）" });
-  if (downloadUrl && !sha256) {
+  const rawFileName = raw.fileName;
+  const fileNameProvided = rawFileName !== undefined && rawFileName !== null && String(rawFileName).trim() !== "";
+  const fileNameText = text("fileName", { required: false, min: 5, max: 120, pattern: FILE_NAME_PATTERN, label: "插件包文件名（.vsp/.zip）" });
+  const fileName = fileNameText || (name ? `${name}.vsp` : "");
+  const rawSha256 = raw.sha256;
+  const shaProvided = rawSha256 !== undefined && rawSha256 !== null && String(rawSha256).trim() !== "";
+  const sha256Text = text("sha256", { required: false, min: 64, max: 64, pattern: SHA256_PATTERN, label: "SHA-256（64 位十六进制）" });
+  const sha256 = sha256Text.toLowerCase();
+  if (downloadUrl && !shaProvided) {
     fail("sha256", "提供 downloadUrl 时必须同时提供插件包的 SHA-256 校验值");
   }
-  if (!downloadUrl && sha256) {
+  if (!downloadUrl && shaProvided) {
     fail("sha256", "只有提供 downloadUrl 时才需要 sha256");
   }
-  if (downloadUrl && !fileName) {
+  if (downloadUrl && !fileNameProvided) {
     fail("fileName", "提供 downloadUrl 时必须填写 fileName");
   }
 
@@ -292,17 +301,18 @@ function validatePluginEntry(raw, file, problems) {
   };
 }
 
-export async function loadPlugins() {
+export async function loadPlugins(pluginsDirOverride = "") {
+  const sourceDir = pluginsDirOverride ? path.resolve(process.cwd(), pluginsDirOverride) : pluginsDir;
   const errors = [];
   const warnings = [];
   let files;
   try {
-    files = (await fs.readdir(pluginsDir, { withFileTypes: true }))
+    files = (await fs.readdir(sourceDir, { withFileTypes: true }))
       .filter((entry) => entry.isFile() && entry.name.endsWith(".json") && !entry.name.startsWith("_"))
       .map((entry) => entry.name)
       .sort((a, b) => a.localeCompare(b));
   } catch (error) {
-    return { plugins: [], errors: [`无法读取 ${path.relative(process.cwd(), pluginsDir)}：${error.message}`], warnings };
+    return { plugins: [], errors: [`无法读取 ${path.relative(process.cwd(), sourceDir)}：${error.message}`], warnings };
   }
 
   const plugins = [];
@@ -310,7 +320,7 @@ export async function loadPlugins() {
   const seenNames = new Map();
 
   for (const file of files) {
-    const fullPath = path.join(pluginsDir, file);
+    const fullPath = path.join(sourceDir, file);
     let raw;
     try {
       const content = await fs.readFile(fullPath, "utf8");
@@ -346,8 +356,8 @@ export async function loadPlugins() {
   return { plugins, errors, warnings };
 }
 
-export async function build({ outDir = "", check = false, quiet = false } = {}) {
-  const { plugins, errors, warnings } = await loadPlugins();
+export async function build({ outDir = "", check = false, quiet = false, pluginsDir: pluginsDirOverride = "" } = {}) {
+  const { plugins, errors, warnings } = await loadPlugins(pluginsDirOverride);
   if (!quiet) {
     for (const warning of warnings) console.warn(`警告：${warning}`);
   }
@@ -400,7 +410,12 @@ export async function build({ outDir = "", check = false, quiet = false } = {}) 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
-    const ok = await build({ outDir: options.out, check: options.check, quiet: options.quiet });
+    const ok = await build({
+      outDir: options.out,
+      check: options.check,
+      quiet: options.quiet,
+      pluginsDir: options.pluginsDir
+    });
     if (!ok) process.exitCode = 1;
   } catch (error) {
     console.error(`错误：${error.message}`);

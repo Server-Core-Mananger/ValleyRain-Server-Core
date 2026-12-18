@@ -19,8 +19,10 @@
   "dependencies": [],
   "license": "Apache-2.0",
   "featured": true,
+  "downloadUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/market-samples-2026.12.18/ProtectionPlugin.vsp",
   "fileName": "ProtectionPlugin.vsp",
+  "sha256": "90378a2dd5a88051280b06fd99854667f88073cd448076352ceb09cf7eca9e30",
   "sourceUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/tree/main/samples/ProtectionPlugin",
   "createdAt": "2026-12-17",
-  "updatedAt": "2026-12-17"
+  "updatedAt": "2026-12-18"
 }

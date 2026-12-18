@@ -19,8 +19,10 @@
   "dependencies": [],
   "license": "Apache-2.0",
   "featured": true,
+  "downloadUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/market-samples-2026.12.18/WelcomePlugin.vsp",
   "fileName": "WelcomePlugin.vsp",
+  "sha256": "5c76e87a1deffe483437dd1a1671f9c88d89aa9ecb6b21b1cccedcbfa579f23a",
   "sourceUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/tree/main/samples/WelcomePlugin",
   "createdAt": "2026-12-17",
-  "updatedAt": "2026-12-17"
+  "updatedAt": "2026-12-18"
 }

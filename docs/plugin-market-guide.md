@@ -83,6 +83,7 @@ market/
 │  └─ plugin-entry.schema.json   # JSON Schema（编辑器提示 / 数据规范）
 ├─ scripts/
 │  ├─ build.mjs                  # 校验 + 生成静态站点（零依赖）
+│  ├─ validate-pr.mjs            # PR 受信任校验：分支规则 + 通过 API 读取并校验投稿 JSON
 │  └─ serve.mjs                  # 本地预览（零依赖）
 └─ site/                         # 纯前端静态源文件
    ├─ index.html                 # 单页：目录、筛选、详情弹窗、安装指引、投稿入口
@@ -96,7 +97,7 @@ market/
 ├─ workflows/
 │  ├─ market-validate.yml        # PR 与主分支校验 + 投稿分支规则检查 + 站点构建冒烟
 │  ├─ market-pages.yml           # 构建并部署到 GitHub Pages
-│  └─ market-sync-submissions.yml # main 更新后自动合并进 market-plugins 投稿分支
+│  └─ market-sync-plugins.yml    # main 更新后自动合并进 market-plugins 投稿分支
 ├─ PULL_REQUEST_TEMPLATE/
 │  └─ market-plugin.md           # 插件投稿 PR 模板
 └─ ISSUE_TEMPLATE/
@@ -348,6 +349,8 @@ giscus: {
 ## 6. 数据更新与内容审核机制（完全基于 GitHub 原生工作流）
 
 ### 6.1 自动化校验（`Validate Plugin Market`）
+
+`Validate Plugin Market` 使用 `pull_request_target` 运行**基分支中的受信任工作流与脚本**（`market/scripts/validate-pr.mjs`）：不 checkout、不执行 PR 分支的代码或工作流文件，只通过 GitHub API 读取改动列表与插件 JSON 内容，再交给基分支的 `build.mjs` 校验，避免恶意 PR 通过修改工作流绕过检查。
 
 **投稿分支规则检查**（PR 事件，先于数据校验）：
 

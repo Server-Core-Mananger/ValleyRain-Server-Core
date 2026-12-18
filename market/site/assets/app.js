@@ -42,8 +42,11 @@
     category: "all",
     sort: "recommended",
     favoritesOnly: false,
+    downloadableOnly: false,
+    officialOnly: false,
     page: "catalog",
-    detailId: ""
+    detailId: "",
+    repositoryIndexUrl: ""
   };
 
   const els = {};
@@ -169,6 +172,7 @@
         return "";
       }
     })();
+    state.repositoryIndexUrl = indexUrl;
     if (els.repoIndexUrl && indexUrl) els.repoIndexUrl.textContent = indexUrl;
     if (els.repoIndexCommand && indexUrl) {
       els.repoIndexCommand.textContent = [
@@ -235,7 +239,7 @@
       const label = button.querySelector("span")?.textContent?.trim() || "";
       button.dataset.label = label;
       button.title = label;
-      button.addEventListener("click", () => go(button.dataset.page));
+      button.addEventListener("click", () => navigatePage(button.dataset.page));
     });
 
     try {
@@ -257,9 +261,20 @@
     els.headerSubmitLink?.addEventListener("click", (event) => {
       if ((els.headerSubmitLink.getAttribute("href") || "").startsWith("#")) {
         event.preventDefault();
-        go("submit");
+        navigatePage("submit");
       }
     });
+  }
+
+  function navigatePage(page) {
+    if (!PAGE_LABELS[page]) page = "catalog";
+    const target = `#${page}`;
+    if (window.location.hash !== target) {
+      window.location.hash = target;
+    } else {
+      go(page);
+    }
+    closeSidebar();
   }
 
   function go(page) {
@@ -371,11 +386,17 @@
     return tokens.every((token) => haystack.includes(token));
   }
 
+  function isOfficialPlugin(plugin) {
+    return String(plugin.author || "").trim().toLowerCase() === "valleyrain";
+  }
+
   function visiblePlugins() {
     const tokens = state.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const list = state.all.filter((plugin) => {
       if (state.category !== "all" && plugin.category !== state.category) return false;
       if (state.favoritesOnly && !favorites.has(plugin.id)) return false;
+      if (state.downloadableOnly && !plugin.downloadUrl) return false;
+      if (state.officialOnly && !isOfficialPlugin(plugin)) return false;
       return matchesQuery(plugin, tokens);
     });
 
@@ -401,7 +422,12 @@
   }
 
   function hasActiveFilters() {
-    return state.query.trim().length > 0 || state.category !== "all" || state.favoritesOnly || state.sort !== "recommended";
+    return state.query.trim().length > 0 ||
+      state.category !== "all" ||
+      state.favoritesOnly ||
+      state.downloadableOnly ||
+      state.officialOnly ||
+      state.sort !== "recommended";
   }
 
   // ------------------------------------------------------------------ rendering
@@ -527,6 +553,8 @@
   function installSection(plugin) {
     const packageName = plugin.fileName || `${plugin.name}.vsp`;
     if (plugin.downloadUrl) {
+      const indexUrl = state.repositoryIndexUrl || CONFIG.repositoryIndexUrl || "";
+      const repoAdd = indexUrl ? `plugins repo add valleyrain-market ${indexUrl}\n` : "";
       return `
         <section class="detail-section">
           <h3>下载与安装</h3>
@@ -535,7 +563,11 @@
             <button class="btn sm" type="button" data-action="copy-url" data-url="${esc(plugin.downloadUrl)}">复制下载地址</button>
           </div>
           <ol class="install-steps">
-            <li><strong>命令行直接安装：</strong>在服务器控制台执行：
+            <li><strong>推荐安装（自动校验 SHA-256）：</strong>首次使用先添加市场仓库索引，再按插件名安装：
+              <pre class="pre">${esc(`${repoAdd}plugins install ${plugin.name}`)}</pre>
+              <span class="hint">服务端会按条目中的 SHA-256 校验下载包。</span>
+            </li>
+            <li><strong>直接安装 URL：</strong>在服务器控制台执行：
               <pre class="pre">plugins install "${esc(plugin.downloadUrl)}"</pre>
             </li>
             <li><strong>手动安装：</strong>下载 <code>${esc(packageName)}</code> 后复制到 <code>instances\\&lt;实例ID&gt;\\plugins\\</code>，或在实例 WebUI 的「插件」页上传安装。</li>
@@ -755,7 +787,8 @@
     lastFocus = null;
     if (updateHash && window.location.hash.startsWith("#plugin/")) {
       try {
-        history.replaceState(null, "", window.location.pathname + window.location.search);
+        const targetHash = `#${PAGE_LABELS[state.page] ? state.page : "catalog"}`;
+        history.replaceState(null, "", window.location.pathname + window.location.search + targetHash);
       } catch {
         // 某些本地 file:// 环境禁止 replaceState。
       }
@@ -781,7 +814,11 @@
     }
     closeDetail(false);
     const page = window.location.hash.replace(/^#/, "");
-    if (PAGE_LABELS[page] && page !== state.page) go(page);
+    if (PAGE_LABELS[page]) {
+      if (page !== state.page) go(page);
+    } else if (state.page !== "catalog") {
+      go("catalog");
+    }
   }
 
   // ------------------------------------------------------------------ events
@@ -857,14 +894,18 @@
       });
     }
 
-    if (els.favoritesOnly) {
-      els.favoritesOnly.addEventListener("click", () => {
-        state.favoritesOnly = !state.favoritesOnly;
-        els.favoritesOnly.setAttribute("aria-pressed", String(state.favoritesOnly));
-        els.favoritesOnly.classList.toggle("active", state.favoritesOnly);
+    const bindFilterToggle = (element, key) => {
+      if (!element) return;
+      element.addEventListener("click", () => {
+        state[key] = !state[key];
+        element.setAttribute("aria-pressed", String(state[key]));
+        element.classList.toggle("active", state[key]);
         render();
       });
-    }
+    };
+    bindFilterToggle(els.favoritesOnly, "favoritesOnly");
+    bindFilterToggle(els.downloadableOnly, "downloadableOnly");
+    bindFilterToggle(els.officialOnly, "officialOnly");
 
     if (els.categoryChips) {
       els.categoryChips.addEventListener("click", (event) => {
@@ -880,11 +921,14 @@
       state.category = "all";
       state.sort = "recommended";
       state.favoritesOnly = false;
+      state.downloadableOnly = false;
+      state.officialOnly = false;
       if (els.searchInput) els.searchInput.value = "";
       if (els.sortSelect) els.sortSelect.value = "recommended";
-      if (els.favoritesOnly) {
-        els.favoritesOnly.setAttribute("aria-pressed", "false");
-        els.favoritesOnly.classList.remove("active");
+      for (const element of [els.favoritesOnly, els.downloadableOnly, els.officialOnly]) {
+        if (!element) continue;
+        element.setAttribute("aria-pressed", "false");
+        element.classList.remove("active");
       }
       render();
     };
@@ -950,7 +994,7 @@
     const ids = [
       "app", "sidebar", "scrim", "menu-btn", "rail-btn", "conn-dot", "conn-text",
       "crumb-page", "crumb-meta", "tb-count", "theme-btn", "headerSubmitLink",
-      "searchInput", "sortSelect", "favoritesOnly", "favCount", "categoryChips",
+      "searchInput", "sortSelect", "favoritesOnly", "downloadableOnly", "officialOnly", "favCount", "categoryChips",
       "resultCount", "clearFilters", "emptyClearFilters", "pluginGrid", "emptyState",
       "statPlugins", "statCategories", "statFeatured", "statFavorites",
       "repoIndexUrl", "repoIndexCommand", "copyRepoIndex",
@@ -1008,6 +1052,14 @@
     if (PAGE_LABELS[hashPage]) go(hashPage);
     else go("catalog");
     routeFromHash();
+    // 无 hash 时也把当前页写入地址栏，保证刷新/后退行为一致（不新增历史记录）。
+    if (!window.location.hash) {
+      try {
+        history.replaceState(null, "", window.location.pathname + window.location.search + "#catalog");
+      } catch {
+        // ignore
+      }
+    }
   }
 
   if (document.readyState === "loading") {

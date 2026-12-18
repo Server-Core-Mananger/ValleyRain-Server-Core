@@ -18,8 +18,10 @@
   "permissions": ["chat"],
   "dependencies": [],
   "license": "Apache-2.0",
+  "downloadUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/market-samples-2026.12.18/BundleSample.vsp",
   "fileName": "BundleSample.vsp",
+  "sha256": "1568fe30e221b3377e09eda1f76b302c79a98c8ea5d8883453beed79e49c175f",
   "sourceUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/tree/main/samples/BundleSample",
   "createdAt": "2026-12-17",
-  "updatedAt": "2026-12-17"
+  "updatedAt": "2026-12-18"
 }
