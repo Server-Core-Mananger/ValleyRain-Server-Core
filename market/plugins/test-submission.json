@@ -1,0 +1,22 @@
+{
+  "id": "test-submission",
+  "name": "TestSubmission",
+  "title": "测试投稿",
+  "version": "1.0.0",
+  "author": "tester",
+  "description": "用于验证插件投稿分支校验流程的临时条目。",
+  "category": "utility",
+  "tags": [
+    "测试"
+  ],
+  "apiVersion": 6,
+  "minimumServerVersion": "0.9.0",
+  "permissions": [
+    "chat"
+  ],
+  "dependencies": [],
+  "license": "MIT",
+  "sourceUrl": "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core",
+  "createdAt": "2026-12-18",
+  "updatedAt": "2026-12-18"
+}
