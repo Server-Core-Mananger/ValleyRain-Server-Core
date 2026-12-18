@@ -1,0 +1,9 @@
+name: test-prt
+on:
+  pull_request_target:
+    branches: [ "main" ]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo pull_request_target_ok
