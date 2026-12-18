@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://server-core-mananger.github.io/ValleyRain-Server-Core/sitemap.xml
+# ruleset check
