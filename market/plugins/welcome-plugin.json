@@ -7,7 +7,12 @@
   "author": "ValleyRain",
   "description": "玩家加入时私聊欢迎语与公告，并向全服播报；官方入门示例，也可作为自定义聊天插件的起点。",
   "category": "chat",
-  "tags": ["欢迎", "公告", "聊天", "官方示例"],
+  "tags": [
+    "欢迎",
+    "公告",
+    "聊天",
+    "官方示例"
+  ],
   "highlights": [
     "玩家加入时自动发送私聊欢迎语",
     "支持全服公告与 {player} 占位符",
@@ -15,7 +20,9 @@
   ],
   "apiVersion": 6,
   "minimumServerVersion": "0.9.0",
-  "permissions": ["chat"],
+  "permissions": [
+    "chat"
+  ],
   "dependencies": [],
   "license": "Apache-2.0",
   "featured": true,
