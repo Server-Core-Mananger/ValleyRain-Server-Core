@@ -350,7 +350,7 @@ giscus: {
 
 ### 6.1 自动化校验（`Validate Plugin Market`）
 
-`Validate Plugin Market` 使用 `pull_request_target` 运行**基分支中的受信任工作流与脚本**（`market/scripts/validate-pr.mjs`）：不 checkout、不执行 PR 分支的代码或工作流文件，只通过 GitHub API 读取改动列表与插件 JSON 内容，再交给基分支的 `build.mjs` 校验，避免恶意 PR 通过修改工作流绕过检查。
+`Validate Plugin Market` 在 PR 事件中只检出**基分支提交**，并使用基分支中的受信任脚本（`market/scripts/validate-pr.mjs`）与只读 `GITHUB_TOKEN`：通过 GitHub API 读取改动列表与插件 JSON 内容，再交给基分支的 `build.mjs` 校验；不会执行 PR 提交中的脚本或代码，避免在 Action 中运行投稿者提供的代码。
 
 **投稿分支规则检查**（PR 事件，先于数据校验）：
 

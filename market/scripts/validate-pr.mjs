@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * 插件投稿 PR 的受信任校验脚本（由 pull_request_target 工作流运行）。
+ * 插件投稿 PR 的受信任校验脚本（由工作流在检出基分支提交后运行）。
  *
  * 安全要点：
  *   - 只运行基分支（受信任）中的本脚本与 build.mjs
- *   - 不 checkout / 不执行 PR 分支的任何代码或工作流文件
+ *   - 不 checkout / 不执行 PR 提交中的任何代码
  *   - 通过 GitHub REST API 读取改动文件列表与插件 JSON 内容
  *   - 强制投稿分支规则：
  *       * 目标分支必须是 market-plugins，且只允许修改 market/plugins/<id>.json

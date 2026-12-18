@@ -1,12 +1,13 @@
 name: Validate Plugin Market
 
 # 插件市场数据与分支规则校验：
-#   - 使用 pull_request_target 运行基分支中的受信任工作流与脚本，PR 无法通过改工作流绕过校验
+#   - PR 校验只检出基分支提交，使用基分支中的受信任脚本（validate-pr.mjs）与只读 Token
+#   - 通过 GitHub API 读取 PR 改动文件与插件 JSON，不 checkout、不执行 PR 提交中的代码
 #   - 插件投稿 PR 的目标分支必须是 market-plugins（不能直接向 main 修改 market/plugins/）
 #   - 指向 market-plugins 的 PR 只允许修改 market/plugins/<id>.json
 #   - 其余市场站点/脚本改动仍可走 main 的普通 PR
 on:
-  pull_request_target:
+  pull_request:
     branches: [ "main", "master", "market-plugins" ]
   push:
     branches: [ "main", "master", "market-plugins" ]
@@ -25,10 +26,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout trusted base
+      - name: Checkout trusted base (pull request)
+        if: github.event_name == 'pull_request'
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Checkout (push / dispatch)
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@v4
+        with:
           persist-credentials: false
 
       - name: Setup Node.js
@@ -37,7 +45,7 @@ jobs:
           node-version: '20'
 
       - name: Enforce submission branch rules and validate PR plugins
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -48,7 +56,7 @@ jobs:
         run: node market/scripts/validate-pr.mjs
 
       - name: Validate market/plugins/*.json
-        if: github.event_name != 'pull_request_target'
+        if: github.event_name != 'pull_request'
         run: node market/scripts/build.mjs --check
 
       - name: Smoke build static site
