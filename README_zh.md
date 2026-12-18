@@ -8,7 +8,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0."><b>服务端发行版</b></a>
+  <a href="https://github.com/ValleyRain-Server/ValleyRain-Server-Core/releases?q=v0."><b>服务端发行版</b></a>
   &nbsp;·&nbsp;
   <a href="docs/project-overview.md">使用文档</a>
   &nbsp;·&nbsp;
@@ -74,7 +74,7 @@
 
 ### 快速开始
 
-1. 从 [服务端发行版](https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0.) 下载 `ValleyRain-win-x64.zip`（或 `ValleyRain-win-arm64.zip`）。
+1. 从 [服务端发行版](https://github.com/ValleyRain-Server/ValleyRain-Server-Core/releases?q=v0.) 下载 `ValleyRain-win-x64.zip`（或 `ValleyRain-win-arm64.zip`）。
 2. 解压后运行 `ValleyRain.exe --watchdog`。
 3. 可选：在首次生成的 `config.json` 中把 `Remote.Enabled` 改为 `true`，然后打开 `http://127.0.0.1:24647/` 使用 WebUI（默认关闭）。
 4. 把 SMAPI mod 放到 `mods/`，把谷雨端插件（`.vsp`）放到 `plugins/`。

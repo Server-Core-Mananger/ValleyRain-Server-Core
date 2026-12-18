@@ -535,9 +535,9 @@ namespace ValleyRain
             /// </summary>
             public string CatalogSource { get; set; } = "github";
 
-            /// <summary>Raw URL of <c>catalog.json</c> hosted on GitHub (default: this project's market-mods branch).</summary>
+            /// <summary>Raw URL of <c>catalog.json</c> hosted on GitHub (default: the ValleyRain-Mod-Market repository).</summary>
             public string CatalogGithubUrl { get; set; } =
-                "https://raw.githubusercontent.com/Server-Core-Mananger/ValleyRain-Server-Core/market-mods/catalog.json";
+                "https://raw.githubusercontent.com/ValleyRain-Server/ValleyRain-Mod-Market/main/catalog.json";
 
             /// <summary>Raw URL of <c>catalog.json</c> hosted on Gitee (optional mirror).</summary>
             public string CatalogGiteeUrl { get; set; } = "";
@@ -547,7 +547,7 @@ namespace ValleyRain
             /// compatibility list so Nexus mods can be browsed without an API key.
             /// </summary>
             public string NexusCatalogGithubUrl { get; set; } =
-                "https://raw.githubusercontent.com/Server-Core-Mananger/ValleyRain-Server-Core/market-mods/nexus-catalog.json";
+                "https://raw.githubusercontent.com/ValleyRain-Server/ValleyRain-Mod-Market/main/nexus-catalog.json";
 
             /// <summary>Raw URL of <c>nexus-catalog.json</c> hosted on Gitee (optional mirror).</summary>
             public string NexusCatalogGiteeUrl { get; set; } = "";

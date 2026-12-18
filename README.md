@@ -8,7 +8,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0."><b>Server Releases</b></a>
+  <a href="https://github.com/ValleyRain-Server/ValleyRain-Server-Core/releases?q=v0."><b>Server Releases</b></a>
   &nbsp;·&nbsp;
   <a href="docs/project-overview.md">Documentation</a>
   &nbsp;·&nbsp;
@@ -74,7 +74,7 @@
 
 ### Quick Start
 
-1. Download `ValleyRain-win-x64.zip` (or `ValleyRain-win-arm64.zip`) from [Server Releases](https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases?q=v0.).
+1. Download `ValleyRain-win-x64.zip` (or `ValleyRain-win-arm64.zip`) from [Server Releases](https://github.com/ValleyRain-Server/ValleyRain-Server-Core/releases?q=v0.).
 2. Extract the archive and run `ValleyRain.exe --watchdog`.
 3. Optional: set `Remote.Enabled` to `true` in the generated `config.json` and open `http://127.0.0.1:24647/` for the WebUI (default is `false`).
 4. Put SMAPI mods in `mods/` and ValleyRain plugins (`.vsp`) in `plugins/`.

@@ -59,7 +59,7 @@ jobs:
       - name: Download and Extract Game Content
         run: |
           mkdir -p src/ValleyRain/Content
-          curl -L -o content.zip https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/content-G1.6.15/Content.zip
+          curl -L -o content.zip https://github.com/ValleyRain-Server/ValleyRain-Server-Core/releases/download/content-G1.6.15/Content.zip
           unzip -q content.zip -d src/ValleyRain/Content
           rm content.zip
 

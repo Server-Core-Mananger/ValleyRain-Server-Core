@@ -704,7 +704,7 @@ namespace ValleyRain
                 (c, v) => c.Update.Enabled = Bool(v));
             Add("Update.Repository", GroupUpdate, "仓库 owner/repo", SettingKind.Text, needsRestart: false,
                 c => c.Update.Repository, (c, v) => c.Update.Repository = v, required: false,
-                hint: "例如 Server-Core-Mananger/ValleyRain-Server-Core；仅提示，不自动更新");
+                hint: "例如 ValleyRain-Server/ValleyRain-Server-Core；仅提示，不自动更新");
             Add("Update.Source", GroupUpdate, "更新源", SettingKind.Choice, needsRestart: false,
                 c => c.Update.Source, (c, v) => c.Update.Source = v,
                 choices: new[] { "auto", "github", "gitee" });

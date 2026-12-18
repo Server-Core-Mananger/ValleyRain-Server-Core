@@ -39,7 +39,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path src/ValleyRain/Content | Out-Null
-          Invoke-WebRequest -Uri "https://github.com/Server-Core-Mananger/ValleyRain-Server-Core/releases/download/content-G1.6.15/Content.zip" -OutFile content.zip
+          Invoke-WebRequest -Uri "https://github.com/ValleyRain-Server/ValleyRain-Server-Core/releases/download/content-G1.6.15/Content.zip" -OutFile content.zip
           Expand-Archive -Path content.zip -DestinationPath src/ValleyRain/Content -Force
           Remove-Item content.zip
 
